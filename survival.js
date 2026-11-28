@@ -1970,6 +1970,7 @@
         remoteViews.set(r.id, v);
       }
       v.c.root.visible = true; v.sp.visible = true; v.sh.visible = true; v.hb.visible = true;
+      checkDanger(r);
       if (r.hp !== undefined && r.hp !== v.hp) { v.hp = r.hp; drawHp(v.hb, r.hp, !!(r.npc && r.fr), r.level); }
       if (r.buf && r.buf.length >= 1) {                              // tampilkan posisi sedikit di masa lalu (110-260 ms, menyesuaikan kestabilan jaringan), diinterpolasi antar data jaringan
         const rt = Arena.renderTime(), b = r.buf;
@@ -2600,6 +2601,29 @@
     ringWave(player.x, player.z, 0.6, 5, 0.7, 1, 0.85, 0.3);
     showDmg(player.x, y + 1.4, player.z, '⚙ ' + itName(id), 'gain', 1.3);
     shake = Math.max(shake, 0.2);
+  }
+  // ----- tips awal permainan & peringatan musuh jauh lebih kuat -----
+  let tipQ = [], tipEl = null, tipHide = 0, dangerAt = -99;
+  function showTip(msg, warn, secs) {
+    tipEl = tipEl || $('tip'); if (!tipEl) { toast(msg, secs || 5); return; }
+    tipEl.textContent = msg; tipEl.className = warn ? 'warn' : ''; void tipEl.offsetWidth; tipEl.classList.add('on'); tipHide = clock + (secs || 6);
+  }
+  function tipsStart() {
+    tipQ = [];
+    const n = save.tipN | 0; if (n >= 8) return;                         // hanya 8 kehidupan pertama
+    save.tipN = n + 1; writeSave();
+    tipQ = [[4, 'tip_farm'], [24, 'tip_run'], [46, 'tip_shop'], [72, 'tip_regen']].map((x) => ({ at: clock + x[0], k: x[1] }));
+  }
+  function tipsTick() {
+    if (tipEl && tipEl.classList.contains('on') && clock > tipHide) tipEl.classList.remove('on');
+    if (state !== 'playing') return;
+    if (tipQ.length && clock >= tipQ[0].at) { const q = tipQ.shift(); if (player.level <= 3) showTip(t(q.k), false, 6.5); }
+  }
+  function checkDanger(r) {                                              // dipanggil untuk tiap lawan yang terlihat
+    if (clock - dangerAt < 14 || state !== 'playing' || !r.level || r.level < player.level + 3) return;
+    if (Math.hypot(r.x - player.x, r.z - player.z) > 26) return;
+    dangerAt = clock; showTip(t('tip_danger', { n: r.level }), true, 5.5);
+    try { GameAudio.sfx.heartbeat(0.8); } catch (e) { /* abaikan */ }
   }
   function shopReset() { build.gold = SHOP_START; build.items = []; bmodsC = null; shopGoldT = 0; closeShop(); syncGear(); refreshShopBtn(); }
   function addGold(n) { if (arenaOn || n <= 0) return; build.gold += Math.round(n * (1 + bmods().gold)); refreshShopBtn(); }
@@ -3360,7 +3384,7 @@
     camX = 0; camZ = 0; camLead = { x: 0, z: 0 }; shown = {}; camZoom = 1; camBx = 0; camBz = 0;
     if (AR) { player.x = AR.x; player.z = AR.z; }
     state = 'playing';
-    shopReset();
+    shopReset(); tipsStart();
     if (AR) { runTime = Arena.worldTime(); lvDay = Math.floor(runTime / DAY_LEN); }
     startPerf = performance.now();
     ensureChunks(true);
@@ -3638,6 +3662,7 @@
       else { const p = a.t / 3; if (p < 1) look = Math.sin(Math.PI * p); else pv.act = null; }
     }
     poseCreature(pv.c, clock * 1.5, 0, false, 0, atk, clock, sk);
+    pv.c.body.rotation.x = Math.min(pv.c.body.rotation.x, 0.1); pv.c.headPivot.rotation.x = Math.min(pv.c.headPivot.rotation.x, 0.18); pv.c.headPivot.position.z = Math.max(pv.c.headPivot.position.z, -1.15);       // kepala tidak menukik ke bawah panggung
     // gerak hidup saat diam: ekor mengayun, kepala menoleh, napas naik-turun
     { const c = pv.c, sw = Math.sin(clock * 1.1), amp = sk ? 0.4 : 1;
       if (c.tail1) { c.tail1.rotation.y += sw * 0.18 * amp; c.tail2.rotation.y += Math.sin(clock * 1.1 - 0.9) * 0.26 * amp; if (c.tail3) c.tail3.rotation.y += Math.sin(clock * 1.1 - 1.8) * 0.34 * amp; }
@@ -5236,7 +5261,7 @@
     const gy = swimBlend > 0.01 ? lerp(groundY, WL - 0.78 * (scaleNow / 1.1) + Math.sin(clock * 2.4) * 0.06, swimBlend) : groundY;
     player.gy = gy;
     hero.root.position.set(player.x, gy + player.y, player.z);
-    updateMyTag(); updateLowHp(dt);
+    updateMyTag(); updateLowHp(dt); tipsTick();
     if (state === 'over') {
       hero.root.rotation.z += (1.4 - hero.root.rotation.z) * Math.min(1, dt * 7);
       hero.root.position.y = gy + 0.15;

@@ -223,7 +223,7 @@ export class ArenaCore {
 
   // ---- toko Build ----
   sendGold(p, err) { try { p.send(JSON.stringify({ t: 'g', g: Math.floor(p.gold), it: p.items, err: err || '' })); } catch (e) { /* abaikan */ } }
-  addGold(p, n) { if (p.npc || !p.alive || n <= 0) return; p.gold += n * (1 + p.mods.gold); this.sendGold(p); }
+  addGold(p, n) { if (p.npc || !p.alive || n <= 0) return; p.gold += n * (1 + p.mods.gold) * (1 + 0.5 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); this.sendGold(p); }
   onBuy(p, m, t) {
     if (!p.alive || !p.ready) return;
     if (t < (p.shopReady || 0)) return; p.shopReady = t + 250;
@@ -254,7 +254,7 @@ export class ArenaCore {
   // XP milik server (anti-curang): naik level mempengaruhi kekuatan & ketahanan
   gainXp(p, n) {
     if (p.npc || !p.alive || p.level >= MAX_LEVEL || n <= 0) return;
-    p.xp += n * (1 + p.mods.xp); let up = 0;
+    p.xp += n * (1 + p.mods.xp) * (1 + 0.6 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); let up = 0;       // 2,5 menit pertama: XP lebih cepat
     while (p.level < MAX_LEVEL && p.xp >= xpNeed(p.level)) { p.xp -= xpNeed(p.level); p.level++; up++; }
     if (p.level >= MAX_LEVEL) p.xp = 0;
     if (up) { p.hp = Math.min(HP_MAX, p.hp + 35); this.dirty = true; }
@@ -266,7 +266,9 @@ export class ArenaCore {
     if (a.npc && !q.npc && q.shopUntil > t && t - q.shopSince < 25000) return false;           // sedang di menu Build
     if ((q.hitGap.get(a.id) || 0) > t) return false;               // baru saja dikenai penyerang yang sama
     q.hitGap.set(a.id, t + HIT_GAP_MS);
-    if (a.npc && !q.npc) dmg *= 0.5 + 0.5 * Math.min(1, (t - (q.bornT || t)) / 150000);     // awal kehidupan: serangan NPC lebih lemah, naik pelan sampai ~2,5 menit
+    if (a.npc && !q.npc) dmg *= 0.35 + 0.65 * Math.min(1, (t - (q.bornT || t)) / 150000);
+    if (!a.npc && !q.npc && q.bornT && t - q.bornT < 60000) dmg *= 0.4;                      // perlindungan pemain baru: 60 dtk pertama, serangan pemain lain jauh lebih lemah
+    if (a.npc && !q.npc) dmg *= 1;     // awal kehidupan: serangan NPC lebih lemah, naik pelan sampai ~2,5 menit
     const real = dmg * this.armor(q);
     if (!a.npc && a.mods.ls > 0 && a.alive) a.hp = Math.min(HP_MAX, a.hp + real * a.mods.ls);       // curi nyawa (item Gigi Raja)
     q.hp = Math.max(0, q.hp - real); q.dseq++; q.lastHurt = t; q.kbUntil = t + 600;
@@ -389,11 +391,12 @@ export class ArenaCore {
     if (!this.packAt) this.packAt = t + NPC.packFirstMs;
     const grace = ps.reduce((a, p) => a + Math.min(1, (t - (p.bornT || t)) / 150000), 0) / P;     // 0 = pemain baru, 1 = sudah ~2,5 menit
     this.capNow = Math.max(4, Math.round(NPC.cap * (0.35 + 0.65 * grace)));                       // awal permainan: lebih sedikit musuh
-    if (t >= this.packAt && grace < 0.5) this.packAt = t + 8000;                                   // kawanan tidak muncul pada ~75 detik pertama
+    if (t >= this.packAt && grace < 0.8) this.packAt = t + 8000;                                   // kawanan tidak muncul pada ~75 detik pertama
     else if (t >= this.packAt) { this.packAt = t + NPC.packEveryMs[0] + this.rnd() * (NPC.packEveryMs[1] - NPC.packEveryMs[0]) * (1 - d * 0.4); this.startPack(t, ps); }
     if (t < this.npcSpawnAt) return;
     this.npcSpawnAt = t + 1200;
-    const want = { raptor: Math.min(5, 1 + P + Math.floor(d * 2)), compy: 2, micro: 1, para: 1, anky: 1, spinoa: el > 30000 ? 1 : 0, allo: el > 60000 ? 1 : 0, argen: el > 90000 ? 1 : 0 };
+    const young = ps.reduce((m, p) => Math.min(m, p.bornT ? t - p.bornT : 1e9), 1e9);                // umur pemain TERBARU (bukan umur ruangan): musuh berat baru muncul setelah pemain sempat berkembang
+    const want = { raptor: Math.min(5, 1 + P + Math.floor(d * 2)), compy: 2, micro: 1, para: 1, anky: 1, spinoa: Math.min(el, young) > 90000 ? 1 : 0, allo: Math.min(el, young) > 150000 ? 1 : 0, argen: Math.min(el, young) > 240000 ? 1 : 0 };
     for (const type of Object.keys(want)) if (this.count(type) < want[type]) { const o = (NPCT[type].kind === 'scav' || NPCT[type].kind === 'healer' || NPCT[type].kind === 'sentinel') ? { d: 28 + this.rnd() * 14 } : {}; if (this.spawnNpc(t, type, o)) break; }
   }
   stepNpcs(t) {
@@ -407,9 +410,10 @@ export class ArenaCore {
     const inZone = (x, z) => !!(this.terr && this.terr.zoneNear(x, z, 8));       // area tantangan lompat (+ pinggiran): NPC tidak masuk ke sana
     for (const n of [...this.npcs.values()]) {
       const sp = n.sp;
+      const ign = (p) => sp.lv >= 5 && (p.level || 1) <= sp.lv - 3 && !(n.anger > t && n.lastAtt === p);         // dino berat (lv5+) mengabaikan pemain baru kecuali diserang lebih dulu
       let nearest = 1e9, np = null;
       let nearAny = 1e9;
-      for (const p of ps) { const dd = Math.hypot(p.x - n.x, p.z - n.z); if (dd < nearAny) { nearAny = dd; n.y = p.y; } if (dd < nearest && !inZone(p.x, p.z)) { nearest = dd; np = p; } }     // pemain di dalam area harta karun tidak dikejar
+      for (const p of ps) { const dd = Math.hypot(p.x - n.x, p.z - n.z); if (dd < nearAny) { nearAny = dd; n.y = p.y; } if (dd < nearest && !inZone(p.x, p.z) && !ign(p)) { nearest = dd; np = p; } }     // pemain di dalam area harta karun tidak dikejar
       if (nearAny > NPC.despawn && !n.pack) { this.dropNpc(n); continue; }
       if (nearAny > NPC.despawn * 1.6) { this.dropNpc(n); continue; }
       if (t < (n.stunUntil || 0)) { n.cs = 0; n.vx = 0; n.vz = 0; if (n.atk >= 0) { n.atk += dt; if (n.atk > 0.35) n.atk = -1; } this.dirty = true; continue; }     // pingsan: diam total
@@ -432,7 +436,7 @@ export class ArenaCore {
         let tg = null, bd = sp.detect * (1 + diff * 0.25);
         for (const p of ps) {
           const dd = Math.hypot(p.x - n.x, p.z - n.z);
-          if (dd > bd || inZone(p.x, p.z)) continue;
+          if (dd > bd || inZone(p.x, p.z) || ign(p)) continue;
           if (k === 'pack') { if (!tg || p.hp < tg.hp - 5 || (Math.abs(p.hp - tg.hp) <= 5 && dd < Math.hypot(tg.x - n.x, tg.z - n.z))) tg = p; }
           else if (!tg || dd < Math.hypot(tg.x - n.x, tg.z - n.z)) tg = p;
         }
@@ -473,7 +477,7 @@ export class ArenaCore {
       } else if (k === 'giant') {
         if (t >= n.wanderT) { n.wanderT = t + 12000 + this.rnd() * 8000; n.wyaw += (this.rnd() - 0.5) * 1.4; }
         spd = sp.wander; dx = Math.cos(n.wyaw); dz = Math.sin(n.wyaw); n.yaw = faceYaw(dx, dz);
-        for (const p of ps) if (Math.hypot(p.x - n.x, p.z - n.z) < sp.reach && t >= n.atkReady) { n.atkReady = t + sp.cd; n.atk = 0; this.strikeTarget(n, p, sp.dmg * (1 + diff * 0.2), t, 'bite', { kb: sp.kb }); }     // injakan
+        for (const p of ps) if (!ign(p) && Math.hypot(p.x - n.x, p.z - n.z) < sp.reach && t >= n.atkReady) { n.atkReady = t + sp.cd; n.atk = 0; this.strikeTarget(n, p, sp.dmg * (1 + diff * 0.2), t, 'bite', { kb: sp.kb }); }     // injakan
       } else if (k === 'sentinel') {                              // herbivora waspada: merumput, lari bila melihat pemain / predator, menyerukan bahaya
         const h = hostile.find((q) => Math.hypot(q.x - n.x, q.z - n.z) < 38);
         n.fleeing = !!np && nearest < (n.fleeing ? 46 : 30);

@@ -691,6 +691,20 @@
       background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 38%, rgba(150, 0, 10, calc(.35 + .5 * var(--sev))) 100%); box-shadow: inset 0 0 90px 24px rgba(190, 0, 10, calc(.25 + .5 * var(--sev))); }
     #lowhp.on { animation: lowPulse var(--per) ease-in-out infinite; }
     @keyframes lowPulse { 0%, 100% { opacity: .15; } 18% { opacity: 1; } 32% { opacity: .35; } 48% { opacity: .85; } 70% { opacity: .2; } }
+
+    /* animasi halaman Pilih Dino */
+    #dex.on #dexList { animation: dexInL .6s cubic-bezier(.2, .8, .2, 1) both; }
+    #dex.on #dexInfo { animation: dexInR .6s cubic-bezier(.2, .8, .2, 1) .08s both; }
+    #dex.on .nameRow, #dex.on #dexBtns { animation: dexInU .55s ease-out .15s both; }
+    #dexInfo.swap { animation: dexSwap .45s ease-out; }
+    @keyframes dexInL { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+    @keyframes dexInR { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+    @keyframes dexInU { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes dexSwap { from { opacity: .2; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    #dex.home #dexPick { animation: pickPulse 2.4s ease-in-out infinite; }
+    @keyframes pickPulse { 0%, 100% { box-shadow: 0 4px 14px rgba(0, 0, 0, .45), 0 0 0 0 rgba(102, 187, 106, .55); transform: scale(1); } 50% { box-shadow: 0 4px 14px rgba(0, 0, 0, .45), 0 0 22px 6px rgba(102, 187, 106, .45); transform: scale(1.035); } }
+    #dexList button:active, #dexList .dxItem:active { transform: scale(.96); }
+    #dexStage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 10, 20, .35) 100%); }
 </style>
 </head>
 <body>

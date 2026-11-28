@@ -3547,9 +3547,53 @@
     const kinds = ['broad', 'pine', 'broad', 'palm', 'pine'];
     for (let i = 0; i < 26; i++) {
       const a = Math.PI * (0.12 + 0.76 * (i / 25)) + (rnd() - 0.5) * 0.12, d = 9 + rnd() * 16;       // setengah lingkaran di belakang dino
-      const tr = makeTree(1.1 + rnd() * 0.9, kinds[i % kinds.length], i); tr.position.set(-Math.cos(a) * d * 1.25, 0, -Math.sin(a) * d); pv.scene.add(tr);
+      const tr = makeTree(1.1 + rnd() * 0.9, kinds[i % kinds.length], i); tr.position.set(-Math.cos(a) * d * 1.25, 0, -Math.sin(a) * d); pv.scene.add(tr); (pv.trees = pv.trees || []).push(tr);
     }
     for (let i = 0; i < 7; i++) { const rk = makeRock(0.8 + rnd() * 1.2, false); const a = rnd() * Math.PI * 2, d = 6 + rnd() * 6; rk.position.set(Math.cos(a) * d, 0, -Math.abs(Math.sin(a)) * d - 3); pv.scene.add(rk); }
+  }
+  // ----- suasana hidup di halaman Pilih Dino: awan, kunang-kunang, cincin cahaya, pohon bergoyang, ledakan saat ganti dino -----
+  pv.fx = (() => {
+    const fx = { clouds: [], t: 0 };
+    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group();
+      for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), cm); m.scale.set(2.2 + k * 0.4, 0.8, 1.2); m.position.set((k - 1.5) * 1.8, Math.sin(k * 1.7) * 0.3, 0); g.add(m); }
+      g.position.set(-40 + i * 17, 15 + (i % 3) * 3, -26 - (i % 2) * 8); g.userData.sp = 0.5 + (i % 3) * 0.25; pv.scene.add(g); fx.clouds.push(g);
+    }
+    const N = 70, pos = new Float32Array(N * 3), seed = [];
+    for (let i = 0; i < N; i++) { seed.push({ a: Math.random() * 6.28, r: 2 + Math.random() * 9, h: 0.4 + Math.random() * 4, sp: 0.2 + Math.random() * 0.5, ph: Math.random() * 6.28 }); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    fx.fly = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffe58a, size: 0.16, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending })); fx.fly.frustumCulled = false; fx.seed = seed; pv.scene.add(fx.fly);
+    fx.ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 64), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    fx.ring.rotation.x = -Math.PI / 2; fx.ring.position.y = 0.03; pv.scene.add(fx.ring);
+    fx.wave = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    fx.wave.rotation.x = -Math.PI / 2; fx.wave.position.y = 0.05; fx.waveT = 9; pv.scene.add(fx.wave);
+    const M = 36, bp = new Float32Array(M * 3), bv = [];
+    for (let i = 0; i < M; i++) bv.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+    fx.spark = new THREE.Points(bg, new THREE.PointsMaterial({ color: 0xfff1b0, size: 0.22, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); fx.spark.frustumCulled = false; fx.sv = bv; fx.sparkT = 9; pv.scene.add(fx.spark);
+    return fx;
+  })();
+  function pvEnter() {                                                  // pertunjukan saat dino baru dipilih
+    pv.enter = 0; pv.act = { k: 'roar', t: -0.35 }; pv.nextAct = 6 + Math.random() * 3;
+    const f = pv.fx; f.waveT = 0; f.sparkT = 0;
+    for (const q of f.sv) { const a = Math.random() * 6.28, sp = 2 + Math.random() * 4; q.x = 0; q.y = 0.2; q.z = 0; q.vx = Math.cos(a) * sp; q.vz = Math.sin(a) * sp; q.vy = 2 + Math.random() * 4; }
+  }
+  function pvFx(dt) {
+    const f = pv.fx, tt = clock;
+    f.clouds.forEach((c) => { c.position.x += dt * c.userData.sp; if (c.position.x > 48) c.position.x = -48; });
+    if (pv.trees) pv.trees.forEach((tr, i) => { tr.rotation.z = Math.sin(tt * 0.8 + i * 1.3) * 0.018; });
+    const pa = f.fly.geometry.attributes.position;
+    for (let i = 0; i < f.seed.length; i++) { const q = f.seed[i], a = q.a + tt * q.sp * 0.25; pa.setXYZ(i, Math.cos(a) * q.r, q.h + Math.sin(tt * 0.9 + q.ph) * 0.35, Math.sin(a) * q.r * 0.7 - 1); }
+    pa.needsUpdate = true; f.fly.material.opacity = 0.55 + 0.3 * Math.sin(tt * 1.7);
+    const base = pv.baseR || 2, pulse = 1 + 0.05 * Math.sin(tt * 2.2);
+    f.ring.scale.setScalar(base * 1.05 * pulse); f.ring.material.opacity = 0.35 + 0.25 * Math.sin(tt * 2.2); f.ring.rotation.z = tt * 0.15;
+    if (f.waveT < 1.2) { f.waveT += dt; const u = Math.min(1, f.waveT / 1.2); f.wave.scale.setScalar(base * (0.5 + 3.2 * u)); f.wave.material.opacity = 0.8 * (1 - u) * (1 - u); } else f.wave.material.opacity = 0;
+    if (f.sparkT < 1.6) {
+      f.sparkT += dt; const sa = f.spark.geometry.attributes.position;
+      f.sv.forEach((q, i) => { q.vy -= 7 * dt; q.x += q.vx * dt; q.y = Math.max(0.05, q.y + q.vy * dt); q.z += q.vz * dt; sa.setXYZ(i, q.x, q.y, q.z); });
+      sa.needsUpdate = true; f.spark.material.opacity = Math.max(0, 1 - f.sparkT / 1.6);
+    } else f.spark.material.opacity = 0;
   }
   const dexStage = $('dexStage');
   function pvEnsure() {
@@ -3566,7 +3610,9 @@
     const c = PLAYABLES[id]; if (!c) return;
     pv.c = makeCreature(Object.assign({ scale: c.scale, variant: c.variant }, c.pal));
     pv.scene.add(pv.c.root);
+    pvEnter();
     const bx = new THREE.Box3().setFromObject(pv.c.root), sz = new THREE.Vector3(), ct = new THREE.Vector3(); bx.getSize(sz); bx.getCenter(ct);
+    pv.baseR = Math.max(sz.x, sz.z) * 0.75;
     const r = Math.max(sz.x, sz.y * 1.1, sz.z) * 0.62 + 0.6;
     pv.dist = r / Math.tan(pv.cam.fov * Math.PI / 360); pv.cy = ct.y;
     const disc = pv.scene.getObjectByName('disc'); if (disc) disc.scale.setScalar(Math.max(sz.x, sz.z) * 0.75);
@@ -3579,11 +3625,29 @@
     if (!pv.c || !pvEnsure()) return;
     pv.idle += dt; if (!pv.drag && pv.idle > 1.2) pv.yaw += dt * 0.5;       // berputar pelan jika tidak disentuh
     pv.c.root.rotation.y = Math.PI + pv.yaw;
-    poseCreature(pv.c, clock * 1.5, 0, false, 0, -1, clock);
+    // masuk: membesar dengan sedikit memantul
+    if (pv.enter < 1) { pv.enter = Math.min(1, pv.enter + dt / 0.7); const u = pv.enter, k = 1 + 0.12 * Math.sin(Math.PI * u) * (1 - u) * 3 - (1 - u) * (1 - u) * 0.45; pv.c.root.scale.setScalar(Math.max(0.1, k)); } else pv.c.root.scale.setScalar(1);
+    // jadwal pertunjukan: raung, gigit, atau menoleh, bergantian
+    let sk = null, atk = -1, look = 0;
+    pv.nextAct -= dt;
+    if (!pv.act && pv.nextAct <= 0) { const q = Math.random(); pv.act = { k: q < 0.4 ? 'roar' : q < 0.75 ? 'bite' : 'look', t: 0 }; pv.nextAct = 5 + Math.random() * 4; }
+    if (pv.act) {
+      const a = pv.act; a.t += dt;
+      if (a.k === 'roar') { const p = a.t / 1.7; if (a.t >= 0) { if (p < 1) sk = { id: 'roar', p }; else pv.act = null; } }
+      else if (a.k === 'bite') { const p = a.t / 0.8; if (p < 1) atk = p; else pv.act = null; }
+      else { const p = a.t / 3; if (p < 1) look = Math.sin(Math.PI * p); else pv.act = null; }
+    }
+    poseCreature(pv.c, clock * 1.5, 0, false, 0, atk, clock, sk);
+    // gerak hidup saat diam: ekor mengayun, kepala menoleh, napas naik-turun
+    { const c = pv.c, sw = Math.sin(clock * 1.1), amp = sk ? 0.4 : 1;
+      if (c.tail1) { c.tail1.rotation.y += sw * 0.18 * amp; c.tail2.rotation.y += Math.sin(clock * 1.1 - 0.9) * 0.26 * amp; if (c.tail3) c.tail3.rotation.y += Math.sin(clock * 1.1 - 1.8) * 0.34 * amp; }
+      if (!sk && atk < 0) { c.headPivot.rotation.y = Math.sin(clock * 0.6) * 0.12 + look * Math.sin(clock * 2.2) * 0.55; c.headPivot.rotation.x += Math.sin(clock * 0.9) * 0.03; }
+      c.body.scale.y = 1 + Math.sin(clock * 2.1) * 0.012; }
+    pvFx(dt);
     const r = dexStage.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     if (w !== pv.w || h !== pv.h) { pv.w = w; pv.h = h; pv.r.setSize(w, h, false); pv.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'; }
     pv.cam.aspect = w / h; pv.cam.setViewOffset(w, h, Math.round(w * 0.08), Math.round(h * 0.12), w, h); pv.cam.updateProjectionMatrix();       // dino sedikit ke kiri: tepat di antara dua panel
-    pv.cam.position.set(0, pv.cy + pv.dist * 0.18, pv.dist); pv.cam.lookAt(0, pv.cy * 0.9, 0);
+    pv.cam.position.set(Math.sin(clock * 0.22) * pv.dist * 0.05, pv.cy + pv.dist * 0.18 + Math.sin(clock * 0.31) * pv.dist * 0.012, pv.dist * (1 + 0.015 * Math.sin(clock * 0.27))); pv.cam.lookAt(0, pv.cy * 0.9, 0);
     try { pv.r.render(pv.scene, pv.cam); } catch (e) { pv.fail = true; try { $('dexHint').textContent = t('dx_no3d'); } catch (x) { /* abaikan */ } }
   }
   const dexEl = $('dex');
@@ -3606,7 +3670,7 @@
     const pk = $('dexPick'), on = save.char === dexId;
     pk.textContent = dexHome ? t('dx_start') : t(on ? 'dx_picked' : 'dx_pick'); pk.classList.toggle('on', on && !dexHome);
   }
-  function dexPreview(id) { dexId = id; pv.idle = 0; pvBuild(id); renderDex(); }
+  function dexPreview(id) { dexId = id; pv.idle = 0; pvBuild(id); renderDex(); const di = $('dexInfo'); if (di) { di.classList.remove('swap'); void di.offsetWidth; di.classList.add('swap'); } }
   function openDex() { dexId = save.char in PLAYABLES ? save.char : 'vosil'; dexTab = 'sk'; pv.yaw = 0.6; pv.idle = 0; dexEl.classList.add('on'); pvBuild(dexId); renderDex(); }
   function syncDex() {                                                  // layar Pilih Dino = halaman utama saat state 'menu'
     if (state === 'menu') { if (!dexEl.classList.contains('on') || !dexHome) { dexHome = true; dexEl.classList.add('home'); openDex(); } }

@@ -1423,11 +1423,13 @@
         if (c.jaw) c.jaw.rotation.x = -0.85 * q;
         c.body.rotation.x = b0 + 0.16 * s;
         for (let i = 0; i < 2; i++) c.arms[i].rotation.x = -0.9 * s * (i ? 0.7 : 1);
-      } else if (v === 'carno') {                     // angkat kepala tinggi lalu membanting ke bawah
-        const raise = atk < 0.4 ? atk / 0.4 : Math.max(0, 1 - (atk - 0.4) / 0.2), dn = atk < 0.4 ? 0 : Math.sin(Math.PI * Math.min(1, (atk - 0.4) / 0.6) * 0.9);
-        c.headPivot.rotation.x = -0.75 * raise + 0.8 * dn; c.headPivot.position.z = -0.85 - 0.7 * dn + 0.1 * raise;
-        if (c.jaw) c.jaw.rotation.x = -1.0 * Math.sin(Math.PI * clamp((atk - 0.15) / 0.75, 0, 1));
-        c.body.rotation.x = b0 - 0.12 * raise + 0.3 * dn;
+      } else if (v === 'carno') {                     // terkaman rahang: badan mengambil ancang, kepala menerjang lurus ke depan, rahang menyentak menutup, lalu kembali
+        const wind = atk < 0.25 ? atk / 0.25 : 0, lunge = atk < 0.25 ? 0 : Math.sin(Math.PI * Math.min(1, (atk - 0.25) / 0.6)), snap = atk < 0.45 ? 0 : Math.max(0, 1 - (atk - 0.45) / 0.18);
+        c.headPivot.position.z = -0.85 + 0.12 * wind - 0.6 * lunge;
+        c.headPivot.rotation.x = -0.1 * wind + 0.12 * lunge;
+        if (c.jaw) c.jaw.rotation.x = -0.95 * Math.min(1, wind * 0.8 + lunge * 1.1) * (atk > 0.45 ? snap : 1);
+        c.body.rotation.x = b0 - 0.04 * wind + 0.14 * lunge;
+        for (let i = 0; i < 2; i++) c.arms[i].rotation.x = -0.5 * lunge;
       } else if (v === 'spino') {                     // leher memanjang, kepala menyapu dari kiri ke kanan
         c.headPivot.position.z = -0.85 - 1.0 * s; c.headPivot.rotation.x = 0.12 * s;
         if (c.jaw) c.jaw.rotation.x = -0.8 * Math.sin(Math.PI * Math.min(1, atk * 1.15));
@@ -3662,7 +3664,7 @@
       else { const p = a.t / 3; if (p < 1) look = Math.sin(Math.PI * p); else pv.act = null; }
     }
     poseCreature(pv.c, clock * 1.5, 0, false, 0, atk, clock, sk);
-    pv.c.body.rotation.x = Math.min(pv.c.body.rotation.x, 0.1); pv.c.headPivot.rotation.x = Math.min(pv.c.headPivot.rotation.x, 0.18); pv.c.headPivot.position.z = Math.max(pv.c.headPivot.position.z, -1.15);       // kepala tidak menukik ke bawah panggung
+    pv.c.body.rotation.x = Math.min(pv.c.body.rotation.x, 0.1); pv.c.headPivot.rotation.x = Math.min(pv.c.headPivot.rotation.x, 0.18); pv.c.headPivot.position.z = Math.max(pv.c.headPivot.position.z, -1.5);       // kepala tidak menukik ke bawah panggung
     // gerak hidup saat diam: ekor mengayun, kepala menoleh, napas naik-turun
     { const c = pv.c, sw = Math.sin(clock * 1.1), amp = sk ? 0.4 : 1;
       if (c.tail1) { c.tail1.rotation.y += sw * 0.18 * amp; c.tail2.rotation.y += Math.sin(clock * 1.1 - 0.9) * 0.26 * amp; if (c.tail3) c.tail3.rotation.y += Math.sin(clock * 1.1 - 1.8) * 0.34 * amp; }
@@ -3696,11 +3698,14 @@
     pk.textContent = dexHome ? t('dx_start') : t(on ? 'dx_picked' : 'dx_pick'); pk.classList.toggle('on', on && !dexHome);
   }
   function dexPreview(id) { dexId = id; pv.idle = 0; pvBuild(id); renderDex(); const di = $('dexInfo'); if (di) { di.classList.remove('swap'); void di.offsetWidth; di.classList.add('swap'); } }
-  function openDex() { dexId = save.char in PLAYABLES ? save.char : 'vosil'; dexTab = 'sk'; pv.yaw = 0.6; pv.idle = 0; dexEl.classList.add('on'); pvBuild(dexId); renderDex(); }
+  function openDex() { dexId = save.char in PLAYABLES ? save.char : 'vosil'; dexTab = 'sk'; pv.yaw = 0.6; pv.idle = 0; dexEl.classList.add('on'); pvBuild(dexId); renderDex(); dexMusic(); }
+  function dexMusic() {                                                 // musik latar Pilih Dino: di mana pun halamannya dibuka (awal, atau lewat tas setelah mati)
+    try { GameAudio.loop('loopskil', dexEl.classList.contains('on') && state !== 'playing' && !welcomeOn); } catch (e) { /* abaikan */ }
+  }
   function syncDex() {                                                  // layar Pilih Dino = halaman utama saat state 'menu'
     if (state === 'menu') { if (!dexEl.classList.contains('on') || !dexHome) { dexHome = true; dexEl.classList.add('home'); openDex(); } }
     else if (dexHome) { dexHome = false; dexEl.classList.remove('home'); closeDex(); }
-    try { GameAudio.loop('loopskil', state === 'menu' && !welcomeOn); } catch (e) { /* abaikan */ }          // musik latar halaman Pilih Dino
+    dexMusic();
   }
   let starting = false, welcomed = false, welcomeOn = false;
   function welcomeThenStart(solo) {                                     // sambutan: logo memudar, dunia dimuat di baliknya
@@ -3739,7 +3744,7 @@
     if (w) { w.classList.remove('on'); void w.offsetWidth; w.classList.add('on'); setTimeout(() => w.classList.remove('on'), 3300); }
     launch();
   }
-  function closeDex() { dexEl.classList.remove('on'); if (pv.c) { pv.scene.remove(pv.c.root); disposeTree(pv.c.root); pv.c = null; } }
+  function closeDex() { dexEl.classList.remove('on'); dexMusic(); if (pv.c) { pv.scene.remove(pv.c.root); disposeTree(pv.c.root); pv.c = null; } }
   ['dexOpen', 'dexOpen2'].forEach((id) => { const b = $(id); if (b) { b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); openDex(); }); } });
   dexEl.addEventListener('pointerdown', (e) => e.stopPropagation());
   dexEl.addEventListener('click', (e) => {

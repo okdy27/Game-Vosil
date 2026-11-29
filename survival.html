@@ -154,7 +154,7 @@
     #coinBox.pop { animation: coinPop .35s ease-out; }
     @keyframes coinPop { 0% { transform: scale(1); } 35% { transform: scale(1.35); color: #fff59d; } 100% { transform: scale(1); } }
     /* ---- Lanjutkan (bayar VOS) ---- */
-    #reviveBox { margin: 6px auto 4px; padding: 8px 10px; max-width: 420px; border-radius: 12px; background: linear-gradient(135deg, rgba(255,193,7,.22), rgba(255,87,34,.22)); border: 1px solid rgba(255,213,79,.7); text-align: center; }
+    #reviveBox { pointer-events: auto; touch-action: manipulation; margin: 6px auto 4px; padding: 8px 10px; max-width: 420px; border-radius: 12px; background: linear-gradient(135deg, rgba(255,193,7,.22), rgba(255,87,34,.22)); border: 1px solid rgba(255,213,79,.7); text-align: center; }
     #reviveBox.hidden { display: none; }
     #rvTitle { font-weight: 800; color: #ffd54f; font-size: clamp(13px, 3.6vh, 17px); }
     #rvSub { font-size: clamp(11px, 3vh, 13px); opacity: .92; margin: 2px 0 5px; }
@@ -842,7 +842,7 @@
       <div id="rvMsg"></div>
     </div>
     <button id="bagBtn2" class="bagOpen" type="button" data-i18n="bag_btn">🎒 Tas &amp; Tukar Poin</button>
-    <p class="cta" data-i18n="cta_again">Ketuk untuk main lagi</p>
+    <button id="againBtn" class="bagOpen" type="button" data-i18n="cta_again" style="background:linear-gradient(#43a047,#2e7d32);color:#fff;border-color:#a5d6a7">▶ Main lagi gratis (mulai dari awal)</button>
   </div>
 
   <div id="shop" class="hidden"><div id="shopBox">

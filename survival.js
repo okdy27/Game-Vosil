@@ -2462,6 +2462,11 @@
     if (lastMode !== 'solo' && ab && !ab.classList.contains('hidden')) { await startArena(); if (state !== 'playing') { toast(t('ar_full_solo'), 4); startGame(); } }
     else startGame();
   }
+  const againBtn = $('againBtn');
+  if (againBtn) {
+    againBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    againBtn.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); if (state === 'over' && !rvBusy && performance.now() - overAt > 700) playAgain(); });
+  }
   const arenaBtn = $('arenaBtn');
   if (arenaBtn) {
     arenaBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -3934,7 +3939,7 @@
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     GameAudio.init();
-    if (state === 'over' && performance.now() - overAt > 700) playAgain();
+    // main lagi hanya lewat tombol khusus (#againBtn), agar sentuhan tak sengaja tidak memulai game
   });
 
   window.addEventListener('keydown', (e) => {

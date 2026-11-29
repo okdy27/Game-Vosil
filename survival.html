@@ -175,6 +175,24 @@
     #rvManual input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 5px; border-radius: 6px; border: 1px solid #888; font-size: 12px; }
     #rvManual button { background: #26a69a; color: #fff; border: 0; border-radius: 8px; padding: 5px 10px; margin-right: 4px; }
     #rvMsg { min-height: 14px; font-size: clamp(10px, 2.8vh, 12px); margin-top: 4px; color: #ffcc80; }
+    #payFx { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(ellipse at center, rgba(10,25,40,.92), rgba(0,0,0,.96)); pointer-events: auto; }
+    #payFx.hidden { display: none; }
+    #pfTrack { display: flex; align-items: center; gap: 0; width: min(560px, 92vw); }
+    .pfNode { flex: none; width: clamp(46px, 15vh, 74px); height: clamp(46px, 15vh, 74px); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: clamp(24px, 8vh, 40px); background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); transition: all .35s; filter: grayscale(.8); opacity: .55; }
+    .pfLine { flex: 1; height: 14px; position: relative; overflow: hidden; margin: 0 4px; }
+    .pfLine::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); }
+    .pfCoin { position: absolute; top: 2px; left: -12px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff59d, #ffb300); box-shadow: 0 0 8px #ffca28; animation: pfRun 1.2s linear infinite; }
+    .pfCoin.c2 { animation-delay: .4s; } .pfCoin.c3 { animation-delay: .8s; }
+    @keyframes pfRun { from { left: -12px; } to { left: 100%; } }
+    #payFx.s1 #pfN1, #payFx.s2 #pfN1, #payFx.s3 #pfN1 { filter: none; opacity: 1; border-color: #ffd54f; box-shadow: 0 0 18px rgba(255,213,79,.7); }
+    #payFx.s2 #pfN2, #payFx.s3 #pfN2 { filter: none; opacity: 1; border-color: #4fc3f7; box-shadow: 0 0 18px rgba(79,195,247,.8); animation: pfPulse .7s ease-in-out infinite alternate; }
+    #payFx.s3 #pfN2 { animation: none; }
+    #payFx.s3 #pfN3 { filter: none; opacity: 1; border-color: #69f0ae; box-shadow: 0 0 26px rgba(105,240,174,.95); animation: pfPop .5s ease-out; }
+    #payFx.s3 .pfCoin { animation: none; opacity: 0; }
+    @keyframes pfPulse { from { transform: scale(1); } to { transform: scale(1.14); } }
+    @keyframes pfPop { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+    #pfLbl { color: #fff; font-weight: 800; letter-spacing: 1px; font-size: clamp(16px, 5vh, 24px); text-shadow: 0 0 10px rgba(255,255,255,.4); }
+    #payFx.s3 #pfLbl { color: #b9f6ca; }
     #rvFlash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 6; background: radial-gradient(ellipse at center, rgba(255,255,255,.95) 0%, rgba(255,213,79,.7) 35%, rgba(255,87,34,.0) 80%); }
     #rvFlash.on { animation: rvFlash 1.1s ease-out; }
     @keyframes rvFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -920,6 +938,7 @@
     <small id="rotNote" data-i18n="rot_note">Layar akan otomatis penuh dan horizontal. Jika tidak berputar sendiri, putar HP secara manual.</small>
   </div>
   <div id="lvFlash"></div>
+  <div id="payFx" class="hidden"><div id="pfTrack"><span class="pfNode" id="pfN1">👛</span><span class="pfLine"><i class="pfCoin"></i><i class="pfCoin c2"></i><i class="pfCoin c3"></i></span><span class="pfNode" id="pfN2">⛓️</span><span class="pfLine"><i class="pfCoin"></i><i class="pfCoin c2"></i><i class="pfCoin c3"></i></span><span class="pfNode" id="pfN3">🏦</span></div><div id="pfLbl"></div></div>
   <div id="rvFlash"></div><div id="rvBanner"></div><div id="rvChip" class="hidden"></div>
   <div id="fatal"><div><div id="fatalMsg"></div><p style="margin-top:14px"><a href="webgl-test.html" data-i18n="fatal_link" style="color:#ffd54f">Tes WebGL untuk mencari penyebabnya</a></p></div></div>
 

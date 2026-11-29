@@ -162,12 +162,13 @@ const Wallet = (() => {
       try { window.parent.postMessage({ vosil: 'world-pay', id, to: c.revive.to, token: c.token, amount: (BigInt(c.revive.price) * 10n ** 18n).toString() }, location.origin); } catch (e) { clearTimeout(to); pending.delete(id); reject(new WErr('pay_failed')); }
     });
   }
-  async function claimRevive(tx, mode, onTick) {
-    for (let i = 0; i < 20; i++) {
-      const r = await api('/api/revive/claim', tx === 'scan' ? { scan: true, mode } : { tx, mode });
+  async function claimRevive(tx, mode, onTick, fresh) {
+    const scan = tx === 'scan', step = fresh ? 1000 : scan ? 2000 : 2000, tries = fresh ? 50 : 25;     // baru dibayar: cek tiap 1 dtk
+    for (let i = 0; i < tries; i++) {
+      const r = await api('/api/revive/claim', scan ? { scan: true, mode, fast: !!fresh } : { tx, mode });
       if (r && r.ok) return r;
       if (onTick) onTick(i);
-      await new Promise((ok) => setTimeout(ok, 2500));
+      await new Promise((ok) => setTimeout(ok, step));
     }
     throw new WErr('pending_timeout');
   }

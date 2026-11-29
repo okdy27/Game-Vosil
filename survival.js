@@ -3528,14 +3528,25 @@
     box.classList.remove('hidden');
     clearInterval(rvTimer); rvTimer = setInterval(rvTick, 250);
   }
-  async function reviveWith(tx) {
+  // animasi pengiriman: Kirim -> Blockchain -> Diterima (tanpa rincian), lalu otomatis lanjut main
+  let pfTimer = 0;
+  function payFx(stage) {
+    const e = rvEl('payFx'); if (!e) return;
+    e.classList.remove('hidden', 's1', 's2', 's3'); e.classList.add('s' + stage);
+    rvEl('pfLbl').textContent = t(['pf_', stage].join(''));
+  }
+  function payFxHide() { clearTimeout(pfTimer); const e = rvEl('payFx'); if (e) e.classList.add('hidden'); }
+  async function reviveWith(tx, fresh) {
     const mode = reviveCtx.mode, p = (rvCfg() || { revive: { price: 10 } }).revive.price;
     rvSay(t('rv_confirming'));
-    const r = await Wallet.claimRevive(tx, mode, () => {});
-    if (!reviveCtx) throw new Error('rv_expired');                    // jendela habis: kredit tetap tersimpan
+    payFx(1); clearTimeout(pfTimer); pfTimer = setTimeout(() => payFx(2), 700);
+    let r;
+    try { r = await Wallet.claimRevive(tx, mode, () => {}, !!fresh); } catch (e) { payFxHide(); throw e; }
+    if (!reviveCtx) { payFxHide(); throw new Error('rv_expired'); }                    // jendela habis: kredit tetap tersimpan
+    clearTimeout(pfTimer); payFx(3);
     rvSay(t('rv_reviving'));
-    if (mode === 'solo') applyRevive(reviveN + 1);
-    else await new Promise((ok, no) => { rvResolve = ok; setTimeout(() => { if (rvResolve) { rvResolve = null; no(new Error('rv_timeout')); } }, 8000); Arena.revive(r.ticket); });
+    if (mode === 'solo') { await new Promise((ok) => setTimeout(ok, 900)); if (reviveCtx) applyRevive(reviveN + 1); }
+    else { try { await new Promise((ok, no) => { rvResolve = ok; setTimeout(() => { if (rvResolve) { rvResolve = null; no(new Error('rv_timeout')); } }, 8000); setTimeout(() => { try { Arena.revive(r.ticket); } catch (e) { /* abaikan */ } }, 700); }); } catch (e) { payFxHide(); throw e; } }
     save.rvCredit = ''; writeSave();
     return p;
   }
@@ -3547,6 +3558,7 @@
     catch (e) {
       const c = e && e.code;
       if (['no_transfer', 'tx_failed', 'tx_used', 'tx_taken', 'tx_invalid'].includes(c)) { save.rvCredit = ''; writeSave(); }
+      payFxHide();
       if (reviveCtx || state === 'over') rvSay(rvErrText(e, price));
       if (c === 'pending_timeout' || (e && e.message === 'rv_expired') || (e && e.message === 'rv_timeout')) { toast(rvErrText(e, price), 4); }
     }
@@ -3554,6 +3566,7 @@
   }
   function applyRevive(n, m) {
     if (state !== 'over') return;
+    payFxHide();
     state = 'playing'; overAt = 0;
     if (m) { arenaOn = true; if (typeof m.x === 'number') { player.x = m.x; player.z = m.z; } }
     const had = reviveCtx; reviveCtx = null; clearInterval(rvTimer); rvTimer = 0;
@@ -3611,19 +3624,19 @@
         for (let i = 0; i < 90 && !tx; i++) { await new Promise((ok) => setTimeout(ok, 2000)); tx = await Wallet.payLinkPoll(code).catch(() => null); }
         if (!tx) { const er = new Error('link_timeout'); er.code = 'link_timeout'; throw er; }
         save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave();
-        await reviveWith(tx);
+        await reviveWith(tx, true);
       });
     };
     const payT = rvEl('rvPayT'); if (payT) payT.addEventListener('click', () => linkPay('trust'));
     const worldPay = () => rvRun(async () => {                        // World App: konfirmasi kirim VOS di jendela World App, server mencari transfernya
-      let tx = rvCreditTx();
-      if (!tx) { rvSay(t('rv_paying')); await Wallet.worldPay(); tx = 'scan'; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); }
-      await reviveWith(tx);
+      let tx = rvCreditTx(), fresh = false;
+      if (!tx) { rvSay(t('rv_paying')); await Wallet.worldPay(); tx = 'scan'; fresh = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); }
+      await reviveWith(tx, fresh);
     });
     pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { if (Wallet.worldReady && Wallet.worldReady()) worldPay(); else linkPay('metamask'); return; } rvRun(async () => {
-      let tx = rvCreditTx();
-      if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
-      await reviveWith(tx);
+      let tx = rvCreditTx(), fresh = false;
+      if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); fresh = true; save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
+      await reviveWith(tx, fresh);
     }); });
     rvEl('rvMM').addEventListener('click', () => { location.href = 'https://metamask.app.link/dapp/' + location.host + location.pathname; });
     rvEl('rvManualT').addEventListener('click', () => rvEl('rvManual').classList.toggle('hidden'));

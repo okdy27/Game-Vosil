@@ -572,6 +572,10 @@ export class ArenaCore {
       }
       try { a.send(JSON.stringify({ t: 'p', ts: ts, n: ps.length, hp: r1(a.hp), p: list })); } catch (e) { /* abaikan */ }
     }
+    if (ts - (this.lastOv || 0) >= 2000 && ps.length > 1) {                    // ringkasan posisi semua pemain (jauh pun) untuk penunjuk di mini map
+      this.lastOv = ts;
+      for (const a of ps) { const o = ps.filter((b) => b.id !== a.id).map((b) => [b.id, Math.round(b.x), Math.round(b.z)]); try { a.send(JSON.stringify({ t: 'o', p: o })); } catch (e) { /* abaikan */ } }
+    }
   }
   size() { return this.players.size; }
 }

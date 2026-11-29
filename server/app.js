@@ -205,6 +205,33 @@ export function createApp(deps) {
     return J({ ok: true, tx: row.tx || null });
   }
 
+  // ---- peringkat poin per season (poin yang DIDAPAT selama season, bukan saldo, jadi menukar poin tidak menurunkan peringkat) ----
+  const dIdx = (d) => Math.floor(Date.parse(d + 'T00:00:00Z') / 864e5);
+  const dStr = (i) => new Date(i * 864e5).toISOString().slice(0, 10);
+  function seasonOf(env, today) {
+    const len = Math.max(1, Math.floor(Number(env.SEASON_DAYS || 7))), st = dIdx(String(env.SEASON_START || '2026-11-30'));
+    const n = Math.max(0, Math.floor((dIdx(today) - st) / len)), startI = st + n * len;
+    return { n: n + 1, len, start: dStr(startI), end: dStr(startI + len - 1), left: startI + len - dIdx(today), prev: n >= 1 ? { n, start: dStr(startI - len), end: dStr(startI - 1) } : null };
+  }
+  const shortAddr = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+  async function seasonTop(env, from, to, limit) {
+    return await all(env, `SELECT c.address AS address, SUM(c.points) AS pts FROM credits c JOIN accounts a ON a.address = c.address WHERE c.day >= ? AND c.day <= ? AND a.blocked = 0 GROUP BY c.address ORDER BY pts DESC, MIN(c.created_at) ASC LIMIT ?`, from, to, limit);
+  }
+  async function routeSeason(env, req) {
+    const today = dayKey(env), S = seasonOf(env, today);
+    let me = null, acc = null; try { acc = await auth(env, req); } catch (e) { acc = null; }
+    const top = await seasonTop(env, S.start, S.end, 10);
+    const out = { ok: true, season: S.n, start: S.start, end: S.end, daysLeft: S.left, prize: Number(env.SEASON_PRIZE_VOS || 0), top: top.map((r, i) => ({ rank: i + 1, who: shortAddr(r.address), pts: r.pts, me: !!acc && r.address === acc.address })) };
+    if (acc) {
+      const mine = await first(env, 'SELECT COALESCE(SUM(points),0) AS pts FROM credits WHERE address = ? AND day >= ? AND day <= ?', acc.address, S.start, S.end);
+      const above = await first(env, `SELECT COUNT(*) AS n FROM (SELECT c.address FROM credits c JOIN accounts a ON a.address = c.address WHERE c.day >= ? AND c.day <= ? AND a.blocked = 0 GROUP BY c.address HAVING SUM(c.points) > ?)`, S.start, S.end, mine.pts);
+      me = { pts: mine.pts, rank: mine.pts > 0 ? above.n + 1 : 0 };
+      out.me = me;
+    }
+    if (S.prev) { const pt = await seasonTop(env, S.prev.start, S.prev.end, 3); out.last = { season: S.prev.n, top: pt.map((r, i) => ({ rank: i + 1, who: shortAddr(r.address), pts: r.pts })) }; }
+    return J(out);
+  }
+
   async function routeConfig(env) {
     const S = settings(env);
     return J({
@@ -541,6 +568,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/revive/claim') return await routeReviveClaim(env, request);
       if (m === 'POST' && path === '/api/world/nonce') return await routeWorldNonce(env);
       if (m === 'POST' && path === '/api/world/login') return await routeWorldLogin(env, request);
+      if (m === 'GET' && path === '/api/season') return await routeSeason(env, request);
       if (m === 'GET' && path === '/api/vos/balance') return await routeVosBalance(env, request);
       if (m === 'POST' && path === '/api/pay/start') return await routePayStart(env, request);
       if (m === 'POST' && path === '/api/pay/info') return await routePayInfo(env, request);

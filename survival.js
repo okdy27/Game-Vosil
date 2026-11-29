@@ -2021,18 +2021,27 @@
     try { fetch('/api/presence', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: presId }) }).then((r) => r.json()).then((j) => { if (j && j.ok) presN = j.n | 0; }).catch(() => {}); } catch (e) { /* abaikan */ }
   }
 
+  // posisi pemain lain: dari data dekat (akurat) atau ringkasan server tiap 2 dtk (jauh)
+  function remotePos(r) {
+    if (r.seen && r.near) return { x: r.x, z: r.z, ok: true };
+    const o = typeof Arena !== 'undefined' && Arena.st.ov && Arena.st.ov.get(r.id);
+    return o && performance.now() - o.at < 9000 ? { x: o.x, z: o.z, ok: true } : { x: 0, z: 0, ok: false };
+  }
+  let mmTarget = null;                                                  // pemain yang ditunjuk dari daftar Online
+  const DIRS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
+  const compass = (dx, dz) => t(['dir_', DIRS[Math.round((Math.atan2(dx, -dz) + Math.PI * 2) / (Math.PI / 4)) % 8]].join(''));   // utara = -Z
   // ---------- Daftar pemain online (ketuk tulisan Online) ----------
   const plistEl = $('plist');
   function plistRender() {
     if (!plistEl) return;
     const box = $('plistBody'); if (!box) return;
     const rows = [{ me: true, name: playerName() || 'Dino', char: save.char, level: player.level, d: 0 }];
-    if (arenaOn && typeof Arena !== 'undefined') for (const r of Arena.remotes.values()) { if (r.npc) continue; rows.push({ me: false, name: r.name || 'Dino', char: r.char, level: r.level || 1, d: r.seen && r.near ? Math.round(Math.hypot(r.x - player.x, r.z - player.z)) : -1 }); }
+    if (arenaOn && typeof Arena !== 'undefined') for (const r of Arena.remotes.values()) { if (r.npc) continue; { const rp = remotePos(r); rows.push({ me: false, id: r.id, name: r.name || 'Dino', char: r.char, level: r.level || 1, d: rp.ok ? Math.round(Math.hypot(rp.x - player.x, rp.z - player.z)) : -1 }); } }
     $('plistTitle').textContent = t('pl_title', { n: rows.length, m: arenaOn ? Arena.st.max : 1 });
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    box.innerHTML = rows.map((r) => '<div class="plRow' + (r.me ? ' me' : '') + '"><i></i><b>' + esc(r.name) + (r.me ? ' (' + esc(t('pl_you')) + ')' : '') + '</b><small>' + esc((PLAYABLES[r.char] || {}).name || '') + ' · Lv ' + (r.level | 0) + (r.d >= 0 && !r.me ? ' · ' + r.d + ' m' : '') + '</small></div>').join('');
+    box.innerHTML = rows.map((r) => '<div class="plRow' + (r.me ? ' me' : ' tap') + '"' + (r.me ? '' : ' data-id="' + r.id + '"') + '><i></i><b>' + esc(r.name) + (r.me ? ' (' + esc(t('pl_you')) + ')' : '') + '</b><small>' + esc((PLAYABLES[r.char] || {}).name || '') + ' · Lv ' + (r.level | 0) + (r.d >= 0 && !r.me ? ' · ' + r.d + ' m' : '') + '</small></div>').join('');
     const pg = arenaOn && Arena.st.rtt ? Math.round(Arena.st.rtt) + ' ms' : '';
-    $('plistFoot').textContent = arenaOn ? t('pl_foot', { p: pg }) : t('pl_solo');
+    $('plistFoot').textContent = arenaOn ? t('pl_foot', { p: pg }) + ' · ' + t('pl_tap') : t('pl_solo');
   }
   let plistT = 0;
   function plistOpen(on) { if (!plistEl) return; plistEl.classList.toggle('on', on); clearInterval(plistT); if (on) { plistRender(); plistT = setInterval(plistRender, 1500); } }
@@ -2040,7 +2049,43 @@
     onlineBox.addEventListener('pointerdown', (e) => e.stopPropagation());
     onlineBox.addEventListener('click', (e) => { e.stopPropagation(); plistOpen(true); });
     plistEl.addEventListener('pointerdown', (e) => e.stopPropagation());
-    plistEl.addEventListener('click', (e) => { e.stopPropagation(); if (e.target === plistEl || e.target.id === 'plistX') plistOpen(false); });
+    plistEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const row = e.target.closest && e.target.closest('.plRow[data-id]');
+      if (row && arenaOn) {
+        const r = Arena.remotes.get(Number(row.getAttribute('data-id'))) || Arena.remotes.get(row.getAttribute('data-id'));
+        const rp = r ? remotePos(r) : { ok: false };
+        if (r && rp.ok) { mmTarget = { id: r.id, until: performance.now() + 12000 }; toast(t('mm_dir', { n: r.name || 'Dino', d: Math.round(Math.hypot(rp.x - player.x, rp.z - player.z)), a: compass(rp.x - player.x, rp.z - player.z) }), 3.5); plistOpen(false); }
+        else if (r) toast(t('mm_lost', { n: r.name || 'Dino' }), 2.5);
+        return;
+      }
+      if (e.target === plistEl || e.target.id === 'plistX') plistOpen(false);
+    });
+  }
+  // ---------- Peringkat season ----------
+  const rankEl = $('rank');
+  async function rankOpen(on) {
+    if (!rankEl) return;
+    rankEl.classList.toggle('on', on); if (!on) return;
+    const body = $('rankBody'); $('rankTitle').textContent = t('rk_btn'); $('rankSub').textContent = ''; body.textContent = '…'; $('rankFoot').textContent = t('rk_foot');
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    try {
+      const r = await Wallet.season();
+      $('rankTitle').textContent = t('rk_title', { n: r.season });
+      let sub = t('rk_sub', { a: r.start, b: r.end, d: r.daysLeft }) + '<br>' + (r.prize > 0 ? t('rk_prize', { v: r.prize }) : t('rk_prize0'));
+      if (r.me) sub += '<br><b>' + (r.me.rank ? t('rk_you', { r: r.me.rank, p: r.me.pts }) : t('rk_you0')) + '</b>';
+      else sub += '<br>' + t('rk_you0');
+      if (r.last && r.last.top && r.last.top[0]) sub += '<br>' + t('rk_last', { n: r.last.season, w: r.last.top[0].who + ' (' + r.last.top[0].pts + ')' });
+      $('rankSub').innerHTML = sub;
+      const medal = ['🥇', '🥈', '🥉'];
+      body.innerHTML = r.top.length ? r.top.map((x) => '<div class="rkRow' + (x.me ? ' me' : '') + '"><em>' + (medal[x.rank - 1] || x.rank) + '</em><b>' + esc(x.who) + (x.me ? ' ⭐' : '') + '</b><small>' + x.pts + '</small></div>').join('') : esc(t('rk_empty'));
+    } catch (e) { body.textContent = t('rk_fail'); }
+  }
+  if (rankEl) {
+    rankEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    rankEl.addEventListener('click', (e) => { e.stopPropagation(); if (e.target === rankEl || e.target.id === 'rankX') rankOpen(false); });
+    const rb = $('rankBtn');
+    if (rb) { rb.addEventListener('pointerdown', (e) => e.stopPropagation()); rb.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); rankOpen(true); }); }
   }
   function updateOnline(dt) {
     if (!onlineBox) return;
@@ -3238,17 +3283,46 @@
         if (active) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1; ctx.stroke(); }
         ctx.globalAlpha = 1;
       }
-      // pemain online lain: titik KUNING besar bercincin putih (koin = kotak kecil, area tantangan = berlian)
+      // NPC arena (merah) — hanya yang terlihat/dekat
       if (arenaOn && typeof Arena !== 'undefined') for (const r of Arena.remotes.values()) {
-        if (r.npc || !r.seen || !r.near) continue;
-        let q = pt(r.x, r.z), edge = false;
-        if (q[2] > MM_R) { const a = Math.atan2(q[1] - c, q[0] - c); q = [c + Math.cos(a) * rad, c + Math.sin(a) * rad]; edge = true; }
-        ctx.globalAlpha = edge ? 0.75 : 1;
-        ctx.fillStyle = '#ffee00'; ctx.strokeStyle = '#4e342e'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(q[0], q[1], 6.2, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 1;
+        if (!r.npc || !r.seen || !r.near) continue;
+        const q = pt(r.x, r.z); if (q[2] > MM_R) continue;
+        ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+      }
+      // pemain online lain: titik KUNING besar bercincin putih; yang jauh = lampu kuning berdenyut di tepi (ke arah mereka)
+      if (arenaOn && typeof Arena !== 'undefined') {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+        if (mmTarget && performance.now() > mmTarget.until) mmTarget = null;
+        for (const r of Arena.remotes.values()) {
+          if (r.npc) continue;
+          const rp = remotePos(r); if (!rp.ok) continue;
+          let q = pt(rp.x, rp.z), edge = false;
+          const isT = !!mmTarget && mmTarget.id === r.id;
+          if (q[2] > MM_R) { const a = Math.atan2(q[1] - c, q[0] - c); q = [c + Math.cos(a) * (rad - 6), c + Math.sin(a) * (rad - 6), q[2], a]; edge = true; }
+          if (edge) {                                                     // lampu penunjuk arah
+            const R = (isT ? 11 : 8) + pulse * (isT ? 5 : 3);
+            const g = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], R);
+            g.addColorStop(0, 'rgba(255,238,0,0.95)'); g.addColorStop(0.45, 'rgba(255,238,0,0.55)'); g.addColorStop(1, 'rgba(255,238,0,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q[0], q[1], R, 0, Math.PI * 2); ctx.fill();
+            ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(q[3]);
+            ctx.fillStyle = '#ffee00'; ctx.strokeStyle = '#4e342e'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-3, 4.5); ctx.lineTo(-3, -4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          } else {
+            ctx.fillStyle = '#ffee00'; ctx.strokeStyle = '#4e342e'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.arc(q[0], q[1], 6.2, 0, Math.PI * 2); ctx.stroke();
+          }
+          if (isT) {                                                      // pemain yang ditunjuk: cincin berdenyut + jarak
+            ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.5 * pulse) + ')'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(q[0], q[1], 9 + pulse * 5, 0, Math.PI * 2); ctx.stroke();
+            ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#fff';
+            const lx = clamp(q[0], 22, S - 22), ly = q[1] < c ? q[1] + 20 : q[1] - 14, lb = Math.round(Math.hypot(rp.x - player.x, rp.z - player.z)) + ' m';
+            ctx.strokeText(lb, lx, ly); ctx.fillText(lb, lx, ly);
+          }
+        }
       }
       ctx.restore();
       // pemain (segitiga menghadap arah jalan)

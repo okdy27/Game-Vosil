@@ -3536,12 +3536,20 @@
     rvEl('pfLbl').textContent = t(['pf_', stage].join(''));
   }
   function payFxHide() { clearTimeout(pfTimer); const e = rvEl('payFx'); if (e) e.classList.add('hidden'); }
-  async function reviveWith(tx, fresh) {
+  // kredit lama: pastikan benar-benar ada pembayaran yang belum terpakai SEBELUM menampilkan animasi (jangan kirim ulang diam-diam)
+  async function takeCredit() {
+    const ct = rvCreditTx(); if (!ct) return null;
+    if (Date.now() - (save.rvCreditAt || 0) < 90000) return { tx: ct, fresh: true, r: null };      // baru saja dibayar: tunggu konfirmasi dengan animasi
+    try { const r = await Wallet.claimRevive(ct, reviveCtx.mode, null, false, true); if (r) return { tx: ct, fresh: false, r }; }
+    catch (e) { /* kredit rusak/sudah terpakai: hapus */ }
+    save.rvCredit = ''; writeSave(); rvSay(''); return null;
+  }
+  async function reviveWith(tx, fresh, pre) {
     const mode = reviveCtx.mode, p = (rvCfg() || { revive: { price: 10 } }).revive.price;
     rvSay(t('rv_confirming'));
     payFx(1); clearTimeout(pfTimer); pfTimer = setTimeout(() => payFx(2), 700);
-    let r;
-    try { r = await Wallet.claimRevive(tx, mode, () => {}, !!fresh); } catch (e) { payFxHide(); throw e; }
+    let r = pre || null;
+    if (!r) try { r = await Wallet.claimRevive(tx, mode, () => {}, !!fresh); } catch (e) { payFxHide(); throw e; }
     if (!reviveCtx) { payFxHide(); throw new Error('rv_expired'); }                    // jendela habis: kredit tetap tersimpan
     clearTimeout(pfTimer); payFx(3);
     rvSay(t('rv_reviving'));
@@ -3614,7 +3622,7 @@
     const pay = rvEl('rvPay'); if (!pay) return;
     const linkPay = (kind) => {
       if (rvBusy || !reviveCtx) return;
-      if (rvCreditTx()) { const ct = rvCreditTx(); rvRun(() => reviveWith(ct)); return; }   // sudah pernah bayar: pakai kreditnya
+      if (rvCreditTx()) { rvRun(async () => { const c = await takeCredit(); if (c) await reviveWith(c.tx, c.fresh, c.r); else rvSay(t('rv_tap_again')); }); return; }   // sudah pernah bayar: pakai kreditnya
       if (!rvCode) { rvSay(t('rv_opening')); Wallet.payLinkStart().then((c) => { rvCode = c; rvSay(t('rv_tap_again')); }).catch((e) => rvSay(rvErrText(e, 10))); return; }
       const code = rvCode; rvCode = '';                                           // kode sekali pakai
       try { window.open(Wallet.payUrl(kind, code), '_blank'); } catch (e) { /* abaikan */ }
@@ -3629,12 +3637,14 @@
     };
     const payT = rvEl('rvPayT'); if (payT) payT.addEventListener('click', () => linkPay('trust'));
     const worldPay = () => rvRun(async () => {                        // World App: konfirmasi kirim VOS di jendela World App, server mencari transfernya
-      let tx = rvCreditTx(), fresh = false;
+      const cr = await takeCredit(); if (cr) { await reviveWith(cr.tx, cr.fresh, cr.r); return; }
+      let tx = '', fresh = false;
       if (!tx) { rvSay(t('rv_paying')); await Wallet.worldPay(); tx = 'scan'; fresh = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); }
       await reviveWith(tx, fresh);
     });
     pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { if (Wallet.worldReady && Wallet.worldReady()) worldPay(); else linkPay('metamask'); return; } rvRun(async () => {
-      let tx = rvCreditTx(), fresh = false;
+      const cr = await takeCredit(); if (cr) { await reviveWith(cr.tx, cr.fresh, cr.r); return; }
+      let tx = '', fresh = false;
       if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); fresh = true; save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
       await reviveWith(tx, fresh);
     }); });

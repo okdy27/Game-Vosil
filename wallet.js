@@ -163,6 +163,7 @@ const Wallet = (() => {
     });
   }
   async function claimRevive(tx, mode, onTick, fresh) {
+    if (arguments[4]) { const r1 = await api('/api/revive/claim', tx === 'scan' ? { scan: true, mode } : { tx, mode }); return r1 && r1.ok ? r1 : null; }     // sekali cek (tanpa menunggu)
     const scan = tx === 'scan', step = fresh ? 1000 : scan ? 2000 : 2000, tries = fresh ? 50 : 25;     // baru dibayar: cek tiap 1 dtk
     for (let i = 0; i < tries; i++) {
       const r = await api('/api/revive/claim', scan ? { scan: true, mode, fast: !!fresh } : { tx, mode });

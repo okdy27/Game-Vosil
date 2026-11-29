@@ -60,6 +60,7 @@ const Arena = (() => {
     else if (m.t === 'g') { st.gold = m.g | 0; st.items = Array.isArray(m.it) ? m.it : []; if (st.onGold) st.onGold(st.gold, st.items, m.err || ''); }
     else if (m.t === 'o') { const now = performance.now(); st.ov = new Map((m.p || []).map((q) => [q[0], { x: q[1], z: q[2], at: now }])); }
     else if (m.t === 'rv') { if (st.onRevive) st.onRevive(m); }
+    else if (m.t === 'rvf') { if (st.onReviveFail) st.onReviveFail(m); }
     else if (m.t === 'V') { if (st.onRevived) st.onRevived(m); }
     else if (m.t === 'xp') { if (st.onLevel) st.onLevel(m.lv, m.xp, m.up); }
     else if (m.t === 'A') { if (st.onAlert) st.onAlert(m); }
@@ -117,6 +118,6 @@ const Arena = (() => {
 
   function leave() { const ws = st.ws; reset(); try { ws && ws.close(); } catch (e) { /* abaikan */ } }
 
-  return { st, join, send, tp, nb, buy, sell, shop, revive, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onRevive(f) { st.onRevive = f; }, set onRevived(f) { st.onRevived = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
+  return { st, join, send, tp, nb, buy, sell, shop, revive, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onRevive(f) { st.onRevive = f; }, set onReviveFail(f) { st.onReviveFail = f; }, set onRevived(f) { st.onRevived = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;

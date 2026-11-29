@@ -3478,8 +3478,8 @@
 
   // ---------- Mulai / selesai ----------
   // ---------- Lanjutkan (opsional, bayar VOS) ----------
-  const RV_WINDOW = 45;                                                 // detik penawaran setelah tumbang
-  let rvCode = '', reviveCtx = null, reviveN = 0, rageT = 0, rvBusy = false, rvTimer = 0, rvResolve = null, rageRingT = 0;
+  const RV_WINDOW = 100;                                                // detik penawaran setelah tumbang
+  let rvFail = null, rvCode = '', reviveCtx = null, reviveN = 0, rageT = 0, rvBusy = false, rvTimer = 0, rvResolve = null, rageRingT = 0;
   const rvHeat = () => 1 + 0.12 * Math.min(5, reviveN);                 // musuh makin ganas tiap bangkit (maks ×1.6)
   const rvBoost = () => 1 + 0.15 * Math.min(5, reviveN);                // gold/XP naik (poin VOS tidak ikut naik)
   const rvEl = (id) => document.getElementById(id);
@@ -3487,9 +3487,12 @@
   const rvCfg = () => { try { return Wallet.reviveCfg(); } catch (e) { return null; } };
   const rvSay = (m) => { const e = rvEl('rvMsg'); if (e) e.textContent = m || ''; };
   function rvErrText(e, price) {
-    const c = String((e && (e.code || e.message)) || '');
-    const map = { rejected: 'rv_e_rejected', pay_failed: 'rv_e_pay_failed', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', link_timeout: 'rv_e_link_timeout', rv_expired: 'rv_e_timeout' };
-    return map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
+    const raw = String((e && (e.code || e.message)) || ''), c = raw.split('|')[0], extra = raw.split('|')[1] || '';
+    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', rv_expired: 'rv_e_timeout', link_timeout: 'rv_e_link_timeout', pay_failed: 'rv_e_pay_failed', tx_invalid: 'rv_e_tx_invalid' };
+    let m;
+    if (c === 'no_transfer' && /^0x[0-9a-f]{40}$/i.test(extra)) m = t('rv_e_no_sender', { a: extra.slice(0, 6) + '…' + extra.slice(-4) });
+    else m = map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
+    return m + '  [' + c + (e && e.why && map[c] ? ':' + e.why : '') + ']';        // kode diagnosa kecil di akhir pesan
   }
   function rvTick() {
     if (!reviveCtx) return;
@@ -3540,7 +3543,7 @@
   async function takeCredit() {
     const ct = rvCreditTx(); if (!ct) return null;
     if (Date.now() - (save.rvCreditAt || 0) < 90000) return { tx: ct, fresh: true, r: null };      // baru saja dibayar: tunggu konfirmasi dengan animasi
-    try { const r = await Wallet.claimRevive(ct, reviveCtx.mode, null, false, true); if (r) return { tx: ct, fresh: false, r }; }
+    try { const r = ct === 'scan' ? await Wallet.scanClaim(reviveCtx.mode, save.rvFrom || 0) : await Wallet.claimRevive(ct, reviveCtx.mode, null, false, true); if (r && r.ok) return { tx: ct, fresh: false, r }; }
     catch (e) { /* kredit rusak/sudah terpakai: hapus */ }
     save.rvCredit = ''; writeSave(); rvSay(''); return null;
   }
@@ -3556,7 +3559,7 @@
     clearTimeout(pfTimer); payFx(3);
     rvSay(t('rv_reviving'));
     if (mode === 'solo') { await new Promise((ok) => setTimeout(ok, 900)); if (reviveCtx) applyRevive(reviveN + 1); }
-    else { try { await new Promise((ok, no) => { rvResolve = ok; setTimeout(() => { if (rvResolve) { rvResolve = null; no(new Error('rv_timeout')); } }, 8000); setTimeout(() => { try { Arena.revive(r.ticket); } catch (e) { /* abaikan */ } }, 700); }); } catch (e) { payFxHide(); throw e; } }
+    else { try { await new Promise((ok, no) => { rvResolve = ok; rvFail = no; setTimeout(() => { if (rvResolve) { rvResolve = null; no(Object.assign(new Error('rv_timeout'), { code: 'rv_timeout', why: 'no_reply' })); } }, 8000); setTimeout(() => { try { Arena.revive(r.ticket); } catch (e) { /* abaikan */ } }, 700); }); } catch (e) { payFxHide(); throw e; } }
     save.rvCredit = ''; writeSave();
     return p;
   }
@@ -3641,17 +3644,20 @@
     const worldPay = () => rvRun(async () => {                        // World App: konfirmasi di jendela World App; server mencari transfernya di blockchain
       const cr = await takeCredit(); if (cr) { await reviveWith(cr.tx, cr.fresh, cr.r); return; }
       rvSay(t('rv_paying'));
-      let signed = false, rej = null, found = null, tries = 0;
+      let signed = false, rej = null, found = null, tries = 0, cursor = 0, lastErr = null;
       Wallet.worldPay().then(() => {                                   // World App mengembalikan hasil = pemain sudah menandatangani
-        signed = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); payFx(1); setTimeout(() => { if (!found) payFx(2); }, 700);
+        signed = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); save.rvFrom = cursor || 0; writeSave(); payFx(1); setTimeout(() => { if (!found) payFx(2); }, 700);
       }, (e) => { rej = e; });
       // pantau blockchain sejak awal: begitu transfer terlihat, langsung lanjut (tanpa menunggu balasan aplikasi)
       for (;;) {
         if (rej) throw rej;
         if (!reviveCtx) throw new Error('rv_expired');
-        if (signed && ++tries > 45) { const er = new Error('pending_timeout'); er.code = 'pending_timeout'; throw er; }
-        try { found = await Wallet.claimRevive('scan', reviveCtx.mode, null, false, true); } catch (e) { if (e && e.code === 'rate_limited') throw e; }
-        if (found) break;
+        if (signed && ++tries > 45) { const er = new Error('pending_timeout'); er.code = 'pending_timeout'; er.why = lastErr ? String(lastErr) : ''; throw er; }
+        try {
+          const r = await Wallet.scanClaim(reviveCtx.mode, cursor);
+          if (r && r.ok) { found = r; break; }
+          if (r && r.next) { if (!cursor) { cursor = r.next; save.rvFrom = cursor; } else cursor = r.next; }
+        } catch (e) { lastErr = (e && (e.code || e.message)) || 'err'; if (e && e.code === 'rate_limited') throw e; }
         await new Promise((ok) => setTimeout(ok, 1200));
       }
       save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave();
@@ -3673,6 +3679,7 @@
       await reviveWith(h);
     }));
     if (typeof Arena !== 'undefined') {
+      Arena.onReviveFail = (m) => { if (rvResolve) { const f = rvFail; rvResolve = null; if (f) f(Object.assign(new Error('rv_timeout'), { code: 'rv_timeout', why: (m && m.why) || '' })); } };
       Arena.onRevive = (m) => { if (state === 'over' && reviveCtx) applyRevive(m.n, m); if (rvResolve) { rvResolve(); rvResolve = null; } };
       Arena.onRevived = (m) => {
         if (!arenaOn || state !== 'playing') return;

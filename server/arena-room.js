@@ -102,7 +102,7 @@ export const NPCT = {
 };
 export const NPC = { spawnMin: 45, spawnMax: 70, despawn: 170, respawnMs: 6000, cap: 12, hardCap: 22, packLifeMs: 75000, packEveryMs: [65000, 95000], packFirstMs: 45000 };
 const LAG_RANGE = 1.5, LAG_ARC = 0.25;  // toleransi karena data posisi lawan sedikit tertinggal
-const REVIVE_WINDOW_MS = 50000;                // pemain yang tumbang boleh dihidupkan kembali selama 50 detik
+const REVIVE_WINDOW_MS = 120000;               // pemain yang tumbang boleh dihidupkan kembali selama 2 menit
 const REGEN_DELAY = 6000, REGEN_RATE = 1.2;   // nyawa dipulihkan SERVER: setelah 6 detik tidak terkena serangan, +1.2/detik (klien tidak bisa menambah nyawa)
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -585,15 +585,16 @@ export class Arena {
   constructor(state, env) { this.core = new ArenaCore(); this.timer = null; this.env = env; }
 
   async onRevive(id, raw) {
+    const say = (why) => { try { const p = this.core.players.get(id); if (p && p.send) p.send(JSON.stringify({ t: 'rvf', why })); } catch (e) { /* abaikan */ } };
     try {
-      if (!this.core.canRevive(id)) return;
-      let m; try { m = JSON.parse(raw); } catch (e) { return; }
+      if (!this.core.canRevive(id)) return say('window');                  // sudah lewat jendela waktu / pemain tidak dalam keadaan tumbang
+      let m; try { m = JSON.parse(raw); } catch (e) { return say('msg'); }
       const tx = await checkTicket(this.env.SESSION_SECRET, m.k, Date.now());
-      if (!tx || !this.env.DB) return;
+      if (!tx || !this.env.DB) return say('ticket');
       const r = await this.env.DB.prepare('UPDATE revives SET used = 1 WHERE tx = ? AND used = 0').bind(tx).run();      // sekali pakai, berlaku lintas arena
-      if (!(r && r.meta && r.meta.changes === 1)) return;
-      if (!this.core.revive(id)) await this.env.DB.prepare('UPDATE revives SET used = 0 WHERE tx = ?').bind(tx).run().catch(() => {});
-    } catch (e) { /* abaikan */ }
+      if (!(r && r.meta && r.meta.changes === 1)) return say('used');
+      if (!this.core.revive(id)) { await this.env.DB.prepare('UPDATE revives SET used = 0 WHERE tx = ?').bind(tx).run().catch(() => {}); say('window'); }
+    } catch (e) { say('err'); }
   }
 
   async fetch(request) {

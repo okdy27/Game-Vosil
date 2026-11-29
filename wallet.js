@@ -223,7 +223,7 @@ const Wallet = (() => {
   async function cancel(id) { await api('/api/cancel', { id }); await refresh(); }
 
   return {
-    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, worldPay, worldReady: () => !!st.world, season: () => api('/api/season'), players: (did) => api('/api/players?did=' + encodeURIComponent(did || '')), presence: (b) => api('/api/presence', b), vosBalance, vosBalanceSrv, payLinkStart, payLinkPoll, payUrl, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
+    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, scanClaim: (mode, from) => api('/api/revive/claim', { scan: true, mode, from: from || 0 }), worldPay, worldReady: () => !!st.world, season: () => api('/api/season'), players: (did) => api('/api/players?did=' + encodeURIComponent(did || '')), presence: (b) => api('/api/presence', b), vosBalance, vosBalanceSrv, payLinkStart, payLinkPoll, payUrl, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
     get loggedIn() { return !!st.session; }, get address() { return st.session ? st.session.address : ''; },
   };
 })();

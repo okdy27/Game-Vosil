@@ -41,23 +41,33 @@ const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const topicAddr = (a) => '0x' + '0'.repeat(24) + String(a).toLowerCase().replace(/^0x/, '');
 export async function verifyVosPayment(env, hash, from, to, minWei) {
   let rc;
-  try { rc = await pub(env).getTransactionReceipt({ hash }); } catch (e) { return { ok: false, pending: true }; }          // belum ada di blok
+  try { rc = await pub(env).getTransactionReceipt({ hash }); }
+  catch (e) {
+    if (e && /NotFound/i.test(String(e.name || '') + String(e.constructor && e.constructor.name || ''))) return { ok: false, pending: true };     // belum ada di blok
+    return { ok: false, why: 'rpc:' + String((e && (e.shortMessage || e.message)) || e).replace(/[^\w .:-]/g, '').slice(0, 60) };               // galat RPC sungguhan: jangan disamarkan jadi "menunggu"
+  }
   if (!rc || rc.status !== 'success') return { ok: false, why: 'tx_failed' };
   const token = String(env.TOKEN_ADDRESS || '').toLowerCase();
+  let seen = '';
   for (const lg of rc.logs || []) {
     if (String(lg.address).toLowerCase() !== token || !lg.topics || lg.topics[0] !== TRANSFER_TOPIC || lg.topics.length < 3) continue;
+    if (lg.topics[2].toLowerCase() === topicAddr(to) && !seen) seen = '0x' + lg.topics[1].slice(26);               // pengirim sebenarnya (untuk diagnosa)
     if (lg.topics[1].toLowerCase() !== topicAddr(from) || lg.topics[2].toLowerCase() !== topicAddr(to)) continue;
     let v = 0n; try { v = BigInt(lg.data); } catch (e) { continue; }
     if (v >= BigInt(minWei)) return { ok: true, amount: v.toString() };
   }
-  return { ok: false, why: 'no_transfer' };
+  return { ok: false, why: 'no_transfer', seen };
 }
 
-// cari transfer VOS (from -> to, >= minWei) di blok-blok terakhir; dipakai World App yang tidak memberi hash transaksi langsung
-export async function findVosPayments(env, from, to, minWei, blocks) {
-  const cli = pub(env), head = await cli.getBlockNumber(), fromBlock = head > BigInt(blocks) ? head - BigInt(blocks) : 0n;
-  const logs = await cli.getLogs({ address: env.TOKEN_ADDRESS, event: { type: 'event', name: 'Transfer', inputs: [{ type: 'address', name: 'from', indexed: true }, { type: 'address', name: 'to', indexed: true }, { type: 'uint256', name: 'value' }] }, args: { from, to }, fromBlock, toBlock: head });
-  return logs.filter((l) => BigInt(l.args.value) >= BigInt(minWei)).map((l) => ({ tx: String(l.transactionHash).toLowerCase(), amount: l.args.value.toString() })).reverse();
+export async function blockNumber(env) { return Number(await pub(env).getBlockNumber()); }
+// cari transfer VOS (from -> to, >= minWei) pada rentang blok [fromBlock, head]. RPC gratis membatasi rentang getLogs (±10 blok), jadi dipecah per 10 blok.
+export async function findVosPayments(env, from, to, minWei, fromBlock, head) {
+  const cli = pub(env), ev = { type: 'event', name: 'Transfer', inputs: [{ type: 'address', name: 'from', indexed: true }, { type: 'address', name: 'to', indexed: true }, { type: 'uint256', name: 'value' }] };
+  const jobs = [];
+  for (let s = fromBlock; s <= head; s += 10) jobs.push(cli.getLogs({ address: env.TOKEN_ADDRESS, event: ev, args: { from, to }, fromBlock: BigInt(s), toBlock: BigInt(Math.min(s + 9, head)) }));
+  const out = [];
+  for (const logs of await Promise.all(jobs)) for (const l of logs) if (BigInt(l.args.value) >= BigInt(minWei)) out.push({ tx: String(l.transactionHash).toLowerCase(), amount: l.args.value.toString(), block: Number(l.blockNumber) });
+  return out.sort((a, b) => b.block - a.block);
 }
 export async function balanceOfAddr(env, addr) {                  // saldo VOS alamat mana pun (dalam VOS, 2 desimal)
   const v = await pub(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [addr] });

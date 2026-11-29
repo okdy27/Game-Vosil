@@ -11,7 +11,16 @@
  button{width:100%;margin-top:12px;padding:14px;border:0;border-radius:12px;background:#ffb300;color:#3e2723;font-weight:800;font-size:16px;cursor:pointer}
  button:disabled{background:#4e4640;color:#8d8179} #msg{font-weight:700;min-height:22px} .warn{font-size:12.5px;background:#1c1411;border-radius:10px;padding:9px 11px;color:#ffe082} .ok{color:#a5d6a7} .er{color:#ef9a9a}
 </style></head><body>
-<div class="card">
+<div class="card" id="payCard" style="display:none">
+  <img src="vosil-logo-256.png" alt="Vosil">
+  <h1 id="payTitle"></h1>
+  <p id="payDesc"></p>
+  <p class="warn" id="payTerms"></p>
+  <p>Alamat tujuan: <span id="payTo" style="word-break:break-all;font-size:12px;color:#ffd54f"></span></p>
+  <button id="payGo"></button>
+  <p id="payMsg"></p>
+</div>
+<div class="card" id="linkCard">
   <img src="vosil-logo-256.png" alt="Vosil">
   <h1 data-i18n="lk_title">Hubungkan dompet ke Vosil Game</h1>
   <p data-i18n="lk_desc">Tanda tangani pesan.</p>
@@ -55,6 +64,42 @@
     } catch (e) {
       const k = 'err_' + (e && e.code || 'unknown'); const s = L.t(k); const m = $('msg'); m.className = 'er'; m.textContent = s === k ? L.t('err_unknown') : s; $('go').disabled = false;
     }
+  });
+})();
+
+(function () {
+  'use strict';
+  const q = new URLSearchParams(location.search), pc = (q.get('pay') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (!pc) return;
+  const $ = (i) => document.getElementById(i);
+  $('linkCard').style.display = 'none'; $('payCard').style.display = '';
+  const say = (m, ok) => { const e = $('payMsg'); e.className = ok ? 'ok' : 'er'; e.textContent = m; };
+  const post = async (path, body) => { const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw { code: (j && j.error) || 'server_error' }; return j; };
+  const prov = () => { const e = window.ethereum; if (!e) return null; return Array.isArray(e.providers) && e.providers.length ? (e.providers.find((p) => p.isMetaMask) || e.providers[0]) : e; };
+  const pad = (h) => h.replace(/^0x/, '').padStart(64, '0');
+  let info = null;
+  $('payTitle').textContent = 'Lanjutkan permainan';
+  (async () => {
+    try { info = await post('/api/pay/info', { code: pc }); } catch (e) { say('Tautan kedaluwarsa. Kembali ke game dan tekan Kirim lagi.', false); $('payGo').style.display = 'none'; return; }
+    $('payDesc').textContent = 'Kirim ' + info.price + ' VOS untuk melanjutkan tanpa mengulang level dino.';
+    $('payTerms').textContent = 'Alamat tujuan bukan milik perorangan: itu dompet hadiah bagi pemain yang menukarkan poin. Pembayaran bersifat sukarela.';
+    $('payTo').textContent = info.to; $('payGo').textContent = 'Kirim ' + info.price + ' VOS';
+    if (!prov()) say('Dompet tidak terdeteksi. Buka halaman ini di peramban MetaMask / Trust Wallet.', false);
+  })();
+  $('payGo').addEventListener('click', async () => {
+    const p = prov(); if (!p || !info) { say('Dompet tidak terdeteksi.', false); return; }
+    $('payGo').disabled = true; say('', true);
+    try {
+      let acc; try { acc = await p.request({ method: 'eth_requestAccounts' }); } catch (e) { throw { m: 'Dibatalkan.' }; }
+      const me = String(info.address).toLowerCase(), from = (acc || []).find((a) => String(a).toLowerCase() === me);
+      if (!from) throw { m: 'Akun dompet berbeda dari akun yang login di game (' + info.address.slice(0, 6) + '…' + info.address.slice(-4) + '). Ganti akun lalu coba lagi.' };
+      try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + Number(info.chainId).toString(16) }] }); } catch (e) { /* lanjut */ }
+      const wei = BigInt(info.price) * 10n ** 18n;
+      const data = '0xa9059cbb' + pad(info.to.toLowerCase()) + pad(wei.toString(16));
+      let tx; try { tx = await p.request({ method: 'eth_sendTransaction', params: [{ from, to: info.token, data, value: '0x0' }] }); } catch (e) { throw { m: e && e.code === 4001 ? 'Dibatalkan.' : 'Pengiriman gagal (saldo VOS atau gas kurang?).' }; }
+      await post('/api/pay/submit', { code: pc, tx });
+      say('Terkirim ✓ Kembali ke game — dino akan bangkit otomatis.', true); $('payGo').style.display = 'none';
+    } catch (e) { say((e && e.m) || 'Gagal. Coba lagi.', false); $('payGo').disabled = false; }
   });
 })();
 </script></body></html>

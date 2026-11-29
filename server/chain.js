@@ -53,6 +53,10 @@ export async function verifyVosPayment(env, hash, from, to, minWei) {
   return { ok: false, why: 'no_transfer' };
 }
 
+export async function balanceOfAddr(env, addr) {                  // saldo VOS alamat mana pun (dalam VOS, 2 desimal)
+  const v = await pub(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [addr] });
+  return Number(formatUnits(v, 18));
+}
 export async function getBalance(env) {                          // saldo VOS dompet game (dalam VOS)
   const v = await pub(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [env.GAME_WALLET_ADDRESS] });
   return Number(formatUnits(v, 18));

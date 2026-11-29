@@ -3373,7 +3373,7 @@
   // ---------- Mulai / selesai ----------
   // ---------- Lanjutkan (opsional, bayar VOS) ----------
   const RV_WINDOW = 45;                                                 // detik penawaran setelah tumbang
-  let reviveCtx = null, reviveN = 0, rageT = 0, rvBusy = false, rvTimer = 0, rvResolve = null, rageRingT = 0;
+  let rvCode = '', reviveCtx = null, reviveN = 0, rageT = 0, rvBusy = false, rvTimer = 0, rvResolve = null, rageRingT = 0;
   const rvHeat = () => 1 + 0.12 * Math.min(5, reviveN);                 // musuh makin ganas tiap bangkit (maks ×1.6)
   const rvBoost = () => 1 + 0.15 * Math.min(5, reviveN);                // gold/XP naik (poin VOS tidak ikut naik)
   const rvEl = (id) => document.getElementById(id);
@@ -3381,7 +3381,7 @@
   const rvSay = (m) => { const e = rvEl('rvMsg'); if (e) e.textContent = m || ''; };
   function rvErrText(e, price) {
     const c = String((e && (e.code || e.message)) || '');
-    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', rv_expired: 'rv_e_timeout' };
+    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', link_timeout: 'rv_e_link_timeout', rv_expired: 'rv_e_timeout' };
     return map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
   }
   function rvTick() {
@@ -3399,14 +3399,18 @@
     const cfg = rvCfg(), box = rvEl('reviveBox'); if (!box) return;
     if (!cfg) { box.classList.add('hidden'); return; }
     const p = cfg.revive.price, prov = Wallet.hasProvider();
-    reviveCtx = { mode, until: performance.now() + RV_WINDOW * 1000 };
+    reviveCtx = { mode, until: performance.now() + RV_WINDOW * 1000 }; rvCode = '';
     rvEl('rvTitle').textContent = t('rv_title', { p }); rvEl('rvSub').textContent = t('rv_sub');
-    const pay = rvEl('rvPay'); pay.textContent = t('rv_pay', { p }); pay.classList.toggle('hidden', !prov); pay.disabled = false;
+    const canLink = !prov && !(Wallet.worldReady && Wallet.worldReady());          // Chrome tanpa dompet: bayar lewat halaman dompet
+    const pay = rvEl('rvPay'), payT = rvEl('rvPayT'); pay.textContent = canLink ? t('rv_pay_link', { p }) : t('rv_pay', { p }); pay.classList.toggle('hidden', !(prov || canLink)); pay.disabled = false;
+    payT.textContent = t('rv_pay_trust'); payT.classList.toggle('hidden', !canLink); payT.disabled = false;
+    if (canLink) Wallet.payLinkStart().then((c) => { if (reviveCtx) rvCode = c; }).catch(() => { /* tombol akan mencoba lagi */ });
     rvEl('rvManualT').textContent = t('rv_manual_t'); rvEl('rvManualInfo').textContent = t('rv_manual_info', { p });
     rvEl('rvAddr').textContent = cfg.revive.to; rvEl('rvCopy').textContent = t('rv_copy'); rvEl('rvClaim').textContent = t('rv_claim');
-    rvEl('rvManual').classList.toggle('hidden', prov);
+    const mm = rvEl('rvMM'); mm.textContent = t('rv_mm'); mm.classList.add('hidden');
+    rvEl('rvManual').classList.toggle('hidden', prov || canLink);
     rvEl('rvTerms').textContent = t('rv_terms', { p }); rvEl('rvBal').textContent = '';
-    if (prov) Wallet.vosBalance().then((b) => {
+    Wallet.vosBalanceSrv().then((b) => {
       if (!reviveCtx || b === null) return;
       rvEl('rvBal').textContent = t('rv_bal', { b: b.toFixed(2) });
       if (b < p) { rvEl('rvBal').textContent += ' — ' + t('rv_low'); rvEl('rvBal').style.color = '#ffab91'; }
@@ -3488,11 +3492,28 @@
     const stop = (e) => e.stopPropagation();
     ['reviveBox'].forEach((id) => { const e = rvEl(id); if (e) { e.addEventListener('pointerdown', stop); e.addEventListener('click', stop); } });
     const pay = rvEl('rvPay'); if (!pay) return;
-    pay.addEventListener('click', () => rvRun(async () => {
+    const linkPay = (kind) => {
+      if (rvBusy || !reviveCtx) return;
+      if (save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5) { rvRun(() => reviveWith(save.rvCredit)); return; }   // sudah pernah bayar: pakai kreditnya
+      if (!rvCode) { rvSay(t('rv_opening')); Wallet.payLinkStart().then((c) => { rvCode = c; rvSay(t('rv_tap_again')); }).catch((e) => rvSay(rvErrText(e, 10))); return; }
+      const code = rvCode; rvCode = '';                                           // kode sekali pakai
+      try { window.open(Wallet.payUrl(kind, code), '_blank'); } catch (e) { /* abaikan */ }
+      rvRun(async () => {
+        rvSay(t('rv_waitlink'));
+        let tx = null;
+        for (let i = 0; i < 90 && !tx; i++) { await new Promise((ok) => setTimeout(ok, 2000)); tx = await Wallet.payLinkPoll(code).catch(() => null); }
+        if (!tx) { const er = new Error('link_timeout'); er.code = 'link_timeout'; throw er; }
+        save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave();
+        await reviveWith(tx);
+      });
+    };
+    const payT = rvEl('rvPayT'); if (payT) payT.addEventListener('click', () => linkPay('trust'));
+    pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { linkPay('metamask'); return; } rvRun(async () => {
       let tx = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5 ? save.rvCredit : '';
       if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
       await reviveWith(tx);
-    }));
+    }); });
+    rvEl('rvMM').addEventListener('click', () => { location.href = 'https://metamask.app.link/dapp/' + location.host + location.pathname; });
     rvEl('rvManualT').addEventListener('click', () => rvEl('rvManual').classList.toggle('hidden'));
     rvEl('rvCopy').addEventListener('click', () => { const a = rvEl('rvAddr').textContent; try { navigator.clipboard.writeText(a); rvEl('rvCopy').textContent = t('rv_copied'); } catch (e) { /* salin manual */ } });
     rvEl('rvClaim').addEventListener('click', () => rvRun(async () => {

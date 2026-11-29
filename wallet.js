@@ -143,6 +143,14 @@ const Wallet = (() => {
       return Number(BigInt(r) / 10n ** 14n) / 1e4;
     } catch (e) { return null; }
   }
+  // saldo dibaca server (bekerja walau game di Chrome tanpa dompet terpasang)
+  async function vosBalanceSrv() { try { const r = await api('/api/vos/balance'); return typeof r.balance === 'number' ? r.balance : null; } catch (e) { return null; } }
+  // bayar lewat halaman dompet: game minta kode -> buka MetaMask/Trust ke wallet.html?pay=KODE -> game menunggu hash
+  async function payLinkStart() { const c = await loadConfig(); if (!c || !c.revive || !st.session) throw new WErr('revive_off'); const r = await api('/api/pay/start', {}); return r.code; }
+  async function payLinkPoll(code) { const r = await api('/api/pay/poll', { code }); return r.tx || null; }
+  const payUrl = (kind, code) => (kind === 'trust'
+    ? 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent(location.origin + '/wallet.html?pay=' + code)
+    : 'https://metamask.app.link/dapp/' + location.host + '/wallet.html?pay=' + code);
   // tunggu transaksi masuk blok lalu minta izin/tiket ke server (mengulang selama masih "pending")
   async function claimRevive(tx, mode, onTick) {
     for (let i = 0; i < 20; i++) {
@@ -203,7 +211,7 @@ const Wallet = (() => {
   async function cancel(id) { await api('/api/cancel', { id }); await refresh(); }
 
   return {
-    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, vosBalance, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
+    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, vosBalance, vosBalanceSrv, payLinkStart, payLinkPoll, payUrl, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
     get loggedIn() { return !!st.session; }, get address() { return st.session ? st.session.address : ''; },
   };
 })();

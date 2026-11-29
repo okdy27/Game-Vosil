@@ -15,6 +15,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS devices (device_hash TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (device_hash, address))`,
   `CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, status TEXT NOT NULL, address TEXT, token TEXT, expires INTEGER NOT NULL, ip_hash TEXT)`,
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT)`,
+  `CREATE TABLE IF NOT EXISTS paylinks (code TEXT PRIMARY KEY, address TEXT NOT NULL, tx TEXT, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS revives (tx TEXT PRIMARY KEY, address TEXT NOT NULL, amount TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
@@ -162,6 +163,46 @@ export function createApp(deps) {
     }
     if (!env.SESSION_SECRET) throw new HttpError(500, 'server_not_configured');
     return J({ ok: true, ticket: await signTicket(env.SESSION_SECRET, tx, nowFn() + 5 * 60e3) });
+  }
+
+  // ---- saldo VOS pemain (dibaca server, tidak tergantung dompet di peramban) ----
+  async function routeVosBalance(env, req) {
+    const acc = await auth(env, req);
+    try { return J({ ok: true, balance: await chain.balanceOfAddr(env, acc.address) }); }
+    catch (e) { throw new HttpError(502, 'rpc_error'); }
+  }
+  // ---- bayar lanjut lewat halaman dompet (game di Chrome, tanda tangan transaksi di peramban MetaMask/Trust) ----
+  const payCode = (v) => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) : '');
+  async function routePayStart(env, req) {
+    if (String(env.REVIVE_ENABLED || '0') !== '1') throw new HttpError(404, 'revive_off');
+    const acc = await auth(env, req), t = nowFn();
+    await run(env, 'DELETE FROM paylinks WHERE expires < ?', t);
+    const open = await first(env, 'SELECT COUNT(*) AS n FROM paylinks WHERE address = ?', acc.address);
+    if (open.n >= 20) throw new HttpError(429, 'rate_limited');
+    const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let code = ''; for (const x of crypto.getRandomValues(new Uint8Array(10))) code += ALPHA[x % ALPHA.length];
+    await run(env, 'INSERT INTO paylinks (code, address, tx, expires) VALUES (?,?,NULL,?)', code, acc.address, t + 15 * 60e3);
+    return J({ ok: true, code });
+  }
+  async function routePayInfo(env, req) {                                                   // dipakai halaman wallet.html (tanpa login)
+    const b = await readBody(req), code = payCode(b.code);
+    const row = code ? await first(env, 'SELECT * FROM paylinks WHERE code = ?', code) : null;
+    if (!row || row.expires < nowFn()) throw new HttpError(400, 'link_expired');
+    return J({ ok: true, address: row.address, price: revivePrice(env), to: env.GAME_WALLET_ADDRESS, token: env.TOKEN_ADDRESS, chainId: Number(env.CHAIN_ID || 480) });
+  }
+  async function routePaySubmit(env, req) {
+    const b = await readBody(req), code = payCode(b.code), tx = typeof b.tx === 'string' ? b.tx.trim().toLowerCase() : '';
+    if (!/^0x[0-9a-f]{64}$/.test(tx)) throw new HttpError(400, 'tx_invalid');
+    const row = code ? await first(env, 'SELECT * FROM paylinks WHERE code = ?', code) : null;
+    if (!row || row.expires < nowFn()) throw new HttpError(400, 'link_expired');
+    if (!row.tx) await run(env, 'UPDATE paylinks SET tx = ? WHERE code = ? AND tx IS NULL', tx, code);   // verifikasi sebenarnya tetap di /api/revive/claim
+    return J({ ok: true });
+  }
+  async function routePayPoll(env, req) {
+    const acc = await auth(env, req), b = await readBody(req), code = payCode(b.code);
+    const row = code ? await first(env, 'SELECT * FROM paylinks WHERE code = ?', code) : null;
+    if (!row || row.address !== acc.address) throw new HttpError(400, 'link_expired');
+    return J({ ok: true, tx: row.tx || null });
   }
 
   async function routeConfig(env) {
@@ -500,6 +541,11 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/revive/claim') return await routeReviveClaim(env, request);
       if (m === 'POST' && path === '/api/world/nonce') return await routeWorldNonce(env);
       if (m === 'POST' && path === '/api/world/login') return await routeWorldLogin(env, request);
+      if (m === 'GET' && path === '/api/vos/balance') return await routeVosBalance(env, request);
+      if (m === 'POST' && path === '/api/pay/start') return await routePayStart(env, request);
+      if (m === 'POST' && path === '/api/pay/info') return await routePayInfo(env, request);
+      if (m === 'POST' && path === '/api/pay/submit') return await routePaySubmit(env, request);
+      if (m === 'POST' && path === '/api/pay/poll') return await routePayPoll(env, request);
       if (m === 'POST' && path === '/api/link/start') return await routeLinkStart(env, request);
       if (m === 'POST' && path === '/api/link/complete') return await routeLinkComplete(env, request);
       if (m === 'POST' && path === '/api/link/poll') return await routeLinkPoll(env, request);

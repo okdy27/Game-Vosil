@@ -3405,6 +3405,12 @@
     rvEl('rvManualT').textContent = t('rv_manual_t'); rvEl('rvManualInfo').textContent = t('rv_manual_info', { p });
     rvEl('rvAddr').textContent = cfg.revive.to; rvEl('rvCopy').textContent = t('rv_copy'); rvEl('rvClaim').textContent = t('rv_claim');
     rvEl('rvManual').classList.toggle('hidden', prov);
+    rvEl('rvTerms').textContent = t('rv_terms', { p }); rvEl('rvBal').textContent = '';
+    if (prov) Wallet.vosBalance().then((b) => {
+      if (!reviveCtx || b === null) return;
+      rvEl('rvBal').textContent = t('rv_bal', { b: b.toFixed(2) });
+      if (b < p) { rvEl('rvBal').textContent += ' — ' + t('rv_low'); rvEl('rvBal').style.color = '#ffab91'; }
+    });
     const cred = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5;
     rvSay(cred ? t('rv_credit') : '');
     rvEl('rvBarFill').style.width = '100%';

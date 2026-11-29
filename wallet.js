@@ -134,6 +134,15 @@ const Wallet = (() => {
     try { return await p.request({ method: 'eth_sendTransaction', params: [{ from: accs.find((a) => String(a).toLowerCase() === me), to: c.token, data, value: '0x0' }] }); }
     catch (e) { throw new WErr(e && e.code === 4001 ? 'rejected' : 'pay_failed'); }
   }
+  // saldo VOS dompet yang sedang login (dibaca lewat dompet peramban); null bila tak terbaca
+  async function vosBalance() {
+    try {
+      const c = await loadConfig(); const p = provider(); if (!c || !c.token || !st.session || !p) return null;
+      const data = '0x70a08231' + pad32(String(st.session.address).toLowerCase());
+      const r = await p.request({ method: 'eth_call', params: [{ to: c.token, data }, 'latest'] });
+      return Number(BigInt(r) / 10n ** 14n) / 1e4;
+    } catch (e) { return null; }
+  }
   // tunggu transaksi masuk blok lalu minta izin/tiket ke server (mengulang selama masih "pending")
   async function claimRevive(tx, mode, onTick) {
     for (let i = 0; i < 20; i++) {
@@ -194,7 +203,7 @@ const Wallet = (() => {
   async function cancel(id) { await api('/api/cancel', { id }); await refresh(); }
 
   return {
-    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
+    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, vosBalance, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
     get loggedIn() { return !!st.session; }, get address() { return st.session ? st.session.address : ''; },
   };
 })();

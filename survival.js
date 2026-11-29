@@ -3453,7 +3453,7 @@
     const b = rvEl('reviveBox'); if (b) b.classList.add('hidden');
     reviveN = Math.max(1, n | 0); rageT = 20; rageRingT = 0;
     player.hp = 100; player.invuln = 3.5; player.lastDmg = 99; player.atkT = -1; player.atkCd = 0;
-    player.hunger = Math.max(player.hunger, 60); player.thirst = Math.max(player.thirst, 60); player.stamina = 100; player.exhausted = false;
+    player.hunger = 100; player.thirst = 100; player.stamina = 100; player.exhausted = false;
     stunT = 0; skillWind = null; dashS = null; slowT = 0; lowSpilled = false;
     save.kills = Math.max(0, save.kills - kills); writeSave();
     if (!arenaOn || !m) for (const p of preds) {                       // solo: musuh dekat tersentak mundur & terpaku sebentar
@@ -4567,6 +4567,10 @@
     mBite.opacity = (0.55 + 0.3 * biteHot) * biteShow;
     mBite.color.setRGB(1, 1 - 0.55 * biteHot, 1 - 0.7 * biteHot);                  // putih -> oranye saat lawan terjangkau
   }
+  // gigitan cepat: jeda mengikuti kecepatan ketukan (arena = angka server; solo = 0.28 dtk). Damage per gigitan diperkecil sepadan.
+  const BITE_CD = { vosil: 0.26, velo: 0.2, carno: 0.48, spino: 0.32, parasaur: 0.26 };
+  let atkLen = 0.35, atkBuf = 0;
+  const biteCd = () => (arenaOn ? (BITE_CD[save.char] || 0.26) * 1.04 : 0.28);
   function startAttack() {
     if (player.atkCd > 0 || player.atkT >= 0 || stunT > 0) return;
     // bantuan bidik: hadapkan ke predator terdekat jika dekat
@@ -4586,13 +4590,13 @@
     spawnSlash(player.x, hero.root.position.y, player.z, player.yaw, scaleNow / 1.1);
     player.atkT = 0;
     player.atkHit = false;
-    player.atkCd = 0.55;
+    player.atkCd = biteCd(); atkLen = Math.max(0.15, Math.min(0.35, player.atkCd * 0.92));
     GameAudio.sfx.bite();
     if (clock - biteVoiceT > 2.4) { biteVoiceT = clock; GameAudio.sfx.dino(save.char, 'attack', 0.55); }
   }
 
   function biteHit() {
-    const dmg = 18 * biteMul() * (powerLeft > 0 ? 3 : 1);
+    const dmg = 18 * (0.28 / 0.55) * biteMul() * (powerLeft > 0 ? 3 : 1);
     const sc = scaleNow / 1.1;
     for (const p of preds) {
       if (p.dead) continue;
@@ -5155,12 +5159,13 @@
     }
 
     // gigit
-    if (input.attack) { input.attack = false; startAttack(); }
+    if (input.attack) { input.attack = false; atkBuf = 0.14; }                       // ketukan disimpan sesaat: jempol cepat tidak ada yang hilang
+    if (atkBuf > 0) { atkBuf -= dt; if (player.atkCd <= 0 && player.atkT < 0) { atkBuf = 0; startAttack(); } }
     player.atkCd = Math.max(0, player.atkCd - dt);
     if (player.atkT >= 0) {
       player.atkT += dt;
-      if (!player.atkHit && player.atkT >= 0.12) { player.atkHit = true; biteHit(); }
-      if (player.atkT >= 0.35) player.atkT = -1;
+      if (!player.atkHit && player.atkT >= atkLen * 0.34) { player.atkHit = true; biteHit(); }
+      if (player.atkT >= atkLen) player.atkT = -1;
     }
 
     // mode kuat
@@ -5445,7 +5450,7 @@
     } else {
       hero.root.rotation.z = 0;
       hero.root.rotation.y = player.yaw;
-      poseCreature(hero, phase, run, air, player.vy, player.atkT >= 0 ? clamp(player.atkT / 0.35, 0, 1) : -1, clock, skAnim ? { id: skAnim.id, p: skAnim.t / skAnim.dur } : null);
+      poseCreature(hero, phase, run, air, player.vy, player.atkT >= 0 ? clamp(player.atkT / atkLen, 0, 1) : -1, clock, skAnim ? { id: skAnim.id, p: skAnim.t / skAnim.dur } : null);
       if (swimBlend > 0.01) applySwim(hero, swimBlend, spd, clock);
       tiltToGround(hero.root, player.x, player.z, player.yaw, 0.9 * scaleNow / 1.1, dt, swimBlend > 0.3 || lastWet || air || onPlat);
       if (myEmote.e >= 0 && arenaOn) { const o = emoteOff(myEmote.e, myEmote.t); if (o) { hero.root.position.y += o.dy * scaleNow / 1.1; hero.root.rotation.y += o.dyaw; } }
@@ -5632,7 +5637,7 @@
     updateRemoteRings(dt);
     updateSlashes(dt); updateRingFx(dt); updateBubbles(dt); updateTele(dt); updateSkill(dt); updateFx(dt); updateBolts(dt); updateDrift(dt); updateSurprise(dt); updateRain(dt); updateBiteRing(dt);
     updateOnline(dt);
-    if (arenaOn && state === 'playing') Arena.send({ x: player.x, z: player.z, y: hero.root.position.y, yaw: player.yaw, vx: player.vx, vz: player.vz, atk: player.atkT, sw: swimming }, now);
+    if (arenaOn && state === 'playing') Arena.send({ x: player.x, z: player.z, y: hero.root.position.y, yaw: player.yaw, vx: player.vx, vz: player.vz, atk: player.atkT >= 0 ? player.atkT / atkLen * 0.35 : player.atkT, sw: swimming }, now);
     updateCamera(dt);
     updateDmg(dt);
     updateStars(dt);

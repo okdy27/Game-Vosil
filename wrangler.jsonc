@@ -32,6 +32,8 @@
     "MAX_WALLETS_PER_DEVICE": "2",
     "PAYOUT_BATCH": "5",
     "ARENA_ENABLED": "1",
+    "REVIVE_ENABLED": "1",
+    "REVIVE_PRICE_VOS": "10",
     "TURNSTILE_SITEKEY": ""
   }
 }

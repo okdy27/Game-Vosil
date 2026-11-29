@@ -36,6 +36,23 @@ export async function verifyWorld(env, address, message, signature, getOwners) {
   } catch (e) { return { ok: false, why: 'rpc:' + String((e && (e.shortMessage || e.message)) || e).replace(/[^\w .:-]/g, '').slice(0, 70) }; }
 }
 
+// Pembayaran "Lanjutkan": cari event Transfer token VOS dari `from` ke `to` (>= minWei) di transaksi `hash`.
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const topicAddr = (a) => '0x' + '0'.repeat(24) + String(a).toLowerCase().replace(/^0x/, '');
+export async function verifyVosPayment(env, hash, from, to, minWei) {
+  let rc;
+  try { rc = await pub(env).getTransactionReceipt({ hash }); } catch (e) { return { ok: false, pending: true }; }          // belum ada di blok
+  if (!rc || rc.status !== 'success') return { ok: false, why: 'tx_failed' };
+  const token = String(env.TOKEN_ADDRESS || '').toLowerCase();
+  for (const lg of rc.logs || []) {
+    if (String(lg.address).toLowerCase() !== token || !lg.topics || lg.topics[0] !== TRANSFER_TOPIC || lg.topics.length < 3) continue;
+    if (lg.topics[1].toLowerCase() !== topicAddr(from) || lg.topics[2].toLowerCase() !== topicAddr(to)) continue;
+    let v = 0n; try { v = BigInt(lg.data); } catch (e) { continue; }
+    if (v >= BigInt(minWei)) return { ok: true, amount: v.toString() };
+  }
+  return { ok: false, why: 'no_transfer' };
+}
+
 export async function getBalance(env) {                          // saldo VOS dompet game (dalam VOS)
   const v = await pub(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [env.GAME_WALLET_ADDRESS] });
   return Number(formatUnits(v, 18));

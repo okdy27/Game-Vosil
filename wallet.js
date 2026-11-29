@@ -118,6 +118,32 @@ const Wallet = (() => {
     await refresh();
     return l.address;
   }
+  // ---- "Lanjutkan" dengan VOS ----
+  const reviveCfg = () => (st.cfg && st.cfg.revive && st.session) ? st.cfg : null;      // null = fitur mati / belum login
+  const pad32 = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
+  // kirim 10 VOS (transfer ERC-20) lewat dompet peramban; mengembalikan hash transaksi
+  async function sendRevivePayment() {
+    const c = await loadConfig(); if (!c || !c.revive || !st.session) throw new WErr('revive_off');
+    const p = provider(); if (!p) throw new WErr('no_wallet');
+    let accs; try { accs = await p.request({ method: 'eth_requestAccounts' }); } catch (e) { throw new WErr('rejected'); }
+    const me = String(st.session.address).toLowerCase();
+    if (!accs || !accs.some((a) => String(a).toLowerCase() === me)) throw new WErr('wrong_account');
+    try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + Number(c.chainId).toString(16) }] }); } catch (e) { /* lanjut; kegagalan akan terlihat saat kirim */ }
+    const wei = BigInt(c.revive.price) * 10n ** 18n;
+    const data = '0xa9059cbb' + pad32(c.revive.to.toLowerCase()) + pad32(wei.toString(16));
+    try { return await p.request({ method: 'eth_sendTransaction', params: [{ from: accs.find((a) => String(a).toLowerCase() === me), to: c.token, data, value: '0x0' }] }); }
+    catch (e) { throw new WErr(e && e.code === 4001 ? 'rejected' : 'pay_failed'); }
+  }
+  // tunggu transaksi masuk blok lalu minta izin/tiket ke server (mengulang selama masih "pending")
+  async function claimRevive(tx, mode, onTick) {
+    for (let i = 0; i < 20; i++) {
+      const r = await api('/api/revive/claim', { tx, mode });
+      if (r && r.ok) return r;
+      if (onTick) onTick(i);
+      await new Promise((ok) => setTimeout(ok, 2500));
+    }
+    throw new WErr('pending_timeout');
+  }
   async function connect() {
     const p = provider(); if (!p) throw new WErr('no_wallet');
     await loadConfig(true);
@@ -168,7 +194,7 @@ const Wallet = (() => {
   async function cancel(id) { await api('/api/cancel', { id }); await refresh(); }
 
   return {
-    st, loadConfig, hasProvider, connect, connectWorld, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
+    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
     get loggedIn() { return !!st.session; }, get address() { return st.session ? st.session.address : ''; },
   };
 })();

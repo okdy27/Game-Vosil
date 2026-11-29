@@ -1,4 +1,5 @@
 import { makeTerrain } from './terrain.js';
+import { checkTicket } from './ticket.js';
 // arena-room.js (FOLDER server/, jalan di Cloudflare) - Arena online (TAHAP UJI 2): pemain saling melihat DAN saling menyerang. Belum ada poin/VOS.
 // Server yang memutuskan: siapa kena, berapa kerusakan, siapa kalah. Klien hanya meminta ("aku menggigit", "aku meraung").
 // ArenaCore = logika murni (bisa diuji tanpa Cloudflare). Arena = pembungkus Durable Object (WebSocket).
@@ -101,6 +102,7 @@ export const NPCT = {
 };
 export const NPC = { spawnMin: 45, spawnMax: 70, despawn: 170, respawnMs: 6000, cap: 12, hardCap: 22, packLifeMs: 75000, packEveryMs: [65000, 95000], packFirstMs: 45000 };
 const LAG_RANGE = 1.5, LAG_ARC = 0.25;  // toleransi karena data posisi lawan sedikit tertinggal
+const REVIVE_WINDOW_MS = 50000;                // pemain yang tumbang boleh dihidupkan kembali selama 50 detik
 const REGEN_DELAY = 6000, REGEN_RATE = 1.2;   // nyawa dipulihkan SERVER: setelah 6 detik tidak terkena serangan, +1.2/detik (klien tidak bisa menambah nyawa)
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -174,7 +176,7 @@ export class ArenaCore {
     if (m.t === 'q') { p.send(JSON.stringify({ t: 'o', c: num(m.c) })); return; }         // ping -> pong (klien mengukur jeda)
     if (m.t === 'h') {                                             // hello: identitas tampilan
       p.name = cleanName(m.name); p.char = CHARS.includes(m.char) ? m.char : 'vosil';
-      p.level = 1; p.xp = 0; p.gold = START_GOLD; p.items = []; p.mods = buildMods([]); p.bornT = this.now(); p.shopUntil = 0; p.shopCool = 0; p.shopSince = 0;
+      p.level = 1; p.xp = 0; p.gold = START_GOLD; p.items = []; p.mods = buildMods([]); p.bornT = this.now(); p.shopUntil = 0; p.shopCool = 0; p.shopSince = 0; p.revives = 0; p.invUntil = 0; p.rageUntil = 0;
       // setiap hidup baru mulai dari level 1, lalu naik lewat XP
       const first = !p.ready; p.ready = true; this.dirty = true;
       const roster = this.everyone().filter((q) => q.ready).map((q) => this.card(q));
@@ -206,7 +208,7 @@ export class ArenaCore {
     const x = num(m.x, p.x), z = num(m.z, p.z), y = num(m.y, p.y);
     const dt = Math.max(0.05, Math.min(1, (t - p.lastT) / 1000));
     if (p.strikes > 0) p.strikes = Math.max(0, p.strikes - 0.5 * Math.max(0, (t - (p.strikeT || t)) / 1000)); p.strikeT = t;     // pelanggaran lama memudar
-    if (Math.abs(x) > WORLD_LIM || Math.abs(z) > WORLD_LIM || Math.hypot(x - p.x, z - p.z) > maxSpeed(p.char) * (1 + p.mods.spd) * dt + 2 + (t < p.dashUntil ? 9 : 0) + (t < p.kbUntil ? 6 : 0) || Math.abs(y - p.y) > 40 + 40 * dt) {
+    if (Math.abs(x) > WORLD_LIM || Math.abs(z) > WORLD_LIM || Math.hypot(x - p.x, z - p.z) > maxSpeed(p.char) * (1 + p.mods.spd + this.rage(p, t) * 0.8) * dt + 2 + (t < p.dashUntil ? 9 : 0) + (t < p.kbUntil ? 6 : 0) || Math.abs(y - p.y) > 40 + 40 * dt) {
       p.strikes++;                                                 // loncat terlalu jauh -> kembalikan ke posisi terakhir yang sah
       p.send(JSON.stringify({ t: 'f', x: r1(p.x), z: r1(p.z) }));
       if (p.strikes > 30) p.send(JSON.stringify({ t: 'kick' }));
@@ -223,7 +225,7 @@ export class ArenaCore {
 
   // ---- toko Build ----
   sendGold(p, err) { try { p.send(JSON.stringify({ t: 'g', g: Math.floor(p.gold), it: p.items, err: err || '' })); } catch (e) { /* abaikan */ } }
-  addGold(p, n) { if (p.npc || !p.alive || n <= 0) return; p.gold += n * (1 + p.mods.gold) * (1 + 0.5 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); this.sendGold(p); }
+  addGold(p, n) { if (p.npc || !p.alive || n <= 0) return; p.gold += n * (1 + p.mods.gold) * (1 + 0.15 * Math.min(5, p.revives || 0)) * (1 + 0.5 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); this.sendGold(p); }
   onBuy(p, m, t) {
     if (!p.alive || !p.ready) return;
     if (t < (p.shopReady || 0)) return; p.shopReady = t + 250;
@@ -254,7 +256,7 @@ export class ArenaCore {
   // XP milik server (anti-curang): naik level mempengaruhi kekuatan & ketahanan
   gainXp(p, n) {
     if (p.npc || !p.alive || p.level >= MAX_LEVEL || n <= 0) return;
-    p.xp += n * (1 + p.mods.xp) * (1 + 0.6 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); let up = 0;       // 2,5 menit pertama: XP lebih cepat
+    p.xp += n * (1 + p.mods.xp) * (1 + 0.15 * Math.min(5, p.revives || 0)) * (1 + 0.6 * (1 - Math.min(1, (p.bornT ? this.now() - p.bornT : 1e9) / 150000))); let up = 0;       // 2,5 menit pertama: XP lebih cepat
     while (p.level < MAX_LEVEL && p.xp >= xpNeed(p.level)) { p.xp -= xpNeed(p.level); p.level++; up++; }
     if (p.level >= MAX_LEVEL) p.xp = 0;
     if (up) { p.hp = Math.min(HP_MAX, p.hp + 35); this.dirty = true; }
@@ -264,11 +266,12 @@ export class ArenaCore {
   strikeTarget(a, q, dmg, t, kind, ex) {
     if (!q.alive || q.id === a.id || !q.ready) return false;
     if (a.npc && !q.npc && q.shopUntil > t && t - q.shopSince < 25000) return false;           // sedang di menu Build
+    if (q.invUntil > t) return false;                               // baru bangkit: kebal sebentar
     if ((q.hitGap.get(a.id) || 0) > t) return false;               // baru saja dikenai penyerang yang sama
     q.hitGap.set(a.id, t + HIT_GAP_MS);
     if (a.npc && !q.npc) dmg *= 0.35 + 0.65 * Math.min(1, (t - (q.bornT || t)) / 150000);
     if (!a.npc && !q.npc && q.bornT && t - q.bornT < 60000) dmg *= 0.4;                      // perlindungan pemain baru: 60 dtk pertama, serangan pemain lain jauh lebih lemah
-    if (a.npc && !q.npc) dmg *= 1;     // awal kehidupan: serangan NPC lebih lemah, naik pelan sampai ~2,5 menit
+    if (a.npc && !q.npc && q.revives) dmg *= 1 + 0.12 * Math.min(5, q.revives);                // makin sering bangkit, makin berbahaya     // awal kehidupan: serangan NPC lebih lemah, naik pelan sampai ~2,5 menit
     const real = dmg * this.armor(q);
     if (!a.npc && a.mods.ls > 0 && a.alive) a.hp = Math.min(HP_MAX, a.hp + real * a.mods.ls);       // curi nyawa (item Gigi Raja)
     q.hp = Math.max(0, q.hp - real); q.dseq++; q.lastHurt = t; q.kbUntil = t + 600;
@@ -282,7 +285,7 @@ export class ArenaCore {
     return true;
   }
   kill(q, a) {
-    q.alive = false; a.kills++;
+    q.alive = false; if (!q.npc) q.deadAt = this.now(); a.kills++;
     if (!a.npc) { this.gainXp(a, q.npc ? Math.min(70, Math.round(q.maxHp * 0.35) + 8) : 30 + 8 * q.level); this.addGold(a, q.npc ? 12 + Math.round(q.maxHp * 0.22) : 40 + 10 * q.level); }
     if (q.npc) { this.npcSpawnAt = Math.max(this.npcSpawnAt, this.now() + (q.pack ? 0 : NPC.respawnMs)); this.broadcast({ t: 'k', id: q.id, by: a.id, nm: q.name, bn: a.name }); this.dropNpc(q); return; }
     this.broadcast({ t: 'k', id: q.id, by: a.id, nm: q.name, bn: a.name });
@@ -299,7 +302,7 @@ export class ArenaCore {
       if (d > 2.4 * sA + STATS[q.char].scale * LV1 * 0.9 + kit.reach + LAG_RANGE) continue;
       if (d > 1.3 && Math.abs(angDiff(a.yaw, faceYaw(dx, dz))) > BITE_ARC + LAG_ARC) continue;
       if (Math.abs(q.y - a.y) > 6) continue;                       // beda ketinggian jauh (tebing)
-      this.strikeTarget(a, q, kit.dmg * lvDmg(a.level) * (1 + a.mods.dmg), t, 'bite');
+      this.strikeTarget(a, q, kit.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, 'bite');
     }
     this.dirty = true;
   }
@@ -332,7 +335,7 @@ export class ArenaCore {
         const along = rx * dx + rz * dz, lat = Math.abs(rx * dz - rz * dx);
         hit = along >= -0.8 && along <= sk.len + LAG_RANGE && lat <= sk.width / 2 + body * 0.5 + LAG_RANGE * 0.6;
       } else if (sk.shape === 'cone') hit = dist <= sk.r + body * 0.5 + LAG_RANGE && (dist < 1.3 || Math.abs(angDiff(sp.yaw, faceYaw(rx, rz))) <= sk.arc + LAG_ARC);
-      if (hit) this.strikeTarget(a, q, sk.dmg * lvDmg(a.level) * (1 + a.mods.dmg), t, sk.id, { kb: sk.kb, slow: sk.slow, slowMs: sk.slowMs, stun: sk.stun });
+      if (hit) this.strikeTarget(a, q, sk.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, sk.id, { kb: sk.kb, slow: sk.slow, slowMs: sk.slowMs, stun: sk.stun });
     }
     this.dirty = true;
   }
@@ -348,6 +351,22 @@ export class ArenaCore {
   strike(p) { p.strikes++; if (p.strikes > 60) { try { p.send(JSON.stringify({ t: 'kick' })); } catch (e) { /* abaikan */ } } }
   shouldKick(id) { const p = this.players.get(id); return !!p && p.strikes > 60; }
 
+  rage(p, t) { return p.rageUntil > t ? 0.25 : 0; }                      // "Amarah Bangkit": +25% serangan, 20 dtk setelah bangkit
+  canRevive(id) { const p = this.players.get(id); return !!(p && p.ready && !p.npc && !p.alive && p.deadAt && this.now() - p.deadAt <= REVIVE_WINDOW_MS); }
+  // dipanggil Durable Object SETELAH tiket pembayaran terbukti sah & belum terpakai
+  revive(id) {
+    if (!this.canRevive(id)) return false;
+    const p = this.players.get(id), t = this.now();
+    p.alive = true; p.hp = HP_MAX; p.lastHurt = t; p.revives = (p.revives || 0) + 1; p.invUntil = t + 3500; p.rageUntil = t + 20000;
+    p.stunUntil = 0; p.lockUntil = 0; p.kbUntil = 0; p.hitGap = new Map(); p.shopUntil = 0;
+    for (const n of this.npcs.values()) if (Math.hypot(n.x - p.x, n.z - p.z) < 14) { n.stunUntil = Math.max(n.stunUntil || 0, t + 2200); n.fleeing = false; }          // musuh di dekat terguncang
+    this.dirty = true;
+    try { p.send(JSON.stringify({ t: 'rv', n: p.revives, hp: HP_MAX, x: r1(p.x), z: r1(p.z) })); } catch (e) { /* abaikan */ }
+    this.broadcast({ t: 'j', p: this.card(p) }, p.id);
+    this.broadcast({ t: 'V', id: p.id, x: r1(p.x), z: r1(p.z) }, p.id);
+    this.sendGold(p);
+    return true;
+  }
   card(p) { return p.npc ? { id: p.id, name: p.name, char: p.char, level: p.level, npc: 1, fr: p.fr ? 1 : 0 } : { id: p.id, name: p.name, char: p.char, level: p.level }; }
   broadcast(obj, exceptId) {
     const s = JSON.stringify(obj);
@@ -561,6 +580,18 @@ export class ArenaCore {
 export class Arena {
   constructor(state, env) { this.core = new ArenaCore(); this.timer = null; this.env = env; }
 
+  async onRevive(id, raw) {
+    try {
+      if (!this.core.canRevive(id)) return;
+      let m; try { m = JSON.parse(raw); } catch (e) { return; }
+      const tx = await checkTicket(this.env.SESSION_SECRET, m.k, Date.now());
+      if (!tx || !this.env.DB) return;
+      const r = await this.env.DB.prepare('UPDATE revives SET used = 1 WHERE tx = ? AND used = 0').bind(tx).run();      // sekali pakai, berlaku lintas arena
+      if (!(r && r.meta && r.meta.changes === 1)) return;
+      if (!this.core.revive(id)) await this.env.DB.prepare('UPDATE revives SET used = 0 WHERE tx = ?').bind(tx).run().catch(() => {});
+    } catch (e) { /* abaikan */ }
+  }
+
   async fetch(request) {
     if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return new Response('perlu WebSocket', { status: 426 });
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
@@ -571,6 +602,7 @@ export class Arena {
       return new Response(null, { status: 101, webSocket: client });
     }
     server.addEventListener('message', (e) => {
+      if (typeof e.data === 'string' && e.data.length < 400 && e.data.startsWith('{"t":"rv"')) { this.onRevive(id, e.data); return; }          // "Lanjutkan": diproses terpisah (verifikasi tiket)
       this.core.message(id, typeof e.data === 'string' ? e.data : '');
       if (this.core.shouldKick(id)) { try { server.close(1008, 'abuse'); } catch (x) { /* abaikan */ } }
     });

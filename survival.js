@@ -2445,6 +2445,7 @@
   }
   async function startArena() {
     if (state === 'playing' || arenaBusy) return;
+    if (rvBusy) return; releaseRevive();
     arenaBusy = true; toast(t('ar_connecting'), 8);
     try {
       const r = await Arena.join({ name: playerName(), char: save.char, level: 1 });
@@ -2477,7 +2478,7 @@
     Arena.onSkill = (m) => { telegraph(m.x, m.z, m.yaw, m.sh, m.w / 1000, false, m.s); const v = remoteViews.get(m.id); if (v) v.skA = { id: m.s, t: 0, dur: m.w / 1000 + 0.32 }; };
     Arena.onJoin = (c) => { if (arenaOn) toast(t('ar_joined', { n: c.name }), 2); };
     Arena.onLeave = (c) => { if (arenaOn) toast(t('ar_left', { n: c.name }), 2); };
-    Arena.onEnd = () => { if (arenaOn) { arenaOn = false; clearRemotes(); if (state === 'playing') die(t('ar_lost')); } };
+    Arena.onEnd = () => { if (arenaOn) { arenaOn = false; clearRemotes(); if (state === 'playing') die(t('ar_lost'), true); else if (reviveCtx && reviveCtx.mode === 'arena') releaseRevive(); } };
   }
 
   const player = {
@@ -2628,7 +2629,7 @@
     try { GameAudio.sfx.heartbeat(0.8); } catch (e) { /* abaikan */ }
   }
   function shopReset() { build.gold = SHOP_START; build.items = []; bmodsC = null; shopGoldT = 0; closeShop(); syncGear(); refreshShopBtn(); }
-  function addGold(n) { if (arenaOn || n <= 0) return; build.gold += Math.round(n * (1 + bmods().gold)); refreshShopBtn(); }
+  function addGold(n) { if (arenaOn || n <= 0) return; build.gold += Math.round(n * (1 + bmods().gold) * rvBoost()); refreshShopBtn(); }
   function refreshShopBtn() {
     const b = document.getElementById('shopBtn'); if (b) b.textContent = t('sh_btn', { g: build.gold | 0 });
     syncGear();
@@ -2711,13 +2712,13 @@
     };
     refreshShopBtn();
   }
-  const biteMul = () => curChar.bite * (1 + 0.07 * (player.level - 1)) * (1 + bmods().dmg);
+  const biteMul = () => curChar.bite * (1 + 0.07 * (player.level - 1)) * (1 + bmods().dmg) * (rageT > 0 ? 1.25 : 1);
   const armorMul = () => curChar.armor * (1 - 0.025 * (player.level - 1)) * (1 - bmods().arm);
   const speedLv = () => 1 + 0.01 * (player.level - 1);
   function gainXp(n) {
     if (state !== 'playing' || n <= 0 || arenaOn) return;                      // arena: semua pemain level 1 (adil)
     if (player.level >= MAX_LEVEL) { player.xp = 0; return; }
-    n = Math.round(n * (1 + bmods().xp));
+    n = Math.round(n * (1 + bmods().xp) * rvBoost());
     player.xp += n;
     let up = 0;
     while (player.level < MAX_LEVEL && player.xp >= xpNeed(player.level)) { player.xp -= xpNeed(player.level); player.level++; up++; }
@@ -3365,8 +3366,143 @@
   }
 
   // ---------- Mulai / selesai ----------
+  // ---------- Lanjutkan (opsional, bayar VOS) ----------
+  const RV_WINDOW = 45;                                                 // detik penawaran setelah tumbang
+  let reviveCtx = null, reviveN = 0, rageT = 0, rvBusy = false, rvTimer = 0, rvResolve = null, rageRingT = 0;
+  const rvHeat = () => 1 + 0.12 * Math.min(5, reviveN);                 // musuh makin ganas tiap bangkit (maks ×1.6)
+  const rvBoost = () => 1 + 0.15 * Math.min(5, reviveN);                // gold/XP naik (poin VOS tidak ikut naik)
+  const rvEl = (id) => document.getElementById(id);
+  const rvCfg = () => { try { return Wallet.reviveCfg(); } catch (e) { return null; } };
+  const rvSay = (m) => { const e = rvEl('rvMsg'); if (e) e.textContent = m || ''; };
+  function rvErrText(e, price) {
+    const c = String((e && (e.code || e.message)) || '');
+    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', rv_expired: 'rv_e_timeout' };
+    return map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
+  }
+  function rvTick() {
+    if (!reviveCtx) return;
+    const left = (reviveCtx.until - performance.now()) / 1000;
+    const f = rvEl('rvBarFill'); if (f) f.style.width = Math.max(0, left / RV_WINDOW * 100) + '%';
+    if (left <= 0 && !rvBusy) releaseRevive();
+  }
+  function releaseRevive() {                                            // tutup penawaran; lepas koneksi arena yang ditahan
+    const had = reviveCtx; reviveCtx = null; clearInterval(rvTimer); rvTimer = 0;
+    const b = rvEl('reviveBox'); if (b) b.classList.add('hidden');
+    if (had && had.mode === 'arena' && !arenaOn) { try { Arena.leave(); } catch (e) { /* abaikan */ } clearRemotes(); }
+  }
+  function offerRevive(mode) {
+    const cfg = rvCfg(), box = rvEl('reviveBox'); if (!box) return;
+    if (!cfg) { box.classList.add('hidden'); return; }
+    const p = cfg.revive.price, prov = Wallet.hasProvider();
+    reviveCtx = { mode, until: performance.now() + RV_WINDOW * 1000 };
+    rvEl('rvTitle').textContent = t('rv_title', { p }); rvEl('rvSub').textContent = t('rv_sub');
+    const pay = rvEl('rvPay'); pay.textContent = t('rv_pay', { p }); pay.classList.toggle('hidden', !prov); pay.disabled = false;
+    rvEl('rvManualT').textContent = t('rv_manual_t'); rvEl('rvManualInfo').textContent = t('rv_manual_info', { p });
+    rvEl('rvAddr').textContent = cfg.revive.to; rvEl('rvCopy').textContent = t('rv_copy'); rvEl('rvClaim').textContent = t('rv_claim');
+    rvEl('rvManual').classList.toggle('hidden', prov);
+    const cred = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5;
+    rvSay(cred ? t('rv_credit') : '');
+    rvEl('rvBarFill').style.width = '100%';
+    box.classList.remove('hidden');
+    clearInterval(rvTimer); rvTimer = setInterval(rvTick, 250);
+  }
+  async function reviveWith(tx) {
+    const mode = reviveCtx.mode, p = (rvCfg() || { revive: { price: 10 } }).revive.price;
+    rvSay(t('rv_confirming'));
+    const r = await Wallet.claimRevive(tx, mode, () => {});
+    if (!reviveCtx) throw new Error('rv_expired');                    // jendela habis: kredit tetap tersimpan
+    rvSay(t('rv_reviving'));
+    if (mode === 'solo') applyRevive(reviveN + 1);
+    else await new Promise((ok, no) => { rvResolve = ok; setTimeout(() => { if (rvResolve) { rvResolve = null; no(new Error('rv_timeout')); } }, 8000); Arena.revive(r.ticket); });
+    save.rvCredit = ''; writeSave();
+    return p;
+  }
+  async function rvRun(fn) {
+    if (rvBusy || !reviveCtx) return;
+    rvBusy = true; const pay = rvEl('rvPay'); if (pay) pay.disabled = true;
+    const price = (rvCfg() || { revive: { price: 10 } }).revive.price;
+    try { await fn(); }
+    catch (e) {
+      const c = e && e.code;
+      if (['no_transfer', 'tx_failed', 'tx_used', 'tx_taken', 'tx_invalid'].includes(c)) { save.rvCredit = ''; writeSave(); }
+      if (reviveCtx || state === 'over') rvSay(rvErrText(e, price));
+      if (c === 'pending_timeout' || (e && e.message === 'rv_expired') || (e && e.message === 'rv_timeout')) { toast(rvErrText(e, price), 4); }
+    }
+    rvBusy = false; if (pay) pay.disabled = false;
+  }
+  function applyRevive(n, m) {
+    if (state !== 'over') return;
+    state = 'playing'; overAt = 0;
+    if (m) { arenaOn = true; if (typeof m.x === 'number') { player.x = m.x; player.z = m.z; } }
+    const had = reviveCtx; reviveCtx = null; clearInterval(rvTimer); rvTimer = 0;
+    const b = rvEl('reviveBox'); if (b) b.classList.add('hidden');
+    reviveN = Math.max(1, n | 0); rageT = 20; rageRingT = 0;
+    player.hp = 100; player.invuln = 3.5; player.lastDmg = 99; player.atkT = -1; player.atkCd = 0;
+    player.hunger = Math.max(player.hunger, 60); player.thirst = Math.max(player.thirst, 60); player.stamina = 100; player.exhausted = false;
+    stunT = 0; skillWind = null; dashS = null; slowT = 0; lowSpilled = false;
+    save.kills = Math.max(0, save.kills - kills); writeSave();
+    if (!arenaOn || !m) for (const p of preds) {                       // solo: musuh dekat tersentak mundur & terpaku sebentar
+      const d = Math.hypot(p.x - player.x, p.z - player.z); if (d > 14 || p.dead) continue;
+      const ux = (p.x - player.x) / (d || 1), uz = (p.z - player.z) / (d || 1);
+      p.x += ux * 3; p.z += uz * 3; p.state = 'stun'; p.t = 2.2; p.cd = Math.max(p.cd, 2.5);
+    }
+    refreshPanels(); updateHud(); reviveFx(reviveN);
+    try { GameAudio.music.start(); GameAudio.sfx.revive(); } catch (e) { /* abaikan */ }
+    toast(t('rv_chip_n', { n: reviveN }), 3.5);
+  }
+  function reviveFx(n) {
+    const y = (player.gy || 0) + player.y, x = player.x, z = player.z;
+    ringWave(x, z, 0.5, 9, 0.9, 1, 0.85, 0.3);
+    setTimeout(() => ringWave(x, z, 0.5, 13, 1.1, 1, 0.45, 0.15), 160);
+    setTimeout(() => ringWave(x, z, 0.5, 18, 1.3, 1, 1, 0.9), 320);
+    starBurst(x, y + 1.4, z, 18, 'gain'); burst(40, x, 1.2, z);
+    setTimeout(() => starBurst(x, y + 2.2, z, 14, 'gain'), 250);
+    shake = Math.max(shake, 0.9);
+    const f = rvEl('rvFlash'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+    const bn = rvEl('rvBanner'); if (bn) { bn.textContent = n > 1 ? t('rv_banner_n', { n }) : t('rv_banner'); bn.classList.remove('on'); void bn.offsetWidth; bn.classList.add('on'); }
+  }
+  function rvTickPlay(dt) {                                             // dipanggil tiap frame saat bermain
+    const chip = rvEl('rvChip');
+    if (rageT > 0) {
+      rageT = Math.max(0, rageT - dt); rageRingT -= dt;
+      if (rageRingT <= 0) { rageRingT = 0.45; ringWave(player.x, player.z, 0.4, 2.6, 0.5, 1, 0.45, 0.1); }
+    }
+    if (chip) {
+      const show = reviveN > 0 && state === 'playing';
+      chip.classList.toggle('hidden', !show);
+      if (show) { chip.classList.toggle('rage', rageT > 0); const tx = rageT > 0 ? t('rv_chip', { s: Math.ceil(rageT), n: reviveN }) : '☠×' + reviveN; if (chip.textContent !== tx) chip.textContent = tx; }
+    }
+  }
+  (function wireRevive() {
+    const stop = (e) => e.stopPropagation();
+    ['reviveBox'].forEach((id) => { const e = rvEl(id); if (e) { e.addEventListener('pointerdown', stop); e.addEventListener('click', stop); } });
+    const pay = rvEl('rvPay'); if (!pay) return;
+    pay.addEventListener('click', () => rvRun(async () => {
+      let tx = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5 ? save.rvCredit : '';
+      if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
+      await reviveWith(tx);
+    }));
+    rvEl('rvManualT').addEventListener('click', () => rvEl('rvManual').classList.toggle('hidden'));
+    rvEl('rvCopy').addEventListener('click', () => { const a = rvEl('rvAddr').textContent; try { navigator.clipboard.writeText(a); rvEl('rvCopy').textContent = t('rv_copied'); } catch (e) { /* salin manual */ } });
+    rvEl('rvClaim').addEventListener('click', () => rvRun(async () => {
+      const h = String(rvEl('rvHash').value || '').trim().toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(h)) { const er = new Error('tx_invalid'); er.code = 'tx_invalid'; throw er; }
+      save.rvCredit = h; save.rvCreditAt = Date.now(); writeSave();
+      await reviveWith(h);
+    }));
+    if (typeof Arena !== 'undefined') {
+      Arena.onRevive = (m) => { if (state === 'over' && reviveCtx) applyRevive(m.n, m); if (rvResolve) { rvResolve(); rvResolve = null; } };
+      Arena.onRevived = (m) => {
+        if (!arenaOn || state !== 'playing') return;
+        ringWave(m.x, m.z, 0.5, 8, 0.9, 1, 0.8, 0.3); starBurst(m.x, heightAt(m.x, m.z) + 1.4, m.z, 12, 'gain');
+        const v = remoteViews.get(m.id); toast(t('rv_others', { n: (v && (v.name || v.nm)) || '?' }), 2.4);
+      };
+    }
+  })();
+
   function startGame(opts) {
     const AR = opts && opts.arena === true ? opts : null;
+    releaseRevive(); reviveN = 0; rageT = 0;
     arenaOn = !!AR; if (!AR) { try { Arena.leave(); } catch (e) { /* abaikan */ } clearRemotes(); }
     if (PLAYABLES[save.char] && PLAYABLES[save.char] !== curChar) applyChar(save.char);
     clearWorld();
@@ -3398,10 +3534,11 @@
     GameAudio.music.start();
   }
 
-  function die(reason) {
+  function die(reason, noRevive) {
     if (state !== 'playing') return;
     state = 'over'; closeShop();
-    if (arenaOn) { arenaOn = false; try { Arena.leave(); } catch (e) { /* abaikan */ } clearRemotes(); }
+    const wasArena = arenaOn, offer = !noRevive && !!rvCfg();
+    if (arenaOn) { arenaOn = false; if (!offer) { try { Arena.leave(); } catch (e) { /* abaikan */ } clearRemotes(); } }   // bila ada tawaran lanjut, koneksi arena ditahan
     overAt = performance.now();
     deathReason = reason;
     const days = Math.floor(runTime / DAY_LEN);
@@ -3422,6 +3559,8 @@
     $('overBest').textContent = newBest && days > 0 ? t('rec_new') : t('rec_line', { n: save.bestDays });
     $('overTotal').textContent = save.coins;
     refreshPanels();
+    { const ch = rvEl('rvChip'); if (ch) ch.classList.add('hidden'); }
+    if (offer) offerRevive(wasArena ? 'arena' : 'solo'); else { const rb = rvEl('reviveBox'); if (rb) rb.classList.add('hidden'); }
 
     // Titik sambung ke backend / smart contract
     window.dispatchEvent(new CustomEvent('run:end', {
@@ -4066,7 +4205,7 @@
   function quitToMenu() {
     if (state === 'playing') {
       die(t('r_quit'));
-      state = 'menu'; overAt = 0;
+      releaseRevive(); state = 'menu'; overAt = 0;
     }
     closeBag(); refreshPanels();
   }
@@ -4147,7 +4286,7 @@
   // ---------- Aksi ----------
   function damagePlayer(amount, reason, fromX, fromZ) {
     if (player.invuln > 0 || powerLeft > 0 || state !== 'playing') return false;
-    const real = amount * armorMul();
+    const real = amount * armorMul() * rvHeat();
     player.hp -= real;
     showDmg(player.x, (player.gy || 0) + player.y + 2.3 * scaleNow / 1.1, player.z, '-' + Math.round(real), 'hurt', 1 + Math.min(0.5, real / 40));
     starBurst(player.x, (player.gy || 0) + player.y + 1.3 * scaleNow / 1.1, player.z, 6, 'hurt');
@@ -4887,7 +5026,7 @@
     if (sprintLatch) { if (player.exhausted || player.stamina <= 0) setLatch(false); else if (mag <= 0.2) { sprintIdle += dt; if (sprintIdle > 0.7) setLatch(false); } else sprintIdle = 0; }
 
     const weak = player.hunger <= 0 || player.thirst <= 0;
-    const speedMul = (powerLeft > 0 ? 1.25 : 1) * (weak ? 0.85 : 1) * curChar.speed * speedLv() * (1 + bmods().spd) * (slowT > 0 ? slowMul : 1);
+    const speedMul = (powerLeft > 0 ? 1.25 : 1) * (weak ? 0.85 : 1) * curChar.speed * speedLv() * (1 + bmods().spd) * (rageT > 0 ? 1.2 : 1) * (slowT > 0 ? slowMul : 1);
     // berenang: air cukup dalam -> mode renang (lebih lambat, tanpa lompat, tenaga terkuras pelan)
     const depth = WL - (player.gnd !== undefined ? player.gnd : heightAt(player.x, player.z));
     const wasSwim = swimming;
@@ -4998,6 +5137,7 @@
       if (powerLeft <= 0) { powerLeft = 0; GameAudio.sfx.powerEnd(); }
     }
     player.invuln = Math.max(0, player.invuln - dt);
+    rvTickPlay(dt);
     player.counterT = Math.max(0, player.counterT - dt);
     player.lastDmg += dt;
 

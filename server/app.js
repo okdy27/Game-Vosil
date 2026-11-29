@@ -15,9 +15,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS devices (device_hash TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (device_hash, address))`,
   `CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, status TEXT NOT NULL, address TEXT, token TEXT, expires INTEGER NOT NULL, ip_hash TEXT)`,
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT)`,
+  `CREATE TABLE IF NOT EXISTS revives (tx TEXT PRIMARY KEY, address TEXT NOT NULL, amount TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
 ];
+
+import { signTicket } from './ticket.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {
@@ -130,6 +133,37 @@ export function createApp(deps) {
   }
 
   // ================= rute publik =================
+  const revivePrice = (env) => Math.max(1, Math.floor(Number(env.REVIVE_PRICE_VOS || 10)));
+  // ---- "Lanjutkan" dengan VOS: bukti pembayaran on-chain -> tiket (arena) / izin langsung (solo) ----
+  async function routeReviveClaim(env, req) {
+    if (String(env.REVIVE_ENABLED || '0') !== '1') throw new HttpError(404, 'revive_off');
+    const acc = await auth(env, req), b = await readBody(req);
+    const tx = typeof b.tx === 'string' ? b.tx.trim().toLowerCase() : '';
+    if (!/^0x[0-9a-f]{64}$/.test(tx)) throw new HttpError(400, 'tx_invalid');
+    const since = nowFn() - 3600e3;
+    const tries = await first(env, "SELECT COUNT(*) AS c FROM events WHERE kind = 'revive_try' AND detail = ? AND ts > ?", acc.address, since);
+    if (tries && tries.c > 30) throw new HttpError(429, 'rate_limited');
+    await event(env, 'revive_try', acc.address);
+    let row = await first(env, 'SELECT * FROM revives WHERE tx = ?', tx);
+    if (row && row.address !== acc.address) throw new HttpError(403, 'tx_taken');
+    if (row && row.used) throw new HttpError(409, 'tx_used');
+    if (!row) {
+      const price = revivePrice(env), min = BigInt(price) * 10n ** 18n;
+      const v = await chain.verifyVosPayment(env, tx, acc.address, env.GAME_WALLET_ADDRESS, min.toString());
+      if (v.pending) return J({ ok: false, pending: true });
+      if (!v.ok) throw new HttpError(402, v.why || 'payment_invalid');
+      await run(env, 'INSERT INTO revives (tx, address, amount, created, used) VALUES (?,?,?,?,0)', tx, acc.address, String(v.amount || min), nowFn());
+      await event(env, 'revive_paid', acc.address + ' ' + tx);
+    }
+    if (b.mode === 'solo') {
+      const r = await run(env, 'UPDATE revives SET used = 1 WHERE tx = ? AND used = 0', tx);
+      if (!(r && r.meta && r.meta.changes === 1)) throw new HttpError(409, 'tx_used');
+      return J({ ok: true, solo: true });
+    }
+    if (!env.SESSION_SECRET) throw new HttpError(500, 'server_not_configured');
+    return J({ ok: true, ticket: await signTicket(env.SESSION_SECRET, tx, nowFn() + 5 * 60e3) });
+  }
+
   async function routeConfig(env) {
     const S = settings(env);
     return J({
@@ -137,6 +171,7 @@ export function createApp(deps) {
       ptPerVos: S.ptPerVos, earnCapDay: S.earnCapDay, redeemMin: S.redeemMin, redeemMaxDay: S.redeemMaxDay,
       reviewHours: [S.reviewMinH, S.reviewMaxH], payoutEnabled: S.payoutEnabled,
       arena: String(env.ARENA_ENABLED || '0') === '1' && !!env.ARENA,
+      revive: String(env.REVIVE_ENABLED || '0') === '1' ? { price: revivePrice(env), to: env.GAME_WALLET_ADDRESS || '' } : null,
       turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITEKEY || '') : '',
       ...(await queueInfo(env)),
     });
@@ -462,6 +497,7 @@ export function createApp(deps) {
       if (m === 'GET' && path === '/api/me') return await routeMe(env, request);
       if (m === 'POST' && path === '/api/nonce') return await routeNonce(env, request);
       if (m === 'POST' && path === '/api/login') return await routeLogin(env, request);
+      if (m === 'POST' && path === '/api/revive/claim') return await routeReviveClaim(env, request);
       if (m === 'POST' && path === '/api/world/nonce') return await routeWorldNonce(env);
       if (m === 'POST' && path === '/api/world/login') return await routeWorldLogin(env, request);
       if (m === 'POST' && path === '/api/link/start') return await routeLinkStart(env, request);

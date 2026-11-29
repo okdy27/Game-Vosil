@@ -58,6 +58,8 @@ const Arena = (() => {
     else if (m.t === 'k') { const r = st.remotes.get(m.id); if (r && m.id !== st.id) st.remotes.delete(m.id); if (st.onKill) st.onKill(m); }
     else if (m.t === 'S') { if (st.onSkill) st.onSkill(m); }                                    // lawan mulai skill: tanda bahaya di tanah
     else if (m.t === 'g') { st.gold = m.g | 0; st.items = Array.isArray(m.it) ? m.it : []; if (st.onGold) st.onGold(st.gold, st.items, m.err || ''); }
+    else if (m.t === 'rv') { if (st.onRevive) st.onRevive(m); }
+    else if (m.t === 'V') { if (st.onRevived) st.onRevived(m); }
     else if (m.t === 'xp') { if (st.onLevel) st.onLevel(m.lv, m.xp, m.up); }
     else if (m.t === 'A') { if (st.onAlert) st.onAlert(m); }
     else if (m.t === 'W') { if (st.onWave) st.onWave(m); }
@@ -105,6 +107,7 @@ const Arena = (() => {
   const shopSend = (t, id) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t, id })); };
   const buy = (id) => shopSend('by', id), sell = (id) => shopSend('sl', id);
   const shop = (o) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'sh', o: o ? 1 : 0 })); };
+  const revive = (ticket) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'rv', k: ticket })); };
   const nb = (id) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'nb', id })); };
   const tp = (k, x, z) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'tp', k, x: +x.toFixed(2), z: +z.toFixed(2) })); };
   const emote = (e) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'e', e })); };
@@ -113,6 +116,6 @@ const Arena = (() => {
 
   function leave() { const ws = st.ws; reset(); try { ws && ws.close(); } catch (e) { /* abaikan */ } }
 
-  return { st, join, send, tp, nb, buy, sell, shop, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
+  return { st, join, send, tp, nb, buy, sell, shop, revive, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onRevive(f) { st.onRevive = f; }, set onRevived(f) { st.onRevived = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;

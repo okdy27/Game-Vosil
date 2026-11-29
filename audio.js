@@ -302,6 +302,15 @@ const GameAudio = (() => {
       const t = actx.currentTime;
       [72, 76, 79, 84].forEach((n, i) => tone(sfxBus, midiHz(n), t + 0.6 + i * 0.1, 0.22, 'square', 0.12));
     },
+    revive() {                      // bangkit: dentuman rendah naik, arpeggio terang, lalu raungan penuh tenaga
+      if (!sfxOk()) return;
+      const t = actx.currentTime;
+      tone(sfxBus, 55, t, 0.5, 'sine', 0.5, 40);
+      tone(sfxBus, 90, t + 0.1, 0.7, 'sawtooth', 0.2, 360);
+      noise(sfxBus, t + 0.05, 0.5, 0.2, 'bandpass', 1400);
+      [60, 64, 67, 72, 76, 79, 84, 88].forEach((n, i) => tone(sfxBus, midiHz(n), t + 0.25 + i * 0.07, 0.28, i % 2 ? 'triangle' : 'square', 0.12));
+      tone(sfxBus, midiHz(84), t + 0.85, 0.7, 'triangle', 0.14);
+    },
     power() {                       // ambil telur: raungan naik + arpeggio gagah
       if (!sfxOk()) return;
       const t = actx.currentTime;

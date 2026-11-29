@@ -3984,7 +3984,7 @@
     // jadwal pertunjukan: raung, gigit, atau menoleh, bergantian
     let sk = null, atk = -1, look = 0;
     pv.nextAct -= dt;
-    if (!pv.act && pv.nextAct <= 0) { const q = Math.random(); pv.act = { k: q < 0.4 ? 'roar' : q < 0.75 ? 'bite' : 'look', t: 0 }; pv.nextAct = 5 + Math.random() * 4; }
+    if (!pv.act && pv.nextAct <= 0) { const q = Math.random(); pv.act = { k: q < 0.5 ? 'roar' : 'look', t: 0 }; pv.nextAct = 5 + Math.random() * 4; }
     if (pv.act) {
       const a = pv.act; a.t += dt;
       if (a.k === 'roar') { const p = a.t / 1.7; if (a.t >= 0) { if (p < 1) sk = { id: 'roar', p }; else pv.act = null; } }
@@ -3996,8 +3996,9 @@
     // gerak hidup saat diam: ekor mengayun, kepala menoleh, napas naik-turun
     { const c = pv.c, sw = Math.sin(clock * 1.1), amp = sk ? 0.4 : 1;
       if (c.tail1) { c.tail1.rotation.y += sw * 0.18 * amp; c.tail2.rotation.y += Math.sin(clock * 1.1 - 0.9) * 0.26 * amp; if (c.tail3) c.tail3.rotation.y += Math.sin(clock * 1.1 - 1.8) * 0.34 * amp; }
-      if (!sk && atk < 0) { c.headPivot.rotation.y = Math.sin(clock * 0.6) * 0.12 + look * Math.sin(clock * 2.2) * 0.55; c.headPivot.rotation.x += Math.sin(clock * 0.9) * 0.03; }
-      c.body.scale.y = 1 + Math.sin(clock * 2.1) * 0.012; }
+      if (!sk && atk < 0) { c.headPivot.rotation.y = Math.sin(clock * 0.6) * 0.12 + look * Math.sin(clock * 2.2) * 0.7; c.headPivot.rotation.x += Math.sin(clock * 0.9) * 0.03; }
+      c.body.scale.y = 1 + Math.sin(clock * 2.1) * 0.012;
+      c.headPivot.rotation.x = Math.min(c.headPivot.rotation.x, 0); c.body.rotation.x = Math.min(c.body.rotation.x, 0.02); }      // kepala/badan tidak pernah turun menyentuh panggung
     pvFx(dt);
     const r = dexStage.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     if (w !== pv.w || h !== pv.h) { pv.w = w; pv.h = h; pv.r.setSize(w, h, false); pv.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'; }
@@ -4728,6 +4729,16 @@
   const BITE_CD = { vosil: 0.26, velo: 0.2, carno: 0.48, spino: 0.32, parasaur: 0.26 };
   let atkLen = 0.35, atkBuf = 0;
   const biteCd = () => (arenaOn ? (BITE_CD[save.char] || 0.26) * 1.04 : 0.28);
+  // kejar otomatis: saat gigit ditekan dan musuh ada dalam jarak kunci, pemain maju sendiri sampai musuh masuk jangkauan gigit
+  const CHASE_LOCK = 9, CHASE_TIME = 1.1;
+  let chaseT = 0, chaseRef = null;
+  const chaseAlive = (c) => c && (c.def ? !c.dead : (c.seen && c.near));
+  function acquireChase() {
+    let best = null, bd = CHASE_LOCK;
+    for (const p of preds) { if (p.dead || p.def.timid) continue; const d = Math.hypot(p.x - player.x, p.z - player.z); if (d < bd) { bd = d; best = p; } }
+    if (arenaOn) for (const r of Arena.remotes.values()) { if (!r.seen || !r.near) continue; const d = Math.hypot(r.x - player.x, r.z - player.z); if (d < bd) { bd = d; best = r; } }
+    if (best) { chaseRef = best; chaseT = CHASE_TIME; } else { chaseRef = null; chaseT = 0; }
+  }
   function startAttack() {
     if (player.atkCd > 0 || player.atkT >= 0 || stunT > 0) return;
     // bantuan bidik: hadapkan ke predator terdekat jika dekat
@@ -5201,7 +5212,21 @@
       if (l > 1) { ix /= l; iz /= l; }
     }
     if (stunT > 0) { ix = 0; iz = 0; }                                                   // pingsan: tidak bisa bergerak
-    const mag = Math.min(1, Math.hypot(ix, iz));
+    let mag = Math.min(1, Math.hypot(ix, iz));
+    if (chaseT > 0) {                                   // kejar otomatis (stik digerakkan kuat = kendali manual)
+      chaseT -= dt;
+      const c = chaseRef;
+      if (!chaseAlive(c) || mag > 0.5 || stunT > 0 || state !== 'playing') chaseT = 0;
+      else {
+        const cx = c.x - player.x, cz = c.z - player.z, cd = Math.hypot(cx, cz);
+        if (cd > CHASE_LOCK * 1.4) chaseT = 0;
+        else if (cd > biteRange() * 0.7) {
+          // arah dunia -> kebalikan rotasi kamera agar blok transformasi di bawah menghasilkan arah dunia yang sama
+          const cs = Math.cos(camYaw), sn = Math.sin(camYaw), wx = cx / cd, wz = cz / cd;
+          ix = wx * cs - wz * sn; iz = wx * sn + wz * cs; mag = 1;
+        }
+      }
+    }
     if (mag > 0) {                                      // arah gerak mengikuti sudut kamera
       const cs = Math.cos(camYaw), sn = Math.sin(camYaw);
       const rx = ix * cs + iz * sn, rz = -ix * sn + iz * cs;
@@ -5316,7 +5341,7 @@
     }
 
     // gigit
-    if (input.attack) { input.attack = false; atkBuf = 0.14; }                       // ketukan disimpan sesaat: jempol cepat tidak ada yang hilang
+    if (input.attack) { input.attack = false; atkBuf = 0.14; acquireChase(); }                       // ketukan disimpan sesaat: jempol cepat tidak ada yang hilang
     if (atkBuf > 0) { atkBuf -= dt; if (player.atkCd <= 0 && player.atkT < 0) { atkBuf = 0; startAttack(); } }
     player.atkCd = Math.max(0, player.atkCd - dt);
     if (player.atkT >= 0) {

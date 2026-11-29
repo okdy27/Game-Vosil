@@ -17,6 +17,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT)`,
   `CREATE TABLE IF NOT EXISTS paylinks (code TEXT PRIMARY KEY, address TEXT NOT NULL, tx TEXT, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS revives (tx TEXT PRIMARY KEY, address TEXT NOT NULL, amount TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS players (did TEXT PRIMARY KEY, name TEXT NOT NULL, pts INTEGER NOT NULL DEFAULT 0, best_days INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, wallet INTEGER NOT NULL DEFAULT 0, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS players_pts ON players (pts DESC)`,
   `CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
 ];
@@ -216,6 +218,18 @@ export function createApp(deps) {
   const shortAddr = (a) => a.slice(0, 6) + '…' + a.slice(-4);
   async function seasonTop(env, from, to, limit) {
     return await all(env, `SELECT c.address AS address, SUM(c.points) AS pts FROM credits c JOIN accounts a ON a.address = c.address WHERE c.day >= ? AND c.day <= ? AND a.blocked = 0 GROUP BY c.address ORDER BY pts DESC, MIN(c.created_at) ASC LIMIT ?`, from, to, limit);
+  }
+  // ---- semua pemain yang pernah bermain (termasuk yang belum menghubungkan dompet) ----
+  async function routePlayers(env, req) {
+    const u = new URL(req.url), did = String(u.searchParams.get('did') || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32);
+    const tot = await first(env, 'SELECT COUNT(*) AS n, SUM(CASE WHEN wallet = 1 THEN 1 ELSE 0 END) AS w FROM players');
+    const top = await all(env, 'SELECT did, name, pts, best_days, kills, wallet FROM players WHERE pts > 0 ORDER BY pts DESC, first_seen ASC LIMIT 20');
+    const out = { ok: true, total: tot.n || 0, withWallet: tot.w || 0, top: top.map((r, i) => ({ rank: i + 1, name: r.name, pts: r.pts, days: r.best_days, kills: r.kills, wallet: !!r.wallet, me: !!did && r.did === did })) };
+    if (did.length >= 16) {
+      const mine = await first(env, 'SELECT pts, best_days, kills FROM players WHERE did = ?', did);
+      if (mine) { const above = await first(env, 'SELECT COUNT(*) AS n FROM players WHERE pts > ?', mine.pts); out.me = { pts: mine.pts, days: mine.best_days, kills: mine.kills, rank: mine.pts > 0 ? above.n + 1 : 0 }; }
+    }
+    return J(out);
   }
   async function routeSeason(env, req) {
     const today = dayKey(env), S = seasonOf(env, today);
@@ -548,6 +562,16 @@ export function createApp(deps) {
     const b = await readBody(request), id = String(b.id || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32);
     if (id.length < 12) throw new HttpError(400, 'bad_request');
     const t = nowFn();
+    // statistik pemain (opsional, dilaporkan perangkat sendiri — tidak diverifikasi, hanya untuk papan "Semua pemain")
+    const did = String(b.did || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32), st = b.st;
+    if (did.length >= 16 && st && typeof st === 'object') {
+      const cl = (v, m) => Math.max(0, Math.min(m, Math.floor(Number(v)) || 0));
+      const name = String(st.name || '').replace(/[\u0000-\u001f<>&"'`\\]/g, '').trim().slice(0, 16) || 'Dino';
+      let wallet = 0; try { await auth(env, request); wallet = 1; } catch (e) { wallet = 0; }
+      await run(env, `INSERT INTO players (did, name, pts, best_days, kills, runs, wallet, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(did) DO UPDATE SET name = excluded.name, pts = MAX(players.pts, excluded.pts), best_days = MAX(players.best_days, excluded.best_days), kills = MAX(players.kills, excluded.kills), runs = MAX(players.runs, excluded.runs), wallet = MAX(players.wallet, excluded.wallet), last_seen = excluded.last_seen`,
+        did, name, cl(st.pts, 1e9), cl(st.days, 1e5), cl(st.kills, 1e7), cl(st.runs, 1e6), wallet, t, t);
+    }
     await run(env, 'INSERT INTO presence (id, ts) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET ts = excluded.ts', id, t);
     const r = await first(env, 'SELECT COUNT(*) AS n FROM presence WHERE ts > ?', t - 90e3);
     if (Math.random() < 0.03) await run(env, 'DELETE FROM presence WHERE ts < ?', t - 600e3).catch(() => {});      // bersih-bersih baris lama
@@ -568,6 +592,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/revive/claim') return await routeReviveClaim(env, request);
       if (m === 'POST' && path === '/api/world/nonce') return await routeWorldNonce(env);
       if (m === 'POST' && path === '/api/world/login') return await routeWorldLogin(env, request);
+      if (m === 'GET' && path === '/api/players') return await routePlayers(env, request);
       if (m === 'GET' && path === '/api/season') return await routeSeason(env, request);
       if (m === 'GET' && path === '/api/vos/balance') return await routeVosBalance(env, request);
       if (m === 'POST' && path === '/api/pay/start') return await routePayStart(env, request);

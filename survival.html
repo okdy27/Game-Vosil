@@ -684,6 +684,11 @@
     #rankX { border: 0; background: rgba(255, 255, 255, .12); color: #fff; width: 28px; height: 28px; border-radius: 8px; font-size: 15px; cursor: pointer; }
     #rankBody { overflow-y: auto; padding: 6px 8px 10px; -webkit-overflow-scrolling: touch; }
     #rankFoot { padding: 6px 12px 9px; font-size: 11px; color: #9fb6c4; border-top: 1px solid rgba(255, 255, 255, .08); }
+    #rankBtn2 { position: fixed; z-index: 8; pointer-events: auto; top: calc(var(--st) + 146px); right: calc(var(--sr) + 12px); width: 35px; height: 35px; border-radius: 50%; border: 2px solid rgba(255, 213, 79, .7); background: rgba(0, 0, 0, .5); color: #fff; font-size: 18px; line-height: 1; padding: 0; opacity: .9; touch-action: manipulation; }
+    #rankBtn2.hidden { display: none; }
+    #rankTabs { display: flex; gap: 6px; padding: 8px 10px 0; }
+    #rankTabs button { flex: 1; padding: 6px 4px; border-radius: 8px; border: 1px solid #3d6a86; background: rgba(255, 255, 255, .06); color: #cfe3ee; font-size: 12px; font-weight: 700; }
+    #rankTabs button.on { background: #ffb300; color: #3e2723; border-color: #ffd54f; }
     .rkRow { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-bottom: 1px solid rgba(255, 255, 255, .07); font-size: 13px; }
     .rkRow.me { background: rgba(255, 238, 0, .12); border-radius: 6px; }
     .rkRow em { width: 26px; font-style: normal; font-weight: 800; color: #ffd54f; text-align: center; flex: none; }
@@ -768,7 +773,7 @@
   <canvas id="game"></canvas>
 
   <div id="plist"><div id="plistBox"><div id="plistHead"><span id="plistTitle"></span><button id="plistX" type="button">✕</button></div><div id="plistBody"></div><div id="plistFoot"></div></div></div>
-  <div id="rank"><div id="rankBox"><div id="rankHead"><span id="rankTitle"></span><button id="rankX" type="button">✕</button></div><div id="rankSub"></div><div id="rankBody"></div><div id="rankFoot"></div></div></div>
+  <div id="rank"><div id="rankBox"><div id="rankHead"><span id="rankTitle"></span><button id="rankX" type="button">✕</button></div><div id="rankTabs"><button id="rankTabAll" type="button" class="on" data-i18n="rk_tab_all">Semua pemain</button><button id="rankTabSeason" type="button" data-i18n="rk_tab_season">Season (dompet)</button></div><div id="rankSub"></div><div id="rankBody"></div><div id="rankFoot"></div></div></div>
   <div id="hud" class="hidden">
     <div id="hudL">
     <div id="miniCol"><div id="miniWrap"><canvas id="miniMap" width="200" height="200"></canvas></div>
@@ -812,6 +817,7 @@
     <button id="btnSprint" class="abtn" type="button"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><g transform="translate(31 32) rotate(12) scale(1)"><circle cx="0" cy="2" r="5.2"/><path transform="rotate(-40)" d="M-3.2 0L0 -15L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path transform="rotate(0)" d="M-3.2 0L0 -20L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path transform="rotate(40)" d="M-3.2 0L0 -15L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><rect x="2" y="14" width="13" height="3.4" rx="1.7"/><rect x="0" y="23" width="17" height="3.4" rx="1.7"/><rect x="4" y="32" width="11" height="3.4" rx="1.7"/></svg><span data-i18n="sk_run">LARI</span></button>
     <button id="btnJump" class="abtn" type="button"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><g transform="translate(24 38) rotate(0) scale(0.9)"><circle cx="0" cy="2" r="5.2"/><path transform="rotate(-40)" d="M-3.2 0L0 -15L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path transform="rotate(0)" d="M-3.2 0L0 -20L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path transform="rotate(40)" d="M-3.2 0L0 -15L3.2 0Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><path d="M13 15l11-8 11 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span data-i18n="sk_jump">LOMPAT</span></button>
     <button id="btnAttack" class="abtn" type="button">🦖<span data-i18n="sk_bite">GIGIT</span></button>
+  <button id="rankBtn2" class="hidden" type="button" aria-label="Peringkat">🏆</button>
   <div id="emoteBar" class="hidden">
     <div id="emoteRow">
     <button id="em0" type="button" aria-label="Emote">👋</button><button id="em1" type="button" aria-label="Emote">👍</button><button id="em2" type="button" aria-label="Emote">😂</button><button id="em3" type="button" aria-label="Emote">⚔️</button><button id="em4" type="button" aria-label="Emote">🏳️</button><button id="em5" type="button" aria-label="Emote">😱</button>
@@ -843,7 +849,7 @@
     
     <!-- Tombol ini akan diaktifkan di tahap wallet + smart contract -->
     <button id="bagBtn" class="bagOpen" type="button" data-i18n="bag_btn">🎒 Tas &amp; Tukar Poin</button>
-    <button id="rankBtn" class="bagOpen" type="button" data-i18n="rk_btn">🏆 Peringkat Season</button>
+    <button id="rankBtn" class="bagOpen" type="button" data-i18n="rk_btn">🏆 Peringkat</button>
     <button id="arenaBtn" class="bagOpen hidden" type="button" data-i18n="ar_btn" style="background:#5c6bc0;color:#fff">🌐 Arena online (uji)</button>
   </div>
 

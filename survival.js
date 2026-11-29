@@ -2017,8 +2017,15 @@
   // jumlah pemain online di semua mode: detak ringan ke server tiap 40 dtk (tanpa koneksi permanen)
   let presN = 0, presT = 0;
   const presId = (() => { let a = ''; try { a = sessionStorage.getItem('vosil_pid') || ''; } catch (e) { /* abaikan */ } if (a.length < 16) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { sessionStorage.setItem('vosil_pid', a); } catch (e) { /* abaikan */ } } return a; })();
+  const devId = (() => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; })();
+  let lastSt = '', lastStAt = 0;
   function presBeat() {
-    try { fetch('/api/presence', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: presId }) }).then((r) => r.json()).then((j) => { if (j && j.ok) presN = j.n | 0; }).catch(() => {}); } catch (e) { /* abaikan */ }
+    const body = { id: presId };
+    try {
+      const st = { name: playerName() || 'Dino', pts: save.ptsTotal | 0, days: save.bestDays | 0, kills: save.kills | 0, runs: save.runs | 0 }, js = JSON.stringify(st), now = Date.now();
+      if (js !== lastSt || now - lastStAt > 300000) { body.did = devId; body.st = st; lastSt = js; lastStAt = now; }     // statistik hanya dikirim bila berubah / tiap 5 menit
+      Wallet.presence(body).then((j) => { if (j && j.ok) presN = j.n | 0; }).catch(() => {});
+    } catch (e) { /* abaikan */ }
   }
 
   // posisi pemain lain: dari data dekat (akurat) atau ringkasan server tiap 2 dtk (jauh)
@@ -2062,30 +2069,54 @@
       if (e.target === plistEl || e.target.id === 'plistX') plistOpen(false);
     });
   }
-  // ---------- Peringkat season ----------
+  // ---------- Peringkat (season dompet + semua pemain) ----------
   const rankEl = $('rank');
-  async function rankOpen(on) {
-    if (!rankEl) return;
-    rankEl.classList.toggle('on', on); if (!on) return;
-    const body = $('rankBody'); $('rankTitle').textContent = t('rk_btn'); $('rankSub').textContent = ''; body.textContent = '…'; $('rankFoot').textContent = t('rk_foot');
-    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let rankOn = false, rankTab = 'all';
+  const rkEsc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const MEDAL = ['🥇', '🥈', '🥉'];
+  async function rankLoad() {
+    const body = $('rankBody'), sub = $('rankSub');
+    $('rankTabAll').classList.toggle('on', rankTab === 'all'); $('rankTabSeason').classList.toggle('on', rankTab === 'season');
+    body.textContent = '…'; sub.textContent = '';
     try {
-      const r = await Wallet.season();
-      $('rankTitle').textContent = t('rk_title', { n: r.season });
-      let sub = t('rk_sub', { a: r.start, b: r.end, d: r.daysLeft }) + '<br>' + (r.prize > 0 ? t('rk_prize', { v: r.prize }) : t('rk_prize0'));
-      if (r.me) sub += '<br><b>' + (r.me.rank ? t('rk_you', { r: r.me.rank, p: r.me.pts }) : t('rk_you0')) + '</b>';
-      else sub += '<br>' + t('rk_you0');
-      if (r.last && r.last.top && r.last.top[0]) sub += '<br>' + t('rk_last', { n: r.last.season, w: r.last.top[0].who + ' (' + r.last.top[0].pts + ')' });
-      $('rankSub').innerHTML = sub;
-      const medal = ['🥇', '🥈', '🥉'];
-      body.innerHTML = r.top.length ? r.top.map((x) => '<div class="rkRow' + (x.me ? ' me' : '') + '"><em>' + (medal[x.rank - 1] || x.rank) + '</em><b>' + esc(x.who) + (x.me ? ' ⭐' : '') + '</b><small>' + x.pts + '</small></div>').join('') : esc(t('rk_empty'));
+      if (rankTab === 'season') {
+        const r = await Wallet.season();
+        $('rankTitle').textContent = t('rk_title', { n: r.season });
+        let s = t('rk_sub', { a: r.start, b: r.end, d: r.daysLeft }) + '<br>' + (r.prize > 0 ? t('rk_prize', { v: r.prize }) : t('rk_prize0'));
+        if (r.me) s += '<br><b>' + (r.me.rank ? t('rk_you', { r: r.me.rank, p: r.me.pts }) : t('rk_you0')) + '</b>'; else s += '<br>' + t('rk_you0');
+        if (r.last && r.last.top && r.last.top[0]) s += '<br>' + t('rk_last', { n: r.last.season, w: r.last.top[0].who + ' (' + r.last.top[0].pts + ')' });
+        sub.innerHTML = s;
+        body.innerHTML = r.top.length ? r.top.map((x) => '<div class="rkRow' + (x.me ? ' me' : '') + '"><em>' + (MEDAL[x.rank - 1] || x.rank) + '</em><b>' + rkEsc(x.who) + (x.me ? ' ⭐' : '') + '</b><small>' + x.pts + '</small></div>').join('') : rkEsc(t('rk_empty'));
+        $('rankFoot').textContent = t('rk_foot');
+      } else {
+        const r = await Wallet.players(devId);
+        $('rankTitle').textContent = t('rk_all_title');
+        let s = t('rk_all_sub', { n: r.total, w: r.withWallet });
+        if (r.me) s += '<br><b>' + (r.me.rank ? t('rk_you', { r: r.me.rank, p: r.me.pts }) : t('rk_you0')) + '</b>';
+        sub.innerHTML = s;
+        body.innerHTML = r.top.length ? r.top.map((x) => '<div class="rkRow' + (x.me ? ' me' : '') + '"><em>' + (MEDAL[x.rank - 1] || x.rank) + '</em><b style="font-family:inherit">' + rkEsc(x.name) + (x.wallet ? ' 🔗' : '') + (x.me ? ' ⭐' : '') + '</b><small>' + x.pts + ' · ' + t('rk_days', { d: x.days }) + '</small></div>').join('') : rkEsc(t('rk_empty'));
+        $('rankFoot').textContent = t('rk_all_foot');
+      }
     } catch (e) { body.textContent = t('rk_fail'); }
+  }
+  function rankOpen(on) {
+    if (!rankEl) return;
+    if (on && state === 'over') on = false;
+    rankOn = !!on && state === 'playing';                                // beku/lindungi hanya saat sedang bermain
+    rankEl.classList.toggle('on', !!on);
+    if (on) { if (rankOn && arenaOn) { try { Arena.shop(true); shopPing = 0; } catch (e) { /* abaikan */ } } rankLoad(); }
+    else if (arenaOn && !shopOpen && state === 'playing') { try { Arena.shop(false); } catch (e) { /* abaikan */ } }
   }
   if (rankEl) {
     rankEl.addEventListener('pointerdown', (e) => e.stopPropagation());
-    rankEl.addEventListener('click', (e) => { e.stopPropagation(); if (e.target === rankEl || e.target.id === 'rankX') rankOpen(false); });
-    const rb = $('rankBtn');
-    if (rb) { rb.addEventListener('pointerdown', (e) => e.stopPropagation()); rb.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); rankOpen(true); }); }
+    rankEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === rankEl || e.target.id === 'rankX') rankOpen(false);
+      else if (e.target.id === 'rankTabAll') { rankTab = 'all'; rankLoad(); }
+      else if (e.target.id === 'rankTabSeason') { rankTab = 'season'; rankLoad(); }
+    });
+    for (const id of ['rankBtn', 'rankBtn2']) { const rb = $(id); if (rb) { rb.addEventListener('pointerdown', (e) => e.stopPropagation()); rb.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); rankOpen(!rankEl.classList.contains('on')); }); } }
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && rankEl.classList.contains('on')) rankOpen(false); });
   }
   function updateOnline(dt) {
     if (!onlineBox) return;
@@ -2747,7 +2778,7 @@
     toast(t('sh_sold', { n: itName(id), g: back }), 1.4); refreshShopBtn();
   }
   function openShop() { if (state !== 'playing') return; shopOpen = true; shopPing = 0; if (arenaOn) Arena.shop(true); document.getElementById('shop').classList.remove('hidden'); renderShop(); }
-  function closeShop() { if (shopOpen && arenaOn) { try { Arena.shop(false); } catch (e) { /* abaikan */ } } shopOpen = false; const e = document.getElementById('shop'); if (e) e.classList.add('hidden'); }
+  function closeShop() { if (shopOpen && arenaOn && !rankOn) { try { Arena.shop(false); } catch (e) { /* abaikan */ } } shopOpen = false; const e = document.getElementById('shop'); if (e) e.classList.add('hidden'); }
   function initShop() {
     const b = document.getElementById('shopBtn'); if (!b) return;
     b.addEventListener('click', (e) => { e.stopPropagation(); GameAudio.init(); if (shopOpen) closeShop(); else openShop(); });
@@ -3366,6 +3397,7 @@
     }
   }
   function refreshPanels() {
+    { const rb2 = document.getElementById('rankBtn2'); if (rb2) rb2.classList.toggle('hidden', state !== 'playing'); }
     hudEl.classList.toggle('hidden', state !== 'playing');
     menuEl.classList.add('hidden');                          // halaman utama = layar Pilih Dino (lihat syncDex)
     if (dexInit) syncDex();
@@ -3642,7 +3674,7 @@
 
   function die(reason, noRevive) {
     if (state !== 'playing') return;
-    state = 'over'; closeShop();
+    state = 'over'; closeShop(); rankOn = false; { const re = document.getElementById('rank'); if (re) re.classList.remove('on'); }
     const wasArena = arenaOn, offer = !noRevive && !!rvCfg();
     if (arenaOn) { arenaOn = false; if (!offer) { try { Arena.leave(); } catch (e) { /* abaikan */ } clearRemotes(); } }   // bila ada tawaran lanjut, koneksi arena ditahan
     overAt = performance.now();
@@ -5100,8 +5132,8 @@
 
   // ---------- Update logika ----------
   function update(dt) {
-    if (shopOpen && !arenaOn) dt = 0;
-    if (shopOpen && arenaOn) { shopPing += dt; if (shopPing > 4) { shopPing = 0; Arena.shop(true); } }
+    if ((shopOpen || rankOn) && !arenaOn) dt = 0;
+    if ((shopOpen || rankOn) && arenaOn) { shopPing += dt; if (shopPing > 4) { shopPing = 0; Arena.shop(true); } }
     if (!arenaOn && state === 'playing') { shopGoldT += dt; if (shopGoldT >= 5) { shopGoldT -= 5; addGold(3); } }
     if (arenaOn) runTime = Arena.worldTime(); else runTime += dt;                  // arena: jam siang-malam mengikuti server
     applyDayNight();

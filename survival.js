@@ -3548,9 +3548,11 @@
     const mode = reviveCtx.mode, p = (rvCfg() || { revive: { price: 10 } }).revive.price;
     rvSay(t('rv_confirming'));
     payFx(1); clearTimeout(pfTimer); pfTimer = setTimeout(() => payFx(2), 700);
+    const t0 = Date.now();
     let r = pre || null;
     if (!r) try { r = await Wallet.claimRevive(tx, mode, () => {}, !!fresh); } catch (e) { payFxHide(); throw e; }
     if (!reviveCtx) { payFxHide(); throw new Error('rv_expired'); }                    // jendela habis: kredit tetap tersimpan
+    if (Date.now() - t0 < 1100) await new Promise((ok) => setTimeout(ok, 1100 - (Date.now() - t0)));   // animasi selalu terlihat penuh
     clearTimeout(pfTimer); payFx(3);
     rvSay(t('rv_reviving'));
     if (mode === 'solo') { await new Promise((ok) => setTimeout(ok, 900)); if (reviveCtx) applyRevive(reviveN + 1); }
@@ -3636,11 +3638,24 @@
       });
     };
     const payT = rvEl('rvPayT'); if (payT) payT.addEventListener('click', () => linkPay('trust'));
-    const worldPay = () => rvRun(async () => {                        // World App: konfirmasi kirim VOS di jendela World App, server mencari transfernya
+    const worldPay = () => rvRun(async () => {                        // World App: konfirmasi di jendela World App; server mencari transfernya di blockchain
       const cr = await takeCredit(); if (cr) { await reviveWith(cr.tx, cr.fresh, cr.r); return; }
-      let tx = '', fresh = false;
-      if (!tx) { rvSay(t('rv_paying')); await Wallet.worldPay(); tx = 'scan'; fresh = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); }
-      await reviveWith(tx, fresh);
+      rvSay(t('rv_paying'));
+      let signed = false, rej = null, found = null, tries = 0;
+      Wallet.worldPay().then(() => {                                   // World App mengembalikan hasil = pemain sudah menandatangani
+        signed = true; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); payFx(1); setTimeout(() => { if (!found) payFx(2); }, 700);
+      }, (e) => { rej = e; });
+      // pantau blockchain sejak awal: begitu transfer terlihat, langsung lanjut (tanpa menunggu balasan aplikasi)
+      for (;;) {
+        if (rej) throw rej;
+        if (!reviveCtx) throw new Error('rv_expired');
+        if (signed && ++tries > 45) { const er = new Error('pending_timeout'); er.code = 'pending_timeout'; throw er; }
+        try { found = await Wallet.claimRevive('scan', reviveCtx.mode, null, false, true); } catch (e) { if (e && e.code === 'rate_limited') throw e; }
+        if (found) break;
+        await new Promise((ok) => setTimeout(ok, 1200));
+      }
+      save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave();
+      await reviveWith('scan', true, found);
     });
     pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { if (Wallet.worldReady && Wallet.worldReady()) worldPay(); else linkPay('metamask'); return; } rvRun(async () => {
       const cr = await takeCredit(); if (cr) { await reviveWith(cr.tx, cr.fresh, cr.r); return; }

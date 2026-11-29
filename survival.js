@@ -3381,7 +3381,7 @@
   const rvSay = (m) => { const e = rvEl('rvMsg'); if (e) e.textContent = m || ''; };
   function rvErrText(e, price) {
     const c = String((e && (e.code || e.message)) || '');
-    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', rv_expired: 'rv_e_timeout' };
+    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', rv_expired: 'rv_e_timeout' };
     return map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
   }
   function rvTick() {

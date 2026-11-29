@@ -141,12 +141,21 @@ export function createApp(deps) {
   async function routeReviveClaim(env, req) {
     if (String(env.REVIVE_ENABLED || '0') !== '1') throw new HttpError(404, 'revive_off');
     const acc = await auth(env, req), b = await readBody(req);
-    const tx = typeof b.tx === 'string' ? b.tx.trim().toLowerCase() : '';
-    if (!/^0x[0-9a-f]{64}$/.test(tx)) throw new HttpError(400, 'tx_invalid');
+    let tx = typeof b.tx === 'string' ? b.tx.trim().toLowerCase() : '';
+    const scan = b.scan === true;
+    if (!scan && !/^0x[0-9a-f]{64}$/.test(tx)) throw new HttpError(400, 'tx_invalid');
     const since = nowFn() - 3600e3;
     const tries = await first(env, "SELECT COUNT(*) AS c FROM events WHERE kind = 'revive_try' AND detail = ? AND ts > ?", acc.address, since);
-    if (tries && tries.c > 30) throw new HttpError(429, 'rate_limited');
+    if (tries && tries.c > 80) throw new HttpError(429, 'rate_limited');
     await event(env, 'revive_try', acc.address);
+    if (scan) {                                   // tanpa hash (World App): cari transfer sah terbaru dari akun ini yang belum dipakai
+      const min = BigInt(revivePrice(env)) * 10n ** 18n;
+      let list = [];
+      try { list = await chain.findVosPayments(env, acc.address, env.GAME_WALLET_ADDRESS, min.toString(), 3000); } catch (e) { throw new HttpError(502, 'rpc_error'); }
+      tx = '';
+      for (const c of list) { const r0 = await first(env, 'SELECT used, address FROM revives WHERE tx = ?', c.tx); if (!r0 || (r0.address === acc.address && !r0.used)) { tx = c.tx; break; } }
+      if (!tx) return J({ ok: false, pending: true });
+    }
     let row = await first(env, 'SELECT * FROM revives WHERE tx = ?', tx);
     if (row && row.address !== acc.address) throw new HttpError(403, 'tx_taken');
     if (row && row.used) throw new HttpError(409, 'tx_used');

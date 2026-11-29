@@ -3483,11 +3483,12 @@
   const rvHeat = () => 1 + 0.12 * Math.min(5, reviveN);                 // musuh makin ganas tiap bangkit (maks ×1.6)
   const rvBoost = () => 1 + 0.15 * Math.min(5, reviveN);                // gold/XP naik (poin VOS tidak ikut naik)
   const rvEl = (id) => document.getElementById(id);
+  const rvCreditTx = () => { const c = save.rvCredit; if (!c) return ''; return Date.now() - (save.rvCreditAt || 0) < (c === 'scan' ? 3600e3 : 864e5) ? c : ''; };   // 'scan' = bayar via World App (dicari server di blok terbaru)
   const rvCfg = () => { try { return Wallet.reviveCfg(); } catch (e) { return null; } };
   const rvSay = (m) => { const e = rvEl('rvMsg'); if (e) e.textContent = m || ''; };
   function rvErrText(e, price) {
     const c = String((e && (e.code || e.message)) || '');
-    const map = { rejected: 'rv_e_rejected', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', link_timeout: 'rv_e_link_timeout', rv_expired: 'rv_e_timeout' };
+    const map = { rejected: 'rv_e_rejected', pay_failed: 'rv_e_pay_failed', wrong_account: 'rv_e_wrong_account', pending_timeout: 'rv_e_pending_timeout', tx_used: 'rv_e_tx_used', tx_taken: 'rv_e_tx_taken', tx_invalid: 'rv_e_tx_invalid', no_transfer: 'rv_e_no_transfer', tx_failed: 'rv_e_tx_failed', rate_limited: 'rv_e_rate_limited', no_wallet: 'rv_e_no_wallet', rv_timeout: 'rv_e_timeout', link_timeout: 'rv_e_link_timeout', rv_expired: 'rv_e_timeout' };
     return map[c] ? t(map[c], { p: price }) : t('rv_e_generic', { w: c + (e && e.why ? ' (' + e.why + ')' : '') });
   }
   function rvTick() {
@@ -3507,8 +3508,8 @@
     const p = cfg.revive.price, prov = Wallet.hasProvider();
     reviveCtx = { mode, until: performance.now() + RV_WINDOW * 1000 }; rvCode = '';
     rvEl('rvTitle').textContent = t('rv_title', { p }); rvEl('rvSub').textContent = t('rv_sub');
-    const canLink = !prov && !(Wallet.worldReady && Wallet.worldReady());          // Chrome tanpa dompet: bayar lewat halaman dompet
-    const pay = rvEl('rvPay'), payT = rvEl('rvPayT'); pay.textContent = canLink ? t('rv_pay_link', { p }) : t('rv_pay', { p }); pay.classList.toggle('hidden', !(prov || canLink)); pay.disabled = false;
+    const isWorld = !prov && !!(Wallet.worldReady && Wallet.worldReady()), canLink = !prov && !isWorld;          // Chrome tanpa dompet: bayar lewat halaman dompet
+    const pay = rvEl('rvPay'), payT = rvEl('rvPayT'); pay.textContent = canLink ? t('rv_pay_link', { p }) : t('rv_pay', { p }); pay.classList.toggle('hidden', !(prov || canLink || isWorld)); pay.disabled = false;
     payT.textContent = t('rv_pay_trust'); payT.classList.toggle('hidden', !canLink); payT.disabled = false;
     if (canLink) Wallet.payLinkStart().then((c) => { if (reviveCtx) rvCode = c; }).catch(() => { /* tombol akan mencoba lagi */ });
     rvEl('rvManualT').textContent = t('rv_manual_t'); rvEl('rvManualInfo').textContent = t('rv_manual_info', { p });
@@ -3521,7 +3522,7 @@
       rvEl('rvBal').textContent = t('rv_bal', { b: b.toFixed(2) });
       if (b < p) { rvEl('rvBal').textContent += ' — ' + t('rv_low'); rvEl('rvBal').style.color = '#ffab91'; }
     });
-    const cred = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5;
+    const cred = rvCreditTx();
     rvSay(cred ? t('rv_credit') : '');
     rvEl('rvBarFill').style.width = '100%';
     box.classList.remove('hidden');
@@ -3600,7 +3601,7 @@
     const pay = rvEl('rvPay'); if (!pay) return;
     const linkPay = (kind) => {
       if (rvBusy || !reviveCtx) return;
-      if (save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5) { rvRun(() => reviveWith(save.rvCredit)); return; }   // sudah pernah bayar: pakai kreditnya
+      if (rvCreditTx()) { const ct = rvCreditTx(); rvRun(() => reviveWith(ct)); return; }   // sudah pernah bayar: pakai kreditnya
       if (!rvCode) { rvSay(t('rv_opening')); Wallet.payLinkStart().then((c) => { rvCode = c; rvSay(t('rv_tap_again')); }).catch((e) => rvSay(rvErrText(e, 10))); return; }
       const code = rvCode; rvCode = '';                                           // kode sekali pakai
       try { window.open(Wallet.payUrl(kind, code), '_blank'); } catch (e) { /* abaikan */ }
@@ -3614,8 +3615,13 @@
       });
     };
     const payT = rvEl('rvPayT'); if (payT) payT.addEventListener('click', () => linkPay('trust'));
-    pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { linkPay('metamask'); return; } rvRun(async () => {
-      let tx = save.rvCredit && Date.now() - (save.rvCreditAt || 0) < 864e5 ? save.rvCredit : '';
+    const worldPay = () => rvRun(async () => {                        // World App: konfirmasi kirim VOS di jendela World App, server mencari transfernya
+      let tx = rvCreditTx();
+      if (!tx) { rvSay(t('rv_paying')); await Wallet.worldPay(); tx = 'scan'; save.rvCredit = 'scan'; save.rvCreditAt = Date.now(); writeSave(); }
+      await reviveWith(tx);
+    });
+    pay.addEventListener('click', () => { if (!Wallet.hasProvider()) { if (Wallet.worldReady && Wallet.worldReady()) worldPay(); else linkPay('metamask'); return; } rvRun(async () => {
+      let tx = rvCreditTx();
       if (!tx) { rvSay(t('rv_paying')); tx = await Wallet.sendRevivePayment(); save.rvCredit = tx; save.rvCreditAt = Date.now(); writeSave(); }   // simpan dulu agar bayaran tak hilang
       await reviveWith(tx);
     }); });
@@ -3623,8 +3629,8 @@
     rvEl('rvManualT').addEventListener('click', () => rvEl('rvManual').classList.toggle('hidden'));
     rvEl('rvCopy').addEventListener('click', () => { const a = rvEl('rvAddr').textContent; try { navigator.clipboard.writeText(a); rvEl('rvCopy').textContent = t('rv_copied'); } catch (e) { /* salin manual */ } });
     rvEl('rvClaim').addEventListener('click', () => rvRun(async () => {
-      const h = String(rvEl('rvHash').value || '').trim().toLowerCase();
-      if (!/^0x[0-9a-f]{64}$/.test(h)) { const er = new Error('tx_invalid'); er.code = 'tx_invalid'; throw er; }
+      const hv = String(rvEl('rvHash').value || '').trim().toLowerCase(), h = hv === '' ? 'scan' : hv;     // kosong = cari transfer terbaru dari akunmu
+      if (h !== 'scan' && !/^0x[0-9a-f]{64}$/.test(h)) { const er = new Error('tx_invalid'); er.code = 'tx_invalid'; throw er; }
       save.rvCredit = h; save.rvCreditAt = Date.now(); writeSave();
       await reviveWith(h);
     }));

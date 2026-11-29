@@ -97,7 +97,7 @@ const Wallet = (() => {
       if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
       const d = e.data;
       if (d.vosil === 'world-info') st.world = !!d.installed;
-      else if (d.vosil === 'world-auth-result' && pending.has(d.id)) { const f = pending.get(d.id); pending.delete(d.id); f(d); }
+      else if ((d.vosil === 'world-auth-result' || d.vosil === 'world-pay-result') && pending.has(d.id)) { const f = pending.get(d.id); pending.delete(d.id); f(d); }
     });
     try { window.parent.postMessage({ vosil: 'world-hello' }, location.origin); } catch (e) { /* abaikan */ }
   }
@@ -152,9 +152,19 @@ const Wallet = (() => {
     ? 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent(location.origin + '/wallet.html?pay=' + code)
     : 'https://metamask.app.link/dapp/' + location.host + '/wallet.html?pay=' + code);
   // tunggu transaksi masuk blok lalu minta izin/tiket ke server (mengulang selama masih "pending")
+  // World App: jendela konfirmasi kirim VOS dibuka oleh play.html; hasilnya (tanpa hash) diklaim lewat pemindaian server
+  function worldPay() {
+    return new Promise(async (resolve, reject) => {
+      const c = await loadConfig(); if (!c || !c.revive || !st.session || !st.world) return reject(new WErr('revive_off'));
+      const id = rid();
+      const to = setTimeout(() => { pending.delete(id); reject(new WErr('world_timeout')); }, 180000);
+      pending.set(id, (d) => { clearTimeout(to); if (d.ok) resolve(true); else { const e = new WErr(d.error === 'rejected' ? 'rejected' : 'pay_failed'); e.why = d.detail || ''; reject(e); } });
+      try { window.parent.postMessage({ vosil: 'world-pay', id, to: c.revive.to, token: c.token, amount: (BigInt(c.revive.price) * 10n ** 18n).toString() }, location.origin); } catch (e) { clearTimeout(to); pending.delete(id); reject(new WErr('pay_failed')); }
+    });
+  }
   async function claimRevive(tx, mode, onTick) {
     for (let i = 0; i < 20; i++) {
-      const r = await api('/api/revive/claim', { tx, mode });
+      const r = await api('/api/revive/claim', tx === 'scan' ? { scan: true, mode } : { tx, mode });
       if (r && r.ok) return r;
       if (onTick) onTick(i);
       await new Promise((ok) => setTimeout(ok, 2500));
@@ -211,7 +221,7 @@ const Wallet = (() => {
   async function cancel(id) { await api('/api/cancel', { id }); await refresh(); }
 
   return {
-    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, season: () => api('/api/season'), players: (did) => api('/api/players?did=' + encodeURIComponent(did || '')), presence: (b) => api('/api/presence', b), vosBalance, vosBalanceSrv, payLinkStart, payLinkPoll, payUrl, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
+    st, loadConfig, hasProvider, connect, connectWorld, reviveCfg, worldPay, worldReady: () => !!st.world, season: () => api('/api/season'), players: (did) => api('/api/players?did=' + encodeURIComponent(did || '')), presence: (b) => api('/api/presence', b), vosBalance, vosBalanceSrv, payLinkStart, payLinkPoll, payUrl, sendRevivePayment, claimRevive, worldReady: () => !!st.world, linkStart, linkPoll, linkCancel, linkUrl, disconnect, refresh, beat, credit, redeem, cancel, WErr,
     get loggedIn() { return !!st.session; }, get address() { return st.session ? st.session.address : ''; },
   };
 })();

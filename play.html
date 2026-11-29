@@ -62,10 +62,36 @@ async function auth(nonce) {
   if (!p || p.status === 'error' || !p.signature || !p.message || !p.address) { const e = new Error('fail'); e.code = p && (p.error_code || p.code); throw e; }
   return { address: p.address, message: p.message, signature: p.signature };
 }
+const pad32 = (h) => String(h).replace(/^0x/, '').toLowerCase().padStart(64, '0');
+async function pay(d) {                                   // kirim VOS (ERC-20 transfer langsung) lewat jendela konfirmasi World App
+  const data = '0xa9059cbb' + pad32(d.to) + pad32(BigInt(d.amount).toString(16));
+  const shapes = [
+    () => MK.sendTransaction({ chainId: 480, transaction: [{ address: d.token, data }] }),
+    () => MK.sendTransaction({ chainId: 480, transactions: [{ to: d.token, data }] }),
+    () => MK.commandsAsync.sendTransaction({ transaction: [{ address: d.token, data }] }),
+  ];
+  let last = null;
+  for (const mk of shapes) {
+    let res;
+    try { res = await mk(); } catch (err) {
+      const m = String(err && (err.code || err.message || err));
+      if (/reject|cancel|denied/i.test(m)) throw err;      // pembatalan pemain: berhenti
+      last = err; continue;                                // bentuk panggilan tak cocok: coba bentuk lain
+    }
+    const p = (res && (res.data || res.finalPayload)) || res || {};
+    if (p.status === 'error' || p.error_code) { const m = String(p.error_code || p.code || 'fail'); if (/reject|cancel|denied/i.test(m)) throw new Error('rejected'); last = new Error(m); continue; }
+    return p;
+  }
+  throw last || new Error('fail');
+}
 window.addEventListener('message', async (e) => {
   if (e.source !== frame.contentWindow || e.origin !== location.origin || !e.data) return;
-  const d = e.data, reply = (o) => { try { frame.contentWindow.postMessage(Object.assign({ vosil: 'world-auth-result', id: d.id }, o), location.origin); } catch (x) { /* abaikan */ } };
+  const d = e.data, reply = (o) => { try { frame.contentWindow.postMessage(Object.assign({ vosil: d.vosil === 'world-pay' ? 'world-pay-result' : 'world-auth-result', id: d.id }, o), location.origin); } catch (x) { /* abaikan */ } };
   if (d.vosil === 'world-hello') announce();
+  else if (d.vosil === 'world-pay' && /^0x[0-9a-fA-F]{40}$/.test(String(d.to)) && /^0x[0-9a-fA-F]{40}$/.test(String(d.token)) && /^\d{1,30}$/.test(String(d.amount))) {
+    try { await pay(d); reply({ ok: true, vosil: 'world-pay-result' }); }
+    catch (err) { reply({ ok: false, error: /reject|cancel|denied/i.test(String(err && (err.code || err.message))) ? 'rejected' : 'fail', detail: String(err && (err.code || err.message) || '').slice(0, 80) }); }
+  }
   else if (d.vosil === 'world-auth' && typeof d.nonce === 'string' && /^[0-9a-f]{32}$/.test(d.nonce)) {
     try { reply({ ok: true, payload: await auth(d.nonce) }); }
     catch (err) { reply({ ok: false, error: /reject|cancel|denied/i.test(String(err && (err.code || err.message))) ? 'rejected' : 'fail' }); }

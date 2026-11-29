@@ -53,6 +53,12 @@ export async function verifyVosPayment(env, hash, from, to, minWei) {
   return { ok: false, why: 'no_transfer' };
 }
 
+// cari transfer VOS (from -> to, >= minWei) di blok-blok terakhir; dipakai World App yang tidak memberi hash transaksi langsung
+export async function findVosPayments(env, from, to, minWei, blocks) {
+  const cli = pub(env), head = await cli.getBlockNumber(), fromBlock = head > BigInt(blocks) ? head - BigInt(blocks) : 0n;
+  const logs = await cli.getLogs({ address: env.TOKEN_ADDRESS, event: { type: 'event', name: 'Transfer', inputs: [{ type: 'address', name: 'from', indexed: true }, { type: 'address', name: 'to', indexed: true }, { type: 'uint256', name: 'value' }] }, args: { from, to }, fromBlock, toBlock: head });
+  return logs.filter((l) => BigInt(l.args.value) >= BigInt(minWei)).map((l) => ({ tx: String(l.transactionHash).toLowerCase(), amount: l.args.value.toString() })).reverse();
+}
 export async function balanceOfAddr(env, addr) {                  // saldo VOS alamat mana pun (dalam VOS, 2 desimal)
   const v = await pub(env).readContract({ address: env.TOKEN_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [addr] });
   return Number(formatUnits(v, 18));

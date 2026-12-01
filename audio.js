@@ -362,6 +362,9 @@ const GameAudio = (() => {
       } else if (id === 'sweep') {                                           // AIR: deburan + tetesan
         sweepNoise(d, t, 0.65, 0.4, 2000, 450, 'lowpass', 0.7);
         for (let i = 0; i < 8; i++) { const f = 500 + Math.random() * 1400; tone(d, f, t + 0.1 + Math.random() * 0.5, 0.07, 'sine', 0.12, f * 0.55); }
+      } else if (id === 'rain') {                                            // HUJAN PANAH: desing banyak panah lalu hentakan menancap
+        sweepNoise(d, t, 0.5, 0.35, 5200, 1800, 'bandpass', 2.0); tone(d, 1200, t, 0.35, 'sine', 0.06, 380);
+        for (let i = 0; i < 12; i++) { const at = t + 0.18 + Math.random() * 0.5; noise(d, at, 0.04, 0.28, 'lowpass', 900 + Math.random() * 600); tone(d, 180 + Math.random() * 60, at, 0.06, 'triangle', 0.14, 90); }
       } else if (id === 'sonic') {                                           // gelombang suara: nada naik bergetar + desau
         tone(d, 420, t, 0.55, 'triangle', 0.2, 1500); tone(d, 428, t, 0.55, 'triangle', 0.14, 1520);
         sweepNoise(d, t, 0.55, 0.16, 1500, 3200, 'bandpass', 1.5);
@@ -437,6 +440,7 @@ const GameAudio = (() => {
     gallim:   { dur: 0.26, type: 'triangle', f: [[0, 800], [0.5, 1250], [1, 900]], lp: [3000, 2000], vib: [22, 40], am: [0, 0], noise: [0, 0], vol: 0.16, twice: 0.18 },
     parasaur: { dur: 1.1,  type: 'sawtooth', f: [[0, 210], [0.35, 262], [0.8, 250], [1, 190]], lp: [1400, 700], vib: [6, 6], am: [0, 0], noise: [900, 0.07], vol: 0.3 },
     flyer:    { dur: 0.5,  type: 'sawtooth', f: [[0, 1300], [0.35, 2000], [1, 1100]], lp: [2800, 1800], vib: [26, 60], am: [30, 0.35], noise: [3000, 0.06], vol: 0.1 },
+    hunter:   { dur: 0.5,  type: 'sawtooth', f: [[0, 230], [0.3, 330], [1, 190]], lp: [2600, 1100], vib: [7, 8], am: [0, 0], noise: [1800, 0.14], vol: 0.2 },
     vosil:    { dur: 0.6,  type: 'sawtooth', f: [[0, 150], [0.3, 260], [1, 110]], lp: [1800, 600], vib: [10, 10], am: [30, 0.45], noise: [900, 0.2], sub: 0.3, vol: 0.3 }
   };
   const KIND = {                       // pengubah per jenis suara

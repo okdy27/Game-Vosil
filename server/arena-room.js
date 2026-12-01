@@ -9,12 +9,12 @@ export const TICK_MS = 50;              // 20 siaran per detik (hanya jika ada p
 export const RADIUS = 140;              // hanya pemain dalam jarak ini yang dikirim (interest management)
 const KEEPALIVE_MS = 1000;              // tanpa perubahan: tetap kirim 1x per detik (jumlah online, sinkron jam)
 // batas kecepatan per dino (m/detik): lari 10.2 x kecepatan dino x dorongan lompat-lari 1.35 x kelonggaran jaringan 1.15
-export const SPEED = { vosil: 1, velo: 1.2, carno: 0.95, spino: 0.88, parasaur: 1.05 };
+export const SPEED = { vosil: 1, velo: 1.2, carno: 0.95, spino: 0.88, parasaur: 1.05, hunter: 1.08 };
 export const maxSpeed = (c) => 10.2 * (SPEED[c] || 1) * 1.35 * 1.15;
 const WORLD_LIM = 4000;
 const MSG_MAX = 400;                    // byte per pesan
 const RATE = 40;                        // pesan per detik per pemain
-const CHARS = ['vosil', 'velo', 'carno', 'spino', 'parasaur'];
+const CHARS = ['vosil', 'velo', 'carno', 'spino', 'parasaur', 'hunter'];
 
 // ---- aturan pertarungan (semua pemain arena setara: level 1) ----
 // scale/bite/armor sama dengan karakter di game (survival.js)
@@ -24,6 +24,7 @@ export const STATS = {
   carno: { scale: 1.25, bite: 1.4, armor: 0.9 },
   spino: { scale: 1.4, bite: 1.3, armor: 0.75 },
   parasaur: { scale: 1.25, bite: 0.6, armor: 1.1 },
+  hunter: { scale: 1, bite: 0.85, armor: 1.3 },          // manusia pemanah: rapuh (armor > 1 = menerima lebih banyak kerusakan)
   raptor: { scale: 0.85, bite: 1, armor: 1 },          // NPC yang dijalankan server (ukuran badan untuk hitungan kena)
   deino: { scale: 0.9, bite: 1, armor: 1 }, compy: { scale: 0.5, bite: 1, armor: 1 }, micro: { scale: 0.4, bite: 1, armor: 1 },
   anky: { scale: 1.3, bite: 1, armor: 0.6 }, spinoa: { scale: 1.6, bite: 1, armor: 0.8 }, allo: { scale: 1.5, bite: 1, armor: 0.8 },
@@ -85,6 +86,9 @@ export const KITS = {
     skill: { id: 'sweep', cd: 7000, windup: 180, recover: 350, shape: 'circle', r: 5.2, dmg: 9, kb: 4.5 } },
   parasaur: { bite: { dmg: 2.1, cd: 260, reach: 0 },
     skill: { id: 'sonic', cd: 9000, windup: 160, recover: 300, shape: 'cone', r: 10, arc: 0.85, dmg: 5, kb: 1.5, slow: 0.45, slowMs: 2500 } },
+  // Pemburu: panah jarak jauh (hanya SATU target terdekat di garis bidik sempit), rapuh di jarak dekat. Ulti = Hujan Panah: area lingkaran 9 m di depan.
+  hunter: { bite: { dmg: 3.0, cd: 400, reach: 8.5, arc: 0.3, ranged: 1 },
+    skill: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 } },
 };
 // ---- NPC dunia bersama: dijalankan server, sama untuk semua pemain ----
 // kind: hunter (pemburu tunggal) | pack (berkelompok, mengincar yang nyawanya paling tipis) | guard (menjaga titik, membalas keras) | ambush (diam lalu menerkam)
@@ -295,15 +299,18 @@ export class ArenaCore {
     const kit = KITS[a.char].bite;
     a.atkReady = t + kit.cd;
     if (typeof m.yaw === 'number' && Number.isFinite(m.yaw)) a.yaw = m.yaw;
-    const sa = STATS[a.char], sA = (sa.scale * LV1) / 1.1;
+    const sa = STATS[a.char], sA = (sa.scale * LV1) / 1.1, arc = (kit.arc || BITE_ARC) + LAG_ARC;
+    const hits = [];
     for (const q of this.everyone()) {
       if (q.id === a.id || !q.alive || !q.ready) continue;
       const dx = q.x - a.x, dz = q.z - a.z, d = Math.hypot(dx, dz);
       if (d > 2.4 * sA + STATS[q.char].scale * LV1 * 0.9 + kit.reach + LAG_RANGE) continue;
-      if (d > 1.3 && Math.abs(angDiff(a.yaw, faceYaw(dx, dz))) > BITE_ARC + LAG_ARC) continue;
+      if (d > 1.3 && Math.abs(angDiff(a.yaw, faceYaw(dx, dz))) > arc) continue;
       if (Math.abs(q.y - a.y) > 6) continue;                       // beda ketinggian jauh (tebing)
-      this.strikeTarget(a, q, kit.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, 'bite');
+      hits.push({ q, d });
     }
+    if (kit.ranged) { hits.sort((x, y) => x.d - y.d); hits.length = Math.min(1, hits.length); }     // panah: hanya target terdekat
+    for (const h of hits) this.strikeTarget(a, h.q, kit.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, 'bite');
     this.dirty = true;
   }
   // skill khas: ada jeda persiapan (windup). Semua melihat tanda bahaya di tanah; kena atau tidak ditentukan SAAT jeda habis.
@@ -315,7 +322,7 @@ export class ArenaCore {
     a.atkReady = Math.max(a.atkReady, a.lockUntil);
     if (sk.dash) a.dashUntil = t + sk.windup + 500;
     if (typeof m.yaw === 'number' && Number.isFinite(m.yaw)) a.yaw = m.yaw;
-    const shape = { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0 };
+    const shape = { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: sk.off || 0 };
     this.pending.push({ a, sk, yaw: a.yaw, ox: a.x, oz: a.z, at: t + sk.windup });
     this.broadcast({ t: 'S', id: a.id, s: sk.id, w: sk.windup, yaw: r1(a.yaw * 100) / 100, x: r1(a.x), z: r1(a.z), sh: shape }, a.id);
     this.dirty = true;
@@ -324,7 +331,7 @@ export class ArenaCore {
     const a = sp.a, sk = sp.sk;
     if (!a.alive || !this.players.has(a.id)) return;
     const dx = -Math.sin(sp.yaw), dz = -Math.cos(sp.yaw);          // arah depan model
-    const cx = sk.shape === 'circle' ? a.x : sp.ox, cz = sk.shape === 'circle' ? a.z : sp.oz;
+    const cx = sk.off ? sp.ox + dx * sk.off : sk.shape === 'circle' ? a.x : sp.ox, cz = sk.off ? sp.oz + dz * sk.off : sk.shape === 'circle' ? a.z : sp.oz;
     for (const q of this.everyone()) {
       if (q.id === a.id || !q.alive || !q.ready) continue;
       const body = STATS[q.char].scale * LV1 * 0.9, rx = q.x - cx, rz = q.z - cz, dist = Math.hypot(rx, rz);

@@ -2502,23 +2502,23 @@
     }
   }
   // tanda area untuk skill bertarget lingkaran di depan (Hujan Panah): semua pemain melihat lingkaran + bilah isi yang menunjukkan sisa waktu -> lawan sempat menghindar
-  const zones = [];
+  const zoneMarks = [];
   function zoneMark(cx, cz, r, wind, mine) {
     const col = mine ? 0xffd27a : 0xff5a3c;
     const ring = new THREE.Mesh(teleGeo.circle, teleMapMat(teleTex.circle, col, 0.7)), fill = new THREE.Mesh(teleGeo.circle, teleMat(col, 0.16));
     ring.renderOrder = 4; fill.renderOrder = 3;
     for (const o of [ring, fill]) { o.position.set(cx, heightAt(cx, cz) + 0.3, cz); scene.add(o); }
     ring.scale.set(r, 1, r); fill.scale.set(0.05, 1, 0.05);
-    zones.push({ ring, fill, r, t: 0, wind: Math.max(0.1, wind) });
-    if (zones.length > 8) { const o = zones.shift(); for (const m of [o.ring, o.fill]) { scene.remove(m); m.material.dispose(); } }
+    zoneMarks.push({ ring, fill, r, t: 0, wind: Math.max(0.1, wind) });
+    if (zoneMarks.length > 8) { const o = zoneMarks.shift(); for (const m of [o.ring, o.fill]) { scene.remove(m); m.material.dispose(); } }
   }
-  function updateZones(dt) {
-    for (let i = zones.length - 1; i >= 0; i--) {
-      const o = zones[i]; o.t += dt;
+  function updateZoneMarks(dt) {
+    for (let i = zoneMarks.length - 1; i >= 0; i--) {
+      const o = zoneMarks[i]; o.t += dt;
       const f = Math.min(1, o.t / o.wind);
       o.fill.scale.set(Math.max(0.05, o.r * f), 1, Math.max(0.05, o.r * f));
       o.ring.rotation.y = clock * 1.4; o.ring.material.opacity = 0.55 + 0.2 * Math.sin(clock * 14);
-      if (o.t > o.wind + 0.12) { for (const m of [o.ring, o.fill]) { scene.remove(m); m.material.dispose(); } zones.splice(i, 1); }
+      if (o.t > o.wind + 0.3) { for (const m of [o.ring, o.fill]) { scene.remove(m); m.material.dispose(); } zoneMarks.splice(i, 1); }
     }
   }
   const rainFxs = [];
@@ -6082,7 +6082,7 @@
     animate(dt);
     updateRemotes(dt);
     updateRemoteRings(dt);
-    updateSlashes(dt); updateArrows(dt); updateZones(dt); updateRainFx(dt); updateRingFx(dt); updateBubbles(dt); updateTele(dt); updateSkill(dt); updateFx(dt); updateBolts(dt); updateDrift(dt); updateSurprise(dt); updateRain(dt); updateBiteRing(dt);
+    updateSlashes(dt); updateArrows(dt); updateZoneMarks(dt); updateRainFx(dt); updateRingFx(dt); updateBubbles(dt); updateTele(dt); updateSkill(dt); updateFx(dt); updateBolts(dt); updateDrift(dt); updateSurprise(dt); updateRain(dt); updateBiteRing(dt);
     updateOnline(dt);
     if (arenaOn && state === 'playing') Arena.send({ x: player.x, z: player.z, y: hero.root.position.y, yaw: player.yaw, vx: player.vx, vz: player.vz, atk: player.atkT >= 0 ? player.atkT / atkLen * 0.35 : player.atkT, sw: swimming }, now);
     updateCamera(dt);

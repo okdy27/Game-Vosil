@@ -1680,19 +1680,23 @@
     const B = c.beast, M = B.kind === 'mammoth';
     const r = c.runS = approach(c.runS === undefined ? run : c.runS, run, 9), a = c.airS = approach(c.airS === undefined ? 0 : c.airS, air ? 1 : 0, 14);
     const ph = phase * (M ? 0.78 : 1), amp = M ? 0.5 : 0.82;
+    // singa: berjalan = langkah menyilang; berlari = GALOP (melompat): kedua kaki depan menjulur bersamaan, lalu kedua kaki belakang menyusul, tubuh melengkung & melayang
+    const G = M ? 0 : smooth01((r - 0.5) / 0.35) * (1 - a), g = phase * 0.8;
+    const mix = (w, x) => w * (1 - G) + x * G;
     for (let i = 0; i < 2; i++) {                                                   // langkah menyilang: kaki belakang kiri bersama kaki depan kanan
       const Lg = c.legs[i], A = c.arms[i], pl = ph + i * Math.PI, pa = pl + Math.PI;
       const sl = Math.sin(pl), sa = Math.sin(pa), ll = Math.max(0, Math.sin(pl + 1.2)), la = Math.max(0, Math.sin(pa + 1.2));
-      Lg.hip.rotation.x = sl * amp * r * (1 - a) + (i ? -0.5 : -0.7) * a;
-      Lg.knee.rotation.x = (-0.06 - ll * (M ? 0.5 : 0.85) * r) * (1 - a) - 0.25 * a;
+      const gF = Math.sin(g + i * 0.12), gR = Math.sin(g - 1.9 + i * 0.12), gFl = Math.max(0, Math.sin(g + 0.9)), gRl = Math.max(0, Math.sin(g - 1.0));
+      Lg.hip.rotation.x = mix(sl * amp * r, gR * 1.0 * r) * (1 - a) + (i ? -0.5 : -0.7) * a;
+      Lg.knee.rotation.x = (mix(-0.06 - ll * (M ? 0.5 : 0.85) * r, -0.1 - gRl * 1.15 * r)) * (1 - a) - 0.25 * a;
       Lg.foot.rotation.x = -(Lg.hip.rotation.x + Lg.knee.rotation.x) * 0.8;
-      A.rotation.x = sa * amp * r * (1 - a) + 0.6 * a;
-      A.elbow.rotation.x = (-la * (M ? 0.6 : 0.95) * r) * (1 - a) - 0.3 * a;
+      A.rotation.x = mix(sa * amp * r, gF * 1.05 * r + 0.12) * (1 - a) + 0.6 * a;
+      A.elbow.rotation.x = (mix(-la * (M ? 0.6 : 0.95) * r, -gFl * 1.1 * r)) * (1 - a) - 0.3 * a;
       A.foot.rotation.x = -(A.rotation.x + A.elbow.rotation.x) * 0.8;
     }
-    const bob = Math.abs(Math.sin(ph)) * (M ? 0.05 : 0.09) * r * (1 - a), breathe = Math.sin(t * (M ? 1.4 : 2.1)) * (M ? 0.018 : 0.014) * (1 - r);
-    let bodyY = bob + breathe, bodyX = (M ? -0.015 : -0.05) * r + (M ? 0 : Math.sin(ph * 2) * 0.04 * r) + (a > 0.5 ? (vy > 0 ? 0.12 : -0.1) * a : 0);
-    let hp = M ? -0.04 : 0, hz = B.hz, jaw = -0.05 - 0.03 * Math.sin(t * 2.1), hy = -c.body.rotation.y * 0.7, direct = false;
+    const bob = mix(Math.abs(Math.sin(ph)) * (M ? 0.05 : 0.09) * r, (0.04 + 0.26 * Math.max(0, Math.sin(g + 0.5))) * r) * (1 - a), breathe = Math.sin(t * (M ? 1.4 : 2.1)) * (M ? 0.018 : 0.014) * (1 - r);
+    let bodyY = bob + breathe, bodyX = (M ? -0.015 : -0.05) * r + (M ? 0 : mix(Math.sin(ph * 2) * 0.04 * r, Math.sin(g - 0.7) * 0.17 * r)) + (a > 0.5 ? (vy > 0 ? 0.12 : -0.1) * a : 0);
+    let hp = M ? -0.04 : -Math.sin(g - 0.7) * 0.12 * G, hz = B.hz, jaw = -0.05 - 0.03 * Math.sin(t * 2.1) - 0.1 * G, hy = -c.body.rotation.y * 0.7, direct = G > 0.3;
     const ax = [0, 0], ex = [0, 0], tr = M ? [0.28 + Math.sin(t * 0.9) * 0.06, 0.3 + Math.sin(t * 0.9 - 0.7) * 0.08, 0.55 + Math.sin(t * 0.9 - 1.4) * 0.1] : null;
     let earK = 0.12 + r * 0.1;
     if (sk && M && (sk.id === 'stomp' || sk.id === 'roar')) {                        // INJAK: berdiri di kaki belakang, belalai terangkat, lalu menghentak ke bawah
@@ -1702,16 +1706,13 @@
       bodyX = 0.34 * k - 0.07 * Math.max(0, sl); bodyY = 0.95 * Math.sin(Math.max(0, bodyX)) + 0.0; hp = 0.22 * k - 0.1 * Math.max(0, sl); direct = true;
       for (let i = 0; i < 2; i++) { c.legs[i].hip.rotation.x = -bodyX; c.legs[i].knee.rotation.x = 0; c.legs[i].foot.rotation.x = 0; ax[i] = 1.2 * k - 0.1 - c.arms[i].rotation.x; ex[i] = -0.9 * k - c.arms[i].elbow.rotation.x; }
       tr[0] = 0.28 + 2.1 * k; tr[1] = 0.3 - 0.2 * k; tr[2] = 0.55 - 0.35 * k; earK = 0.12 + 0.55 * k; jaw = -0.3 * k;
-    } else if (sk && !M && (sk.id === 'maul' || sk.id === 'roar')) {                  // TERJANG: jongkok, melesat dengan cakar terentang, mendarat; ROAR (layar dex): kepala terangkat, mulut lebar
+    } else if (sk && !M && (sk.id === 'growl' || sk.id === 'roar')) {                 // RAUNGAN singa; ROAR (layar dex): kepala terangkat, mulut lebar
       const p = clamp(sk.p, 0, 1);
-      if (sk.id === 'maul') {
-        const W = 0.32, crouch = p < W ? smooth01(p / W) : Math.max(0, 1 - (p - W) / 0.12), fly = p > W ? Math.sin(Math.PI * clamp((p - W) / 0.55, 0, 1)) : 0;
-        bodyY = -0.26 * crouch + 0.05 * fly; bodyX = 0.1 * crouch - 0.1 * fly; hp = -0.15 * crouch + 0.2 * fly; hz = B.hz - 0.3 * fly; jaw = -0.95 * fly - 0.25 * crouch; direct = true;
-        for (let i = 0; i < 2; i++) {
-          c.legs[i].hip.rotation.x = 0.7 * crouch - 1.0 * fly; c.legs[i].knee.rotation.x = -0.9 * crouch - 0.2 * fly; c.legs[i].foot.rotation.x = 0.4 * crouch;
-          ax[i] = (-0.5 * crouch + 1.35 * fly) - c.arms[i].rotation.x; ex[i] = -0.5 * crouch - c.arms[i].elbow.rotation.x;
-        }
-        c.tail1.rotation.x = -0.8 - 0.6 * fly;
+      if (sk.id === 'growl') {                                                   // RAUNGAN: merunduk menarik napas, lalu kepala terangkat, mulut terbuka lebar & bergetar
+        const W = 0.4, crouch = p < W ? smooth01(p / W) : Math.max(0, 1 - (p - W) / 0.35), open = smooth01((p - 0.28) / 0.14) * (p < 0.85 ? 1 : Math.max(0, 1 - (p - 0.85) / 0.15)), trem = Math.sin(p * 90) * 0.07 * open;
+        bodyY = -0.12 * crouch; bodyX = 0.12 * crouch + 0.05 * open; hp = -0.2 * crouch + 0.42 * open; hz = B.hz + 0.06 * open; jaw = -(1.05 * open + trem); direct = true;
+        for (let i = 0; i < 2; i++) { ax[i] = (-0.3 * crouch - 0.15 * open) - c.arms[i].rotation.x; ex[i] = -0.35 * crouch - c.arms[i].elbow.rotation.x; c.legs[i].hip.rotation.x = 0.35 * crouch - 0.1 * open; c.legs[i].knee.rotation.x = -0.4 * crouch; }
+        c.tail1.rotation.x = -0.55 - 0.25 * open;
       } else { const s = Math.sin(Math.PI * p); hp = 0.3 * s; jaw = -1.0 * s; bodyX = 0.1 * s; hz = B.hz + 0.05 * s; direct = true; }
     } else if (atk >= 0) {
       if (M) {                                                                       // sodok gading: kepala merunduk, lalu menyapu naik
@@ -1728,7 +1729,7 @@
     c.body.position.y = direct ? bodyY : approach(c.body.position.y, bodyY, 14);
     c.body.rotation.x = direct ? bodyX : approach(c.body.rotation.x, bodyX, 10);
     c.body.rotation.z = Math.sin(ph) * (M ? 0.05 : 0.03) * r * (1 - a);
-    c.body.rotation.y = Math.sin(ph) * (M ? 0.05 : 0.07) * r * (1 - a);
+    c.body.rotation.y = Math.sin(ph) * (M ? 0.05 : 0.07) * r * (1 - a) * (1 - G * 0.85);
     for (let i = 0; i < 2; i++) { c.arms[i].rotation.x += ax[i]; c.arms[i].elbow.rotation.x += ex[i]; }
     const sway = r > 0.05 ? r : 0.25, sp = r > 0.05 ? ph * 0.5 : t * 1.2;
     if (M) {
@@ -1737,9 +1738,9 @@
       B.trunk[0].rotation.y = Math.sin(t * 0.7) * 0.12 + Math.sin(ph) * 0.15 * r; B.trunk[1].rotation.y = Math.sin(t * 0.7 - 0.6) * 0.1; B.trunk[2].rotation.y = Math.sin(t * 0.7 - 1.2) * 0.12;
       for (let i = 0; i < 2; i++) B.ears[i].rotation.y = (i ? 1 : -1) * (earK + Math.sin(t * 1.7 + i * 1.7) * 0.08);
     } else {
-      const flick = Math.sin(t * 1.6) * 0.3 * (1 - r * 0.5), up = -0.82 - 0.4 * r - 0.18 * a;
+      const flick = Math.sin(t * 1.6) * 0.3 * (1 - r * 0.5), up = -0.82 - 0.4 * r - 0.18 * a - 0.3 * G;
       c.tail1.rotation.y = flick + Math.sin(ph) * 0.1 * r; c.tail2.rotation.y = Math.sin(t * 1.6 - 0.8) * 0.35; c.tail3.rotation.y = Math.sin(t * 1.6 - 1.6) * 0.4;
-      if (!(sk && sk.id === 'maul')) { c.tail1.rotation.x = approach(c.tail1.rotation.x, up, 8); c.tail2.rotation.x = Math.sin(ph) * 0.1 * r; }
+      if (!(sk && sk.id === 'growl')) { c.tail1.rotation.x = approach(c.tail1.rotation.x, up, 8); c.tail2.rotation.x = Math.sin(ph) * 0.1 * r; }
     }
     c.headPivot.position.z = hz;
     c.headPivot.rotation.x = direct ? hp : approach(c.headPivot.rotation.x, hp - c.body.rotation.x * 0.6 + Math.sin(t * 0.9) * 0.02, 10);
@@ -2879,10 +2880,13 @@
       for (let i = 0; i < 26; i++) { const a = R() * 6.283, d0 = 0.8 + R() * sh.r * 0.7, sp = 2 + R() * 3; emit(sm, x + Math.cos(a) * d0, gy + 0.3, z + Math.sin(a) * d0, Math.cos(a) * sp, 4 + R() * 5, Math.sin(a) * sp, 0.7 + R() * 0.5, 0.5, 0.4, 0.28, 12, 0); }
       for (let i = 0; i < 20; i++) { const a = R() * 6.283, d0 = 1 + R() * sh.r * 0.8; emit(big, x + Math.cos(a) * d0, gy + 0.5, z + Math.sin(a) * d0, Math.cos(a) * 1.2, 1.5 + R() * 1.5, Math.sin(a) * 1.2, 0.8, 0.62, 0.52, 0.4, -0.5, 0.6); }
       shake = Math.max(shake, 0.9);
-    } else if (id === 'maul') {                                                   // TERJANG (Singa Gua): tiga goresan cakar sepanjang garis + debu di titik lompatan
-      const L = sh.len;
-      for (let k = -1; k <= 1; k++) for (let i = 0; i < 14; i++) { const f = i / 13; emit(big, x + dx * L * f + sx * k * sh.width * 0.28, gy + 0.9 + Math.sin(f * 3.14) * 0.3, z + dz * L * f + sz * k * sh.width * 0.28, dx * 2, 0.5, dz * 2, 0.3 + f * 0.15, 1, 0.9, 0.7, 0, 1.2); }
-      for (let i = 0; i < 18; i++) emit(sm, x + (R() - 0.5) * 1.2, gy + 0.3, z + (R() - 0.5) * 1.2, (R() - 0.5) * 4, 2 + R() * 3, (R() - 0.5) * 4, 0.5 + R() * 0.3, 0.75, 0.62, 0.42, 10, 0);
+    } else if (id === 'growl') {                                                  // RAUNGAN (Singa Gua): gelombang suara berlapis di dalam kerucut + debu terhempas
+      for (let k = 0; k < 5; k++) for (let j = -6; j <= 6; j++) {
+        const ang = yaw + (j / 6) * sh.arc * 0.95, ax = -Math.sin(ang), az = -Math.cos(ang), d0 = 0.8 + k * 1.5, sp = (sh.r - d0) / 0.5;
+        emit(big, x + ax * d0, gy + 1 + k * 0.1, z + az * d0, ax * sp, 0.4, az * sp, 0.5, 1, 0.82, 0.5, 0, 0);
+      }
+      for (let i = 0; i < 16; i++) { const ang = yaw + (R() * 2 - 1) * sh.arc, ax = -Math.sin(ang), az = -Math.cos(ang), sp = 6 + R() * 6; emit(sm, x + ax, gy + 0.4, z + az, ax * sp, 1 + R() * 2, az * sp, 0.6, 0.78, 0.66, 0.46, 6, 0); }
+      shake = Math.max(shake, 0.35);
     }
   }
   let stunT = 0, skillWind = null, dashS = null, slowT = 0, slowMul = 1, aimHintT = 0, skAnim = null;
@@ -2895,7 +2899,7 @@
     parasaur: { id: 'sonic', cd: 9000, windup: 160, recover: 300, shape: 'cone', r: 10, arc: 0.85, dmg: 5, kb: 2 },
     hunter: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 },
     mammoth: { id: 'stomp', cd: 12000, windup: 420, recover: 600, shape: 'circle', r: 6.5, dmg: 9, kb: 5.5, slow: 0.5, slowMs: 2800 },
-    lion: { id: 'maul', cd: 9000, windup: 160, recover: 650, shape: 'line', len: 8, width: 2.6, dmg: 14, kb: 1.6, dash: 8, slow: 0.35, slowMs: 1800 }
+    lion: { id: 'growl', cd: 11000, windup: 250, recover: 450, shape: 'cone', r: 9, arc: 0.85, dmg: 8, kb: 1.5, stun: 1500 }
   };
   const kitSkill = () => (arenaOn && typeof Arena !== 'undefined' && Arena.kits && Arena.kits[save.char] ? Arena.kits[save.char].skill : LOCAL_KITS[save.char] || LOCAL_KITS.vosil);
   const skLabel = () => { const sk = kitSkill(); return t('sk_' + (sk ? sk.id : 'roar')); };
@@ -4503,7 +4507,7 @@
     parasaur: { st: [2, 1, 5, 4], bite: { dmg: 2.1, cd: 260 }, sk: { id: 'sonic', cd: 9000, windup: 160, dmg: 5, shape: 'cone', r: 10 } },
     hunter: { st: [1, 4, 3, 5], bite: { dmg: 3, cd: 400 }, sk: { id: 'rain', cd: 16000, windup: 600, dmg: 20, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14 } },
     mammoth: { st: [5, 3, 2, 2], bite: { dmg: 4.4, cd: 520 }, sk: { id: 'stomp', cd: 12000, windup: 420, dmg: 9, shape: 'circle', r: 6.5 } },
-    lion: { st: [2, 4, 4, 3], bite: { dmg: 2.6, cd: 240 }, sk: { id: 'maul', cd: 9000, windup: 160, dmg: 14, shape: 'line', len: 8, width: 2.6 } }
+    lion: { st: [2, 4, 4, 3], bite: { dmg: 2.6, cd: 240 }, sk: { id: 'growl', cd: 11000, windup: 250, dmg: 8, shape: 'cone', r: 9, arc: 0.85 } }
   };
 
   // ikon skill bergaya dinosaurus (SVG buatan sendiri, ringan, satu warna mengikuti tema)
@@ -4516,7 +4520,7 @@
     sweep: '<path d="M6 50Q8 12 56 12Q28 24 24 52Q14 56 6 50Z"/><path d="M24 20L22 8L32 16ZM36 16L38 4L46 14ZM15 30L6 24L15 22Z" /><path d="M50 36Q56 42 52 52" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
     sonic: '<path d="M6 52Q4 24 26 10Q40 2 52 8Q36 12 30 26Q28 36 32 42L40 44L38 52Z"/><circle class="d" cx="30" cy="40" r="2.6"/><path d="M46 28Q54 36 46 46" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M52 22Q64 36 52 52" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
     stomp: '<path d="M10 34Q10 14 24 12L30 12Q40 12 42 22L44 34L38 34L36 24L32 24L32 34L26 34L26 24L22 24L20 34Z"/><path d="M12 40L52 40L48 48L16 48Z"/><path d="M4 54L16 50M60 54L48 50M20 60L26 54M44 60L38 54" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"/><path class="d" d="M26 4L30 12L22 12ZM38 6L40 14L33 12Z"/>',
-    maul: '<path d="M10 6Q26 8 24 56Q16 34 10 6Z"/><path d="M28 4Q44 8 42 58Q34 34 28 4Z"/><path d="M46 8Q60 12 58 56Q52 36 46 8Z"/><path class="d" d="M4 20L12 22M4 34L10 34" stroke="rgba(0,0,0,.4)" stroke-width="2.6" stroke-linecap="round" fill="none"/>',
+    growl: '<path d="M6 24Q30 4 54 20L48 30L42 25L36 32L30 25L24 32L18 25L12 31Z"/><path d="M8 42Q30 60 52 44L46 34L40 39L34 33L28 39L22 33L16 39L12 35Z"/><path class="d" d="M56 10Q62 24 56 38M60 4Q70 24 60 44" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/>',
     pass: '<ellipse cx="14" cy="24" rx="5.5" ry="9" transform="rotate(-25 14 24)"/><ellipse cx="32" cy="14" rx="5.5" ry="10"/><ellipse cx="50" cy="24" rx="5.5" ry="9" transform="rotate(25 50 24)"/><path d="M18 40Q32 32 46 40Q50 58 32 61Q14 58 18 40Z"/>'
   };
   const icon = (k) => '<svg class="ico" viewBox="0 0 64 64" aria-hidden="true">' + ICO[k] + '</svg>';

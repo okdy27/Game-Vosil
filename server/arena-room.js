@@ -110,9 +110,9 @@ export const KITS = {
   // Mammoth (tank): gading menyodok kuat tapi pelan. Ulti = Injak: hentakan melingkar di sekelilingnya, mendorong & memperlambat lawan 50%.
   mammoth: { bite: { dmg: 4.4, cd: 520, reach: 0.5 },
     skill: { id: 'stomp', cd: 12000, windup: 420, recover: 600, shape: 'circle', r: 6.5, dmg: 9, kb: 5.5, slow: 0.5, slowMs: 2800 } },
-  // Singa Gua (pemburu cepat): gigitan beruntun. Ulti = Terjang: melompat 8 m dengan cakar, memperlambat lawan 35%.
+  // Singa Gua (pemburu cepat): gigitan beruntun. Ulti = Raungan: kerucut 9 m di depan, damage kecil + pingsan (pemain maks 1,2 dtk).
   lion: { bite: { dmg: 2.6, cd: 240, reach: -0.1 },
-    skill: { id: 'maul', cd: 9000, windup: 160, recover: 650, shape: 'line', len: 8, width: 2.6, dmg: 14, kb: 1.6, dash: 8, slow: 0.35, slowMs: 1800 } },
+    skill: { id: 'growl', cd: 11000, windup: 250, recover: 450, shape: 'cone', r: 9, arc: 0.85, dmg: 8, kb: 1.5, stun: 1500 } },
 };
 // ---- NPC dunia bersama: dijalankan server, sama untuk semua pemain ----
 // kind: hunter (pemburu tunggal) | pack (berkelompok, mengincar yang nyawanya paling tipis) | guard (menjaga titik, membalas keras) | ambush (diam lalu menerkam)

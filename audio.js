@@ -372,10 +372,9 @@ const GameAudio = (() => {
         tone(d, 64, t, 0.6, 'sine', 0.7, 28); noise(d, t, 0.5, 0.6, 'lowpass', 260);
         tone(d, 120, t + 0.02, 0.25, 'triangle', 0.3, 45);
         for (let i = 0; i < 8; i++) { const at = t + 0.08 + Math.random() * 0.4; noise(d, at, 0.06, 0.2, 'bandpass', 700 + Math.random() * 900); }
-      } else if (id === 'maul') {                                            // TERJANG: desau lompatan + tiga goresan cakar
-        sweepNoise(d, t, 0.32, 0.45, 800, 3400, 'bandpass', 1.3);
-        for (let i = 0; i < 3; i++) noise(d, t + 0.14 + i * 0.05, 0.08, 0.35, 'highpass', 3800 + i * 500);
-        tone(d, 150, t + 0.32, 0.18, 'sine', 0.3, 55);
+      } else if (id === 'growl') {                                           // RAUNGAN singa: geraman dalam bergetar + embusan napas
+        tone(d, 150, t, 0.7, 'sawtooth', 0.35, 80); tone(d, 75, t + 0.02, 0.7, 'sine', 0.4, 50);
+        noise(d, t, 0.6, 0.3, 'bandpass', 900); sweepNoise(d, t + 0.05, 0.5, 0.25, 600, 2200, 'bandpass', 1.1);
       }
     },
     skillHit(id, power, pan) {                                               // skill mengenai target

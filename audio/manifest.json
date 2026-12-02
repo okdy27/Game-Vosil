@@ -21,6 +21,11 @@
  "foot_run_6": "foot_run_6.ogg",
  "foot_run_7": "foot_run_7.ogg",
  "foot_run_8": "foot_run_8.ogg",
+ "hunter": "hunter.ogg",
+ "hunter_attack": "hunter_attack.ogg",
+ "hunter_hurt": "hunter_hurt.ogg",
+ "hunter_die": "hunter_die.ogg",
+ "skill_rain": "skill_rain.ogg",
  "malam": "malam.ogg",
  "welcome": "welcome.ogg",
  "loopskil": "loopskil.ogg"

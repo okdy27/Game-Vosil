@@ -48,12 +48,28 @@ export const ITEMS = {
   s1: { cat: 'spc', tier: 1, cost: 160, xp: 0.15 },
   s2: { cat: 'spc', tier: 2, cost: 360, from: ['s1'], xp: 0.15, gold: 0.2 },
   s3: { cat: 'spc', tier: 3, cost: 780, from: ['s2'], xp: 0.3, gold: 0.25, cdr: 0.12 },
+  // --- item khusus PEMBURU (id berawalan 'h'); item dino tidak berfungsi untuk pemburu dan sebaliknya ---
+  ha1: { cat: 'atk', tier: 1, cost: 160, dmg: 0.06 },
+  ha2: { cat: 'atk', tier: 2, cost: 360, from: ['ha1'], dmg: 0.14 },
+  ha3: { cat: 'atk', tier: 3, cost: 780, from: ['ha2'], dmg: 0.24, ls: 0.06 },
+  hd1: { cat: 'def', tier: 1, cost: 160, arm: 0.06 },
+  hd2: { cat: 'def', tier: 2, cost: 360, from: ['hd1'], arm: 0.14 },
+  hd3: { cat: 'def', tier: 3, cost: 780, from: ['hd2'], arm: 0.22, reg: 1.5 },
+  hm1: { cat: 'mov', tier: 1, cost: 150, spd: 0.06 },
+  hm2: { cat: 'mov', tier: 2, cost: 330, from: ['hm1'], spd: 0.12 },
+  hm3: { cat: 'mov', tier: 3, cost: 700, from: ['hm2'], spd: 0.18, cdr: 0.1 },
+  hs1: { cat: 'spc', tier: 1, cost: 160, xp: 0.15 },
+  hs2: { cat: 'spc', tier: 2, cost: 360, from: ['hs1'], xp: 0.15, gold: 0.2 },
+  hs3: { cat: 'spc', tier: 3, cost: 780, from: ['hs2'], xp: 0.3, gold: 0.25, cdr: 0.12 },
 };
+export const isHunterItem = (id) => String(id).charAt(0) === 'h';
+export const itemFits = (id, char) => isHunterItem(id) === (char === 'hunter');
 export const MAX_SLOTS = 6, SELL_BACK = 0.7, START_GOLD = 100;
 export const CAPS = { dmg: 0.5, arm: 0.35, spd: 0.2, ls: 0.1, reg: 3, cdr: 0.2, xp: 0.5, gold: 0.5 };
-export function buildMods(items) {
+export function buildMods(items, char) {
   const m = { dmg: 0, arm: 0, spd: 0, ls: 0, reg: 0, cdr: 0, xp: 0, gold: 0 };
-  for (const id of items) { const it = ITEMS[id]; if (!it) continue; for (const k of Object.keys(m)) m[k] += it[k] || 0; }
+  for (const id of items) { const it = ITEMS[id]; if (!it) continue; if (char !== undefined && !itemFits(id, char)) continue;       // item kelas lain: tidak berfungsi
+  for (const k of Object.keys(m)) m[k] += it[k] || 0; }
   for (const k of Object.keys(m)) m[k] = Math.min(CAPS[k], m[k]);
   return m;
 }
@@ -233,11 +249,12 @@ export class ArenaCore {
   onBuy(p, m, t) {
     if (!p.alive || !p.ready) return;
     if (t < (p.shopReady || 0)) return; p.shopReady = t + 250;
+    if (!itemFits(String(m.id), p.char)) { this.sendGold(p, 'class'); return; }                // pemburu hanya boleh beli item pemburu (dan dino item dino)
     const plan = buyPlan(p.items, String(m.id));
     if (!plan) return;
     if (plan.items.length > MAX_SLOTS) { this.sendGold(p, 'full'); return; }
     if (p.gold < plan.price) { this.sendGold(p, 'gold'); return; }
-    p.gold -= plan.price; p.items = plan.items; p.mods = buildMods(p.items);
+    p.gold -= plan.price; p.items = plan.items; p.mods = buildMods(p.items, p.char);
     this.sendGold(p); this.dirty = true;
   }
   // menu Build terbuka: NPC tidak bisa melukai (maks 25 dtk per pembukaan, lalu jeda 8 dtk agar tidak disalahgunakan)
@@ -251,7 +268,7 @@ export class ArenaCore {
     if (!p.alive || !p.ready) return;
     if (t < (p.shopReady || 0)) return; p.shopReady = t + 250;
     const id = String(m.id), i = p.items.indexOf(id); if (i < 0) return;
-    p.items.splice(i, 1); p.gold += Math.floor(ITEMS[id].cost * 7 / 10); p.mods = buildMods(p.items);
+    p.items.splice(i, 1); p.gold += Math.floor(ITEMS[id].cost * 7 / 10); p.mods = buildMods(p.items, p.char);
     this.sendGold(p); this.dirty = true;
   }
 

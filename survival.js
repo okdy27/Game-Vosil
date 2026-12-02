@@ -1453,12 +1453,12 @@
     const sTop = mkStr(HU.tipY), sBot = mkStr(-HU.tipY);
     const arrow = new THREE.Group(); arrow.position.set(0, 0, HU.tipZ); bow.add(arrow);
     const sf = cyl(0.012, 0.012, 0.86, wood, 0, 0, -0.43, arrow, 5); sf.rotation.x = Math.PI / 2;
-    const hd = cone(0.032, 0.12, stone, 0, 0, -0.92, arrow); hd.rotation.x = -Math.PI / 2;
+    const headMat = M(0x9aa0a6), hd = cone(0.032, 0.12, headMat, 0, 0, -0.92, arrow); hd.rotation.x = -Math.PI / 2;
     for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2, fe = part(rbox(0.012, 0.07, 0.16), feather, Math.sin(a) * 0.03, Math.cos(a) * 0.03, -0.1, arrow); fe.rotation.z = -a; }
     const tail1 = new THREE.Group(), tail2 = new THREE.Group(), tail3 = new THREE.Group(); body.add(tail1); tail1.add(tail2); tail2.add(tail3);       // kosong (agar kode umum tidak error)
     root.scale.setScalar(p.scale);
     mergeTree(root); outlineTree(root);
-    return { root, body, headPivot, jaw: mouth, arms, legs, tail1, tail2, tail3, mats: [fur, spot, skin, skinD, skinL, hair, hide, leather], variant: 'hunter', hunter: { ik, bow, sTop, sBot, arrow, mouth, hair: [h1, h2, h3] } };
+    return { root, body, headPivot, jaw: mouth, arms, legs, tail1, tail2, tail3, mats: [fur, spot, skin, skinD, skinL, hair, hide, leather], variant: 'hunter', hunter: { ik, bow, sTop, sBot, arrow, mouth, hair: [h1, h2, h3], head: hd, headMat, flame: null } };
   }
   function hunterIK(a, hx, hy, hz, px, py, pz) {                                                       // posisi tangan (ruang badan) -> sudut bahu & siku
     const d3 = hv.d.set(hx, hy, hz).sub(a.S); let d = Math.min(d3.length(), a.L1 + a.L2 - 0.006); d = Math.max(d, 0.14); d3.normalize();
@@ -1511,6 +1511,7 @@
     c.headPivot.rotation.x = approach(c.headPivot.rotation.x, hp - c.body.rotation.x * 0.6, 10);
     c.headPivot.rotation.y = hy - c.body.rotation.y * 0.5;
     H.mouth.scale.y = approach(H.mouth.scale.y, 0.3 + open * 1.3, 14);
+    if (H.flame) H.flame.scale.set(1 + 0.25 * Math.sin(t * 31), 1 + 0.45 * Math.sin(t * 23 + 1), 1 + 0.25 * Math.sin(t * 29));
     const hs = Math.sin(phase * 2) * 0.5 + 0.5;                                                       // rambut panjang tertiup saat berlari / melompat / membidik ke atas
     H.hair[0].rotation.x = approach(H.hair[0].rotation.x, -0.12 - 0.3 * r - 0.45 * a - hp * 0.3, 8) + Math.sin(t * 1.7) * 0.01;
     H.hair[1].rotation.x = approach(H.hair[1].rotation.x, -0.1 - 0.35 * r * (0.5 + hs) - 0.5 * a, 7);
@@ -2134,7 +2135,7 @@
         const c = r.npc ? npcModel(r.char).c : makeCreature(Object.assign({ scale: pl.scale, variant: pl.variant }, pl.pal));
         const sp = nameSprite(r.name), sh = makeDynShadow(), hb = hpSprite();
         scene.add(c.root); scene.add(sp); scene.add(sh); scene.add(hb);
-        v = { c, sp, sh, hb, hp: -1, pl, phase: 0, sc: r.npc ? pl.scale : pl.scale * lvScale(r.level), name: r.name };
+        v = { c, sp, sh, hb, hp: -1, pl, phase: 0, sc: r.npc ? pl.scale : pl.scale * sizeLv(r.level, pl), name: r.name };
         remoteViews.set(r.id, v);
       }
       v.c.root.visible = true; v.sp.visible = true; v.sh.visible = true; v.hb.visible = true;
@@ -2157,7 +2158,7 @@
         r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.z += (r.tz - r.z) * k; r.dyaw = r.yaw;
       }
       if (r.npc) r.y = r.char === 'micro' ? Math.max(heightAt(r.x, r.z), WL + 0.6) : heightAt(r.x, r.z);     // NPC server: tinggi tanah dihitung di sini (Microraptor melayang di atas air)
-      const want = r.npc ? v.pl.scale : v.pl.scale * lvScale(r.level);
+      const want = r.npc ? v.pl.scale : v.pl.scale * sizeLv(r.level, v.pl);
       v.sc += (want - v.sc) * Math.min(1, dt * 5);
       const spd = Math.hypot(r.vx, r.vz);
       v.phase += (spd * 1.5 + 1.2) * dt * (spd > 0.4 ? 1 : 0.3);
@@ -2322,16 +2323,19 @@
     if (!arrowMats) arrowMats = { s: new THREE.MeshBasicMaterial({ color: 0xe6c895 }), h: new THREE.MeshBasicMaterial({ color: 0xdfe6ea }), f: new THREE.MeshBasicMaterial({ color: 0xe0503a }) };
     const g = new THREE.Group();
     const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 5), arrowMats.s); sh.rotation.x = Math.PI / 2; sh.position.z = -0.65; g.add(sh);
-    const hd = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 5), arrowMats.h); hd.rotation.x = -Math.PI / 2; hd.position.z = -1.4; g.add(hd);
+    const hm = new THREE.MeshBasicMaterial({ color: 0xdfe6ea });
+    const hd = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 5), hm); hd.rotation.x = -Math.PI / 2; hd.position.z = -1.4; g.add(hd);
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.85 })); fire.rotation.x = -Math.PI / 2; fire.position.z = -1.75; fire.visible = false; g.add(fire);
     const fl = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 4), arrowMats.f); fl.rotation.x = Math.PI / 2; fl.position.z = -0.1; g.add(fl);
     g.rotation.order = 'YXZ';                                                    // putar menghadap arah (yaw) dulu, baru miring naik/turun (pitch): benar ke segala arah
     g.visible = false; scene.add(g);
-    return { g, t: 1, life: 0, vx: 0, vz: 0, vy: 0 };
+    return { g, hm, hd, fl: fire, tier: 0, t: 1, life: 0, vx: 0, vz: 0, vy: 0 };
   }
-  function shootArrow(x, y, z, yaw, dist, ty) {
+  function shootArrow(x, y, z, yaw, dist, ty, tier) {
     let o = arrows.find((q) => q.t >= 1);
     if (!o) { if (arrows.length >= 14) return; o = mkArrow(); arrows.push(o); }
     const sp = 46, dx = -Math.sin(yaw), dz = -Math.cos(yaw), T = Math.max(0.08, dist / sp);
+    tier = tier | 0; o.tier = tier; o.hm.color.setHex(HT_ARROW[tier]); o.hd.scale.set(1 + 0.25 * tier, 1 + 0.25 * tier, 1 + 0.4 * tier); o.fl.visible = tier >= 3;
     o.t = 0; o.life = T; o.vx = dx * sp; o.vz = dz * sp; o.vy = ((ty === undefined ? y - 0.2 : ty) - y) / T;
     o.g.position.set(x + dx * 0.6, y, z + dz * 0.6); o.g.rotation.set(Math.atan2(o.vy, sp), yaw, 0); o.g.visible = true;
   }
@@ -2340,6 +2344,7 @@
       if (o.t >= 1) continue;
       o.t += dt / o.life;
       o.g.position.x += o.vx * dt; o.g.position.z += o.vz * dt; o.g.position.y += o.vy * dt;
+      if (o.tier >= 2) { const c = HT_ARROW[o.tier], R = Math.random; try { emit(FX.small, o.g.position.x, o.g.position.y, o.g.position.z, (R() - 0.5) * 1.2, o.tier >= 3 ? 1.2 : 0.2, (R() - 0.5) * 1.2, o.tier >= 3 ? 0.4 : 0.3, (c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, 0, 2); } catch (e) { /* abaikan */ } if (o.tier >= 3) o.fl.scale.set(1 + 0.3 * Math.sin(o.t * 90), 1, 1 + 0.3 * Math.sin(o.t * 70)); }
       if (o.t >= 1) { o.g.visible = false; try { emit(FX.small, o.g.position.x, o.g.position.y, o.g.position.z, 0, 1.5, 0, 0.3, 1, 0.9, 0.6, 3, 2); } catch (e) { /* abaikan */ } }
     }
   }
@@ -2839,7 +2844,8 @@
   const MAX_LEVEL = 10;
   const xpNeed = (l) => 45 + 30 * (l - 1);
   const lvScale = (l) => 0.72 + 0.062 * (l - 1);
-  const baseScale = () => curChar.scale * lvScale(player.level);
+  const sizeLv = (l, pl) => (pl && pl.variant === 'hunter' ? 0.9 : lvScale(l));            // pemburu (manusia) tidak membesar saat naik level
+  const baseScale = () => curChar.scale * sizeLv(player.level, curChar);
 
   // ===== TOKO BUILD (emas dalam permainan; BUKAN poin VOS) =====
   const SHOP_ITEMS = {
@@ -2847,12 +2853,43 @@
     d1: { cat: 'def', tier: 1, cost: 160, ic: '🛡', arm: 0.06 }, d2: { cat: 'def', tier: 2, cost: 360, ic: '🛡', from: ['d1'], arm: 0.14 }, d3: { cat: 'def', tier: 3, cost: 780, ic: '🐢', from: ['d2'], arm: 0.22, reg: 1.5 },
     m1: { cat: 'mov', tier: 1, cost: 150, ic: '👟', spd: 0.06 }, m2: { cat: 'mov', tier: 2, cost: 330, ic: '👟', from: ['m1'], spd: 0.12 }, m3: { cat: 'mov', tier: 3, cost: 700, ic: '🌪', from: ['m2'], spd: 0.18, cdr: 0.1 },
     s1: { cat: 'spc', tier: 1, cost: 160, ic: '🦴', xp: 0.15 }, s2: { cat: 'spc', tier: 2, cost: 360, ic: '🪙', from: ['s1'], xp: 0.15, gold: 0.2 }, s3: { cat: 'spc', tier: 3, cost: 780, ic: '🔮', from: ['s2'], xp: 0.3, gold: 0.25, cdr: 0.12 },
+    // item khusus PEMBURU (id berawalan 'h'); item dino tidak berfungsi untuk pemburu dan sebaliknya
+    ha1: { cat: 'atk', tier: 1, cost: 160, dmg: 0.06 }, ha2: { cat: 'atk', tier: 2, cost: 360, from: ['ha1'], dmg: 0.14 }, ha3: { cat: 'atk', tier: 3, cost: 780, from: ['ha2'], dmg: 0.24, ls: 0.06 },
+    hd1: { cat: 'def', tier: 1, cost: 160, arm: 0.06 }, hd2: { cat: 'def', tier: 2, cost: 360, from: ['hd1'], arm: 0.14 }, hd3: { cat: 'def', tier: 3, cost: 780, from: ['hd2'], arm: 0.22, reg: 1.5 },
+    hm1: { cat: 'mov', tier: 1, cost: 150, spd: 0.06 }, hm2: { cat: 'mov', tier: 2, cost: 330, from: ['hm1'], spd: 0.12 }, hm3: { cat: 'mov', tier: 3, cost: 700, from: ['hm2'], spd: 0.18, cdr: 0.1 },
+    hs1: { cat: 'spc', tier: 1, cost: 160, xp: 0.15 }, hs2: { cat: 'spc', tier: 2, cost: 360, from: ['hs1'], xp: 0.15, gold: 0.2 }, hs3: { cat: 'spc', tier: 3, cost: 780, from: ['hs2'], xp: 0.3, gold: 0.25, cdr: 0.12 },
   };
+  const hItem = (id) => String(id).charAt(0) === 'h';
+  const itemOk = (id) => hItem(id) === !!curChar.ranged;                          // item hanya berfungsi untuk kelasnya (dino / pemburu)
+  const HI_COL = { 1: ['#c9935a', '#6b4423'], 2: ['#f2ead2', '#a8946a'], 3: ['#ffb347', '#a3420c'] };
+  function hunterItemSvg(it) {                                                    // ikon item pemburu: ujung panah / zirah kulit-tulang / bulu / jimat
+    const [f, d] = HI_COL[it.tier], n = it.tier; let g = '';
+    if (it.cat === 'atk') {
+      g = '<path d="M16 28V12" stroke="' + d + '" stroke-width="2.4" stroke-linecap="round"/>' +
+        (n === 1 ? '<path d="M16 2l7 12h-14z" fill="' + f + '" stroke="' + d + '" stroke-width="1.4" stroke-linejoin="round"/>' :
+          n === 2 ? '<path d="M16 2l5 9l7 2l-8 3l-4 6l-4-6l-8-3l7-2z" fill="' + f + '" stroke="' + d + '" stroke-width="1.4" stroke-linejoin="round"/>' :
+            '<path d="M16 1c5 5 8 9 4 14c2 0 4 2 3 4c-1 3-5 5-7 5s-6-2-7-5c-1-2 1-4 3-4c-4-5-1-9 4-14z" fill="' + f + '" stroke="' + d + '" stroke-width="1.4"/><path d="M16 13c2 3 3 5 1 8c-1 1-3 1-4-1c-1-2 1-4 3-7z" fill="#fff3b0"/>') +
+        '<path d="M13 26l3 4l3-4" fill="#d94a3a"/>';
+    } else if (it.cat === 'def') {
+      g = n === 1 ? '<path d="M7 5h18l3 9l-5 2v12H9V16l-5-2z" fill="' + f + '" stroke="' + d + '" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 5v7M20 5v7M9 20h14" stroke="' + d + '" stroke-width="1.3"/>' :
+        n === 2 ? '<path d="M7 5h18l3 9l-5 2v12H9V16l-5-2z" fill="' + f + '" stroke="' + d + '" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 12h12M10 17h12M10 22h12M16 8v18" stroke="' + d + '" stroke-width="1.6" stroke-linecap="round"/>' :
+          '<path d="M5 17c0-8 5-13 11-13s11 5 11 13v3l-4 2v4h-3l-1 3h-6l-1-3H9v-4l-4-2z" fill="' + f + '" stroke="' + d + '" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 10l-3-6l7 3M27 10l3-6l-7 3" fill="#fff3b0" stroke="' + d + '" stroke-width="1.2"/><circle cx="12" cy="16" r="2.6" fill="#2a1408"/><circle cx="20" cy="16" r="2.6" fill="#2a1408"/>';
+    } else if (it.cat === 'mov') {
+      const fe = (x, y, r) => '<path d="M' + x + ' ' + y + 'q9 -4 8 -18q-9 4 -8 18z" fill="' + f + '" stroke="' + d + '" stroke-width="1.3" transform="rotate(' + r + ' ' + x + ' ' + y + ')"/>';
+      g = n === 1 ? fe(10, 28, -10) : n === 2 ? fe(8, 28, -25) + fe(16, 29, 5) + fe(23, 28, 25) : fe(6, 28, -40) + fe(11, 29, -20) + fe(16, 30, 0) + fe(21, 29, 20) + fe(26, 28, 40);
+    } else {
+      g = n === 1 ? '<path d="M6 9l8 5M5 15l9 2M7 21l7-1M26 9l-8 5M27 15l-9 2M25 21l-7-1" stroke="' + d + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="16" r="3" fill="' + f + '"/>' :
+        n === 2 ? '<circle cx="16" cy="17" r="10" fill="' + f + '" stroke="' + d + '" stroke-width="1.6"/><circle cx="16" cy="17" r="4" fill="#d94a3a" stroke="' + d + '" stroke-width="1.2"/><path d="M16 3v4" stroke="' + d + '" stroke-width="2"/>' :
+          '<path d="M16 3l5 6l6 1l-4 5l1 7l-8-3l-8 3l1-7l-4-5l6-1z" fill="' + f + '" stroke="' + d + '" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="14" r="3" fill="#fff3b0"/>';
+    }
+    return '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">' + g + '</svg>';
+  }
 
   // ikon item bertema dinosaurus (SVG ringan). Warna naik per tingkat: tulang -> baja -> emas
   const TIER_COL = { 1: ['#efe6cf', '#b9a97f'], 2: ['#8fd3e8', '#3b7fa0'], 3: ['#ffd76a', '#b8791a'] };
   function itemSvg(id) {
-    const it = SHOP_ITEMS[id], [f, d] = TIER_COL[it.tier], n = it.tier;
+    const it = SHOP_ITEMS[id]; if (hItem(id)) return hunterItemSvg(it);
+    const [f, d] = TIER_COL[it.tier], n = it.tier;
     let g = '';
     if (it.cat === 'atk') {                       // taring / rahang
       const fang = (x, h) => '<path d="M' + (x - 4) + ' 6 Q' + x + ' ' + (6 + h) + ' ' + (x + 4) + ' 6 Q' + (x + 1) + ' ' + (6 + h * 0.5) + ' ' + (x - 4) + ' 6Z" fill="' + f + '" stroke="' + d + '" stroke-width="1.2"/>';
@@ -2877,11 +2914,12 @@
   const build = { gold: SHOP_START, items: [] };
   let shopPing = 0, shopOpen = false, shopTab = 'rec', shopSel = 'a1', shopGoldT = 0, bmodsC = null;
   function bmods() {
-    if (bmodsC && bmodsC.k === build.items.join()) return bmodsC.m;
+    const ck = (curChar.ranged ? 'H' : 'D') + build.items.join();
+    if (bmodsC && bmodsC.k === ck) return bmodsC.m;
     const m = { dmg: 0, arm: 0, spd: 0, ls: 0, reg: 0, cdr: 0, xp: 0, gold: 0 };
-    for (const id of build.items) { const it = SHOP_ITEMS[id]; if (!it) continue; for (const k of Object.keys(m)) m[k] += it[k] || 0; }
+    for (const id of build.items) { const it = SHOP_ITEMS[id]; if (!it || !itemOk(id)) continue; for (const k of Object.keys(m)) m[k] += it[k] || 0; }
     for (const k of Object.keys(m)) m[k] = Math.min(SHOP_CAPS[k], m[k]);
-    bmodsC = { k: build.items.join(), m };
+    bmodsC = { k: ck, m };
     return m;
   }
   function shopPlan(id) {
@@ -2904,8 +2942,9 @@
     try {
       if (gear) { for (const g of gear.list) { if (g.parent) g.parent.remove(g); disposeTree(g); } }
       gear = null;
-      if (hero.hunter || !build.items.length) return;
-      const tierOf = (cat) => { let m = 0; for (const id of build.items) { const it = SHOP_ITEMS[id]; if (it.cat === cat) m = Math.max(m, it.tier); } return m; };
+      if (hero.hunter) { hero.hunter.flame = null; hunterGear(grew); return; }
+      if (!build.items.length) return;
+      const tierOf = (cat) => { let m = 0; for (const id of build.items) { const it = SHOP_ITEMS[id]; if (it && itemOk(id) && it.cat === cat) m = Math.max(m, it.tier); } return m; };
       const gb = new THREE.Group(), gh = new THREE.Group(), orb = new THREE.Group();
       const add = (par, geo, mat, x, y, z, rx, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz; par.add(m); return m; };
       const ta = tierOf('atk'), td = tierOf('def'), tm = tierOf('mov'), ts = tierOf('spc');
@@ -2932,6 +2971,59 @@
       gear = { list: [gb, gh], gb, orb: ts ? orb : null };
       if (grew) gearPop = 1;
     } catch (e) { gear = null; }
+  }
+  // ----- perlengkapan Build PEMBURU: panah berubah (batu -> tulang -> kristal -> api), rompi/zirah/helm tengkorak, bulu & sayap, cat perang & jimat -----
+  const HT_ARROW = [0xdfe6ea, 0xfff2c8, 0x62e4ff, 0xff8a1f];                     // warna ujung panah per tingkat serangan
+  function hunterTier(cat) { let m = 0; for (const id of build.items) { const it = SHOP_ITEMS[id]; if (it && itemOk(id) && it.cat === cat) m = Math.max(m, it.tier); } return m; }
+  function hunterGear(grew) {
+    const H = hero.hunter, ta = hunterTier('atk'), td = hunterTier('def'), tm = hunterTier('mov'), ts = hunterTier('spc');
+    const list = [], orb = new THREE.Group();
+    const mk = (c, em, ei) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.1, emissive: em || 0, emissiveIntensity: ei || 0 });
+    const add = (par, geo, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); par.add(o); return o; };
+    const grp = (par, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); par.add(g); list.push(g); return g; };
+    const Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 7), Con = (r, h, n) => new THREE.ConeGeometry(r, h, n || 5), Sph = (r) => new THREE.SphereGeometry(r, 9, 7), Box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+    const hide = mk(0x8a5a33), bone = mk(0xeee6d0), boneD = mk(0xb9a97f), gold = mk(0xffc94a, 0x8a5a00, 0.45), red = mk(0xd94a3a), white = mk(0xffffff, 0xcfe8ff, 0.35), dark = mk(0x2a1408);
+    // SERANGAN: ujung panah (yang terpasang di busur) berganti bentuk/warna; tingkat 3 = panah api
+    H.headMat.color.setHex(HT_ARROW[ta]); H.headMat.emissive && H.headMat.emissive.setHex(ta >= 2 ? HT_ARROW[ta] : 0); if (H.headMat.emissiveIntensity !== undefined) H.headMat.emissiveIntensity = ta >= 2 ? 0.9 : 0;
+    H.head.scale.set(1 + 0.3 * ta, 1 + 0.3 * ta, 1 + 0.6 * ta);
+    if (ta >= 3) { const fl = grp(H.arrow, 0, 0, -1.02); add(fl, Con(0.07, 0.3, 6), mk(0xff8a1f, 0xff6a00, 1.2), 0, 0, -0.1, -Math.PI / 2); add(fl, Con(0.04, 0.2, 5), mk(0xfff3b0, 0xffe27a, 1.2), 0, 0, -0.06, -Math.PI / 2); H.flame = fl; }
+    // PERTAHANAN: rompi kulit -> zirah tulang rusuk + bahu duri -> helm tengkorak raptor bertanduk
+    if (td >= 1) {
+      const g = grp(H.chest = hero.body, 0, 0, 0);
+      add(g, Box(0.52, 0.5, 0.07), hide, 0, 1.4, -0.245); add(g, Box(0.52, 0.5, 0.07), hide, 0, 1.4, 0.245);
+      for (const s of [-1, 1]) add(g, Box(0.1, 0.34, 0.5), hide, s * 0.28, 1.5, 0);
+      add(g, Box(0.56, 0.06, 0.52), mk(0x5e3b1b), 0, 1.15, 0);
+    }
+    if (td >= 2) {
+      const g = grp(hero.body, 0, 0, 0);
+      for (let i = 0; i < 4; i++) { add(g, Cyl(0.017, 0.017, 0.44 - i * 0.03), bone, 0, 1.55 - i * 0.09, -0.285, 0, 0, Math.PI / 2); add(g, Cyl(0.017, 0.017, 0.44 - i * 0.03), bone, 0, 1.55 - i * 0.09, 0.285, 0, 0, Math.PI / 2); }
+      for (const s of [-1, 1]) { add(g, Sph(0.15), bone, s * 0.4, 1.64, 0); for (let i = 0; i < 3; i++) add(g, Con(0.04, 0.16), boneD, s * (0.4 + 0.03 * i), 1.78 - i * 0.02, (i - 1) * 0.1, 0, 0, -s * 0.5); }
+    }
+    if (td >= 3) {
+      const g = grp(hero.headPivot, 0, 0, 0);
+      add(g, Sph(0.28), bone, 0, 0.4, -0.04).scale.set(1, 0.72, 1.2); add(g, Box(0.2, 0.13, 0.3), bone, 0, 0.36, -0.34);
+      for (let i = 0; i < 5; i++) add(g, Con(0.018, 0.07, 4), white, (i - 2) * 0.04, 0.28, -0.46, Math.PI);
+      for (const s of [-1, 1]) { add(g, Sph(0.045), mk(0xff3b2e, 0xff3b2e, 1), s * 0.1, 0.45, -0.3); add(g, Con(0.06, 0.34, 5), gold, s * 0.2, 0.62, 0.02, 0, 0, -s * 0.5); }
+      add(g, Con(0.05, 0.22, 5), boneD, 0, 0.62, -0.1, -0.5);
+    }
+    // GERAK: bulu di mata kaki -> + gelang bulu elang -> sayap bulu bercahaya di punggung
+    if (tm >= 1) for (let i = 0; i < 2; i++) { const g = grp(hero.legs[i].foot, 0, 0.05, 0); for (let k = 0; k < 3 + tm; k++) { const a = (k / (3 + tm)) * Math.PI * 2; add(g, Con(0.03, 0.2 + 0.04 * tm, 4), k % 2 ? red : white, Math.cos(a) * 0.12, -0.02, Math.sin(a) * 0.12, Math.PI + Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5); } }
+    if (tm >= 2) for (let i = 0; i < 2; i++) { const g = grp(H.ik[i].el, 0, -0.26, 0); for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2; add(g, Con(0.025, 0.16, 4), k % 2 ? red : white, Math.cos(a) * 0.08, 0.02, Math.sin(a) * 0.08, Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6); } }
+    if (tm >= 3) for (const s of [-1, 1]) { const g = grp(hero.body, s * 0.2, 1.52, 0.3); for (let k = 0; k < 5; k++) add(g, Con(0.045, 0.7 - Math.abs(k - 2) * 0.1, 4), k % 2 ? gold : white, s * (0.06 + k * 0.1), 0.18 - Math.abs(k - 2) * 0.05, 0.12 + k * 0.03, 0.9, 0, s * (-1.0 - k * 0.15)); }
+    // KHUSUS: cat perang -> liontin & gelang emas -> totem roh melayang
+    if (ts >= 1) { const g = grp(hero.headPivot, 0, 0, 0); for (const s of [-1, 1]) for (let k = 0; k < 2; k++) add(g, Box(0.11, 0.02, 0.02), red, s * 0.14, 0.14 - k * 0.045, -0.213, 0, s * 0.4, s * (0.25 - k * 0.1)); }
+    if (ts >= 2) {
+      const g = grp(hero.body, 0, 0, 0);
+      add(g, Cyl(0.07, 0.07, 0.03, 14), gold, 0, 1.5, -0.272, Math.PI / 2); add(g, Sph(0.035), mk(0xd9304a, 0xd9304a, 0.8), 0, 1.5, -0.29);
+      for (let i = 0; i < 2; i++) { const a = grp(H.ik[i].sh, 0, -0.17, 0); add(a, new THREE.TorusGeometry(0.095, 0.017, 6, 14), gold, 0, 0, 0, Math.PI / 2); }
+    }
+    if (ts >= 3) {
+      const mt = mk(0x7dffd6, 0x32e0b0, 0.9);
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; add(orb, new THREE.OctahedronGeometry(0.12, 0), mt, Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42); }
+      orb.position.set(0, 2.55, 0); hero.body.add(orb); list.push(orb);
+    }
+    gear = { list, gb: new THREE.Group(), orb: ts >= 3 ? orb : null };
+    if (grew) { gearPop = 1; }
   }
   function buyFx(id) {
     gearPop = 1;
@@ -2981,11 +3073,12 @@
     return out;
   }
   function shopList() {
-    if (shopTab === 'rec') { const own = new Set(build.items); return Object.keys(SHOP_ITEMS).filter((id) => { const it = SHOP_ITEMS[id]; return it.tier === 1 || (it.from || []).every((c) => own.has(c)); }); }
-    return Object.keys(SHOP_ITEMS).filter((id) => SHOP_ITEMS[id].cat === shopTab);
+    if (shopTab === 'rec') { const own = new Set(build.items); return Object.keys(SHOP_ITEMS).filter(itemOk).filter((id) => { const it = SHOP_ITEMS[id]; return it.tier === 1 || (it.from || []).every((c) => own.has(c)); }); }
+    return Object.keys(SHOP_ITEMS).filter((id) => itemOk(id) && SHOP_ITEMS[id].cat === shopTab);
   }
   function renderShop() {
     const $ = (id) => document.getElementById(id);
+    if (!SHOP_ITEMS[shopSel] || !itemOk(shopSel)) shopSel = curChar.ranged ? 'ha1' : 'a1';
     $('shopTitle').textContent = '🛒 ' + t('sh_title');
     $('shopGold').textContent = '🪙 ' + t('sh_gold') + ' ' + (build.gold | 0);
     $('shopHint').textContent = t('sh_hint');
@@ -3018,6 +3111,7 @@
     }
   }
   function shopBuy(id) {
+    if (!itemOk(id)) { toast(t('sh_class'), 1.8); return; }
     const plan = shopPlan(id); if (!plan) return;
     if (plan.items.length > SHOP_SLOTS) { toast(t('sh_full'), 1.6); return; }
     if (build.gold < plan.price) { toast(t('sh_poor'), 1.4); return; }
@@ -3043,7 +3137,7 @@
       if (!arenaOn) return;
       const old = build.items.length; build.gold = g | 0; build.items = items.slice(); bmodsC = null;
       if (items.length > old && !err) { buyFx(items[items.length - 1]); GameAudio.sfx.record(); }
-      if (err === 'full') toast(t('sh_full'), 1.6); else if (err === 'gold') toast(t('sh_poor'), 1.4);
+      if (err === 'class') toast(t('sh_class'), 1.8); else if (err === 'full') toast(t('sh_full'), 1.6); else if (err === 'gold') toast(t('sh_poor'), 1.4);
       refreshShopBtn();
     };
     refreshShopBtn();
@@ -5013,7 +5107,7 @@
     }
     if (best) player.yaw = faceYaw(best.x - player.x, best.z - player.z);
     if (arenaOn) Arena.attack(player.yaw);
-    if (rngd) shootArrow(player.x, (player.gy || 0) + player.y + 1.45 * scaleNow, player.z, player.yaw, best ? Math.max(2, bd) : 12, best ? (best.def ? heightAt(best.x, best.z) + 0.9 * best.def.scale : (best.y || 0) + 1) : undefined);
+    if (rngd) shootArrow(player.x, (player.gy || 0) + player.y + 1.45 * scaleNow, player.z, player.yaw, best ? Math.max(2, bd) : 12, best ? (best.def ? heightAt(best.x, best.z) + 0.9 * best.def.scale : (best.y || 0) + 1) : undefined, hunterTier('atk'));
     else spawnSlash(player.x, hero.root.position.y, player.z, player.yaw, scaleNow / 1.1);
     player.atkT = 0;
     player.atkHit = false;

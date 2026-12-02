@@ -9,12 +9,12 @@ export const TICK_MS = 50;              // 20 siaran per detik (hanya jika ada p
 export const RADIUS = 140;              // hanya pemain dalam jarak ini yang dikirim (interest management)
 const KEEPALIVE_MS = 1000;              // tanpa perubahan: tetap kirim 1x per detik (jumlah online, sinkron jam)
 // batas kecepatan per dino (m/detik): lari 10.2 x kecepatan dino x dorongan lompat-lari 1.35 x kelonggaran jaringan 1.15
-export const SPEED = { vosil: 1, velo: 1.2, carno: 0.95, spino: 0.88, parasaur: 1.05, hunter: 1.08 };
+export const SPEED = { vosil: 1, velo: 1.2, carno: 0.95, spino: 0.88, parasaur: 1.05, hunter: 1.08, mammoth: 0.82, lion: 1.15 };
 export const maxSpeed = (c) => 10.2 * (SPEED[c] || 1) * 1.35 * 1.15;
 const WORLD_LIM = 4000;
 const MSG_MAX = 400;                    // byte per pesan
 const RATE = 40;                        // pesan per detik per pemain
-const CHARS = ['vosil', 'velo', 'carno', 'spino', 'parasaur', 'hunter'];
+const CHARS = ['vosil', 'velo', 'carno', 'spino', 'parasaur', 'hunter', 'mammoth', 'lion'];
 
 // ---- aturan pertarungan (semua pemain arena setara: level 1) ----
 // scale/bite/armor sama dengan karakter di game (survival.js)
@@ -25,6 +25,8 @@ export const STATS = {
   spino: { scale: 1.4, bite: 1.3, armor: 0.75 },
   parasaur: { scale: 1.25, bite: 0.6, armor: 1.1 },
   hunter: { scale: 1, bite: 0.85, armor: 1.3 },          // manusia pemanah: rapuh (armor > 1 = menerima lebih banyak kerusakan)
+  mammoth: { scale: 1.3, bite: 1.1, armor: 0.68 },       // tank berbadan besar: lambat tapi tahan banting (menerima ~32% lebih sedikit kerusakan)
+  lion: { scale: 1.15, bite: 0.95, armor: 1.1 },         // pemburu cepat: gigitan beruntun, rapuh sedikit
   raptor: { scale: 0.85, bite: 1, armor: 1 },          // NPC yang dijalankan server (ukuran badan untuk hitungan kena)
   deino: { scale: 0.9, bite: 1, armor: 1 }, compy: { scale: 0.5, bite: 1, armor: 1 }, micro: { scale: 0.4, bite: 1, armor: 1 },
   anky: { scale: 1.3, bite: 1, armor: 0.6 }, spinoa: { scale: 1.6, bite: 1, armor: 0.8 }, allo: { scale: 1.5, bite: 1, armor: 0.8 },
@@ -105,6 +107,12 @@ export const KITS = {
   // Pemburu: panah jarak jauh (hanya SATU target terdekat di garis bidik sempit), rapuh di jarak dekat. Ulti = Hujan Panah: area lingkaran 9 m di depan.
   hunter: { bite: { dmg: 3.0, cd: 400, reach: 8.5, arc: 0.3, ranged: 1 },
     skill: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 } },
+  // Mammoth (tank): gading menyodok kuat tapi pelan. Ulti = Injak: hentakan melingkar di sekelilingnya, mendorong & memperlambat lawan 50%.
+  mammoth: { bite: { dmg: 4.4, cd: 520, reach: 0.5 },
+    skill: { id: 'stomp', cd: 12000, windup: 420, recover: 600, shape: 'circle', r: 6.5, dmg: 9, kb: 5.5, slow: 0.5, slowMs: 2800 } },
+  // Singa Gua (pemburu cepat): gigitan beruntun. Ulti = Terjang: melompat 8 m dengan cakar, memperlambat lawan 35%.
+  lion: { bite: { dmg: 2.6, cd: 240, reach: -0.1 },
+    skill: { id: 'maul', cd: 9000, windup: 160, recover: 650, shape: 'line', len: 8, width: 2.6, dmg: 14, kb: 1.6, dash: 8, slow: 0.35, slowMs: 1800 } },
 };
 // ---- NPC dunia bersama: dijalankan server, sama untuk semua pemain ----
 // kind: hunter (pemburu tunggal) | pack (berkelompok, mengincar yang nyawanya paling tipis) | guard (menjaga titik, membalas keras) | ambush (diam lalu menerkam)

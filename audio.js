@@ -368,6 +368,14 @@ const GameAudio = (() => {
       } else if (id === 'sonic') {                                           // gelombang suara: nada naik bergetar + desau
         tone(d, 420, t, 0.55, 'triangle', 0.2, 1500); tone(d, 428, t, 0.55, 'triangle', 0.14, 1520);
         sweepNoise(d, t, 0.55, 0.16, 1500, 3200, 'bandpass', 1.5);
+      } else if (id === 'stomp') {                                           // INJAK: dentuman berat + gemuruh tanah + pecahan batu
+        tone(d, 64, t, 0.6, 'sine', 0.7, 28); noise(d, t, 0.5, 0.6, 'lowpass', 260);
+        tone(d, 120, t + 0.02, 0.25, 'triangle', 0.3, 45);
+        for (let i = 0; i < 8; i++) { const at = t + 0.08 + Math.random() * 0.4; noise(d, at, 0.06, 0.2, 'bandpass', 700 + Math.random() * 900); }
+      } else if (id === 'maul') {                                            // TERJANG: desau lompatan + tiga goresan cakar
+        sweepNoise(d, t, 0.32, 0.45, 800, 3400, 'bandpass', 1.3);
+        for (let i = 0; i < 3; i++) noise(d, t + 0.14 + i * 0.05, 0.08, 0.35, 'highpass', 3800 + i * 500);
+        tone(d, 150, t + 0.32, 0.18, 'sine', 0.3, 55);
       }
     },
     skillHit(id, power, pan) {                                               // skill mengenai target
@@ -441,6 +449,8 @@ const GameAudio = (() => {
     parasaur: { dur: 1.1,  type: 'sawtooth', f: [[0, 210], [0.35, 262], [0.8, 250], [1, 190]], lp: [1400, 700], vib: [6, 6], am: [0, 0], noise: [900, 0.07], vol: 0.3 },
     flyer:    { dur: 0.5,  type: 'sawtooth', f: [[0, 1300], [0.35, 2000], [1, 1100]], lp: [2800, 1800], vib: [26, 60], am: [30, 0.35], noise: [3000, 0.06], vol: 0.1 },
     hunter:   { dur: 0.5,  type: 'sawtooth', f: [[0, 230], [0.3, 330], [1, 190]], lp: [2600, 1100], vib: [7, 8], am: [0, 0], noise: [1800, 0.14], vol: 0.2 },
+    mammoth:  { dur: 1.25, type: 'sawtooth', f: [[0, 230], [0.2, 540], [0.62, 480], [1, 300]], lp: [2600, 900], vib: [9, 14], am: [0, 0], noise: [900, 0.12], sub: 0.25, vol: 0.36 },
+    lion:     { dur: 0.95, type: 'sawtooth', f: [[0, 140], [0.25, 215], [0.7, 160], [1, 95]], lp: [1500, 450], vib: [12, 9], am: [26, 0.5], noise: [1100, 0.3], sub: 0.35, vol: 0.34 },
     vosil:    { dur: 0.6,  type: 'sawtooth', f: [[0, 150], [0.3, 260], [1, 110]], lp: [1800, 600], vib: [10, 10], am: [30, 0.45], noise: [900, 0.2], sub: 0.3, vol: 0.3 }
   };
   const KIND = {                       // pengubah per jenis suara

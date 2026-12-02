@@ -1190,6 +1190,8 @@
   // ---------- Makhluk (dino pemain & predator) ----------
   function makeCreature(p) {
     if (p.variant === 'hunter') return makeHunter(p);
+    if (p.variant === 'mammoth') return makeMammoth(p);
+    if (p.variant === 'lion') return makeLion(p);
     const root = new THREE.Group();
     const body = new THREE.Group();
     root.add(body);
@@ -1518,6 +1520,233 @@
     H.hair[2].rotation.x = approach(H.hair[2].rotation.x, -0.1 - 0.4 * r * (0.4 + hs * 1.2) - 0.55 * a, 6);
   }
 
+  // ===== MAMMOTH & SINGA GUA: hewan berkaki empat. Kaki depan = arms (sendi siku = arms[i].elbow), kaki belakang = legs (hip/knee/foot),
+  //       sehingga renang, kilau terkena serangan, layar dex, dan sistem lain tetap jalan seperti pada dino. Model dibuat dalam pembungkus berskala tetap. =====
+  const crSample = (P, k) => {                                                   // titik mulus melewati titik kontrol (Catmull-Rom)
+    const out = [];
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+      for (let j = 0; j < k; j++) {
+        const u = j / k, u2 = u * u, u3 = u2 * u, q = [0, 0, 0];
+        for (let d = 0; d < 3; d++) q[d] = 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * u + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * u2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * u3);
+        out.push(q);
+      }
+    }
+    out.push(P[P.length - 1].slice());
+    return out;
+  };
+  function taperedTube(parent, pts, r0, r1, mat, seg) {                          // pipa meruncing dari potongan silinder; arah lewat sudut Euler (supaya tetap bisa digabung mergeTree)
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 0.001;
+      const f0 = i / (pts.length - 1), f1 = (i + 1) / (pts.length - 1);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r0 + (r1 - r0) * f1, r0 + (r1 - r0) * f0, len * 1.05, seg || 7), mat);
+      m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      m.rotation.set(Math.atan2(dz, dy), 0, -Math.asin(clamp(dx / len, -1, 1)));
+      parent.add(m);
+    }
+  }
+  const TUSK_PTS = [[0.3, -0.22, -0.45], [0.55, -0.7, -0.68], [0.95, -1.02, -0.98], [1.25, -0.92, -1.42], [1.3, -0.5, -1.86], [1.07, -0.06, -2.14], [0.74, 0.26, -2.24]];
+  const BEAST_K = { mammoth: 0.74, lion: 0.92 };                                  // skala model di dalam pembungkus (ukuran akhir = skala karakter x skala level)
+  function beastKit(body) {
+    const part = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || body).add(m); return m; };
+    const ball = (r, mat, sx, sy, sz, x, y, z, parent, seg) => { const m = part(new THREE.SphereGeometry(r, seg || 12, seg ? Math.max(5, seg - 3) : 9), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };
+    const cyl = (rt, rb, h, mat, x, y, z, parent, seg) => part(new THREE.CylinderGeometry(rt, rb, h, seg || 9), mat, x, y, z, parent);
+    const cone = (r, h, mat, x, y, z, parent, seg) => part(new THREE.ConeGeometry(r, h, seg || 5), mat, x, y, z, parent);
+    return { part, ball, cyl, cone };
+  }
+  function makeMammoth(p) {                                                       // mamut berbulu: punuk tinggi, kubah kepala, belalai & sepasang gading melengkung panjang
+    const root = new THREE.Group(), wrap = new THREE.Group(), body = new THREE.Group(); root.add(wrap); wrap.add(body); wrap.scale.setScalar(BEAST_K.mammoth);
+    const M = (c) => smoothStd(c);
+    const fur = M(p.body), furD = M(p.dark), furL = M(p.light), skin = M(0x4e3d36), skinL = M(0x75594c), tusk = M(0xf1e6c6), tuskD = M(0xc9b88f), nail = M(0xd9cfb6);
+    const white = std(p.eye, { flatShading: false }), black = std(p.pupil, { flatShading: false });
+    const { ball, cyl, cone } = beastKit(body);
+    // badan: punuk di bahu, pantat lebih rendah, perut berbulu panjang menjuntai
+    ball(1.0, fur, 0.92, 0.9, 1.42, 0, 1.5, 0.1, undefined, 16);
+    ball(0.78, fur, 1.0, 0.95, 1.0, 0, 2.0, -0.45, undefined, 14);
+    ball(0.82, fur, 0.95, 0.9, 1.0, 0, 1.45, 0.95, undefined, 14);
+    ball(0.9, furD, 0.98, 0.55, 1.5, 0, 0.95, 0.15, undefined, 12);
+    for (let i = 0; i < 9; i++) { const z = -0.9 + i * 0.27, y = 2.68 - Math.abs(z + 0.4) * 0.38; cone(0.13, 0.42, furD, 0, y + 0.1, z, undefined, 5).rotation.x = 0.35; }          // rambut tegak di punggung
+    for (const s of [-1, 1]) for (let i = 0; i < 10; i++) { const c = cone(0.11 + (i % 2) * 0.02, 0.5 + (i % 3) * 0.08, furD, s * 0.72, 0.78, -1.0 + i * 0.25, undefined, 5); c.rotation.x = Math.PI; }   // jumbai bulu di sisi
+    for (let i = 0; i < 6; i++) { const a = -0.5 + i * 0.2; cone(0.09, 0.34, furL, Math.sin(a) * 0.6, 2.5, -1.0 + Math.cos(a) * 0.1 - 0.1 + i * 0.03, undefined, 4).rotation.x = -0.3; }
+    // kepala: kubah tinggi + jambul, telinga kecil, mata kecil di bawah alis tebal
+    const headPivot = new THREE.Group(); headPivot.position.set(0, 1.75, -1.2); body.add(headPivot);
+    ball(0.6, fur, 0.95, 1.0, 1.0, 0, 0.1, 0, headPivot, 14);
+    ball(0.38, furL, 1.0, 0.75, 1.0, 0, 0.6, 0.02, headPivot, 12);
+    for (let i = -2; i <= 2; i++) cone(0.09, 0.32, furL, i * 0.14, 0.4, -0.5, headPivot, 5).rotation.x = -2.1;
+    const ears = [];
+    for (const s of [-1, 1]) {
+      const eg = new THREE.Group(); eg.position.set(s * 0.52, 0.12, 0.14); headPivot.add(eg); ears.push(eg);
+      ball(0.2, furD, 0.3, 1.0, 0.9, s * 0.08, 0, 0.05, eg, 9);
+      ball(0.1, skinL, 0.25, 0.7, 0.6, s * 0.1, -0.02, 0.0, eg, 7);
+      ball(0.06, white, 1, 1, 1, s * 0.47, 0.13, -0.37, headPivot, 9);
+      ball(0.045, black, 1, 1, 1, s * 0.5, 0.13, -0.41, headPivot, 8);
+      const br = ball(0.12, furD, 1.0, 0.4, 1.4, s * 0.42, 0.23, -0.34, headPivot, 8); br.rotation.z = s * 0.35;
+    }
+    const jaw = new THREE.Group(); jaw.position.set(0, -0.36, -0.42); headPivot.add(jaw);
+    ball(0.2, skin, 1.0, 0.5, 1.1, 0, -0.03, -0.05, jaw, 9);
+    // belalai: tiga ruas bersendi, ujung melengkung ke depan
+    const t1 = new THREE.Group(); t1.position.set(0, -0.12, -0.56); headPivot.add(t1);
+    cyl(0.26, 0.19, 0.78, skin, 0, -0.39, 0, t1, 10); for (let k = 0; k < 3; k++) cyl(0.255 - k * 0.025, 0.255 - k * 0.025, 0.035, skinL, 0, -0.14 - k * 0.22, 0, t1, 10);
+    const t2 = new THREE.Group(); t2.position.set(0, -0.78, 0); t1.add(t2);
+    cyl(0.19, 0.14, 0.6, skin, 0, -0.3, 0, t2, 9); for (let k = 0; k < 2; k++) cyl(0.185 - k * 0.025, 0.185 - k * 0.025, 0.032, skinL, 0, -0.12 - k * 0.2, 0, t2, 9);
+    const t3 = new THREE.Group(); t3.position.set(0, -0.6, 0); t2.add(t3);
+    cyl(0.14, 0.09, 0.52, skin, 0, -0.26, 0, t3, 8); ball(0.1, skinL, 1, 0.8, 1.3, 0, -0.55, 0.02, t3, 8);
+    t1.rotation.x = 0.28; t2.rotation.x = 0.3; t3.rotation.x = 0.55;
+    // gading: dua lengkung panjang yang menyapu ke luar, ke depan, lalu naik ke dalam
+    for (const s of [-1, 1]) {
+      taperedTube(headPivot, crSample(TUSK_PTS.map((q) => [s * q[0], q[1], q[2]]), 4), 0.13, 0.026, tusk, 7);
+      ball(0.17, tuskD, 1, 1, 1, s * 0.3, -0.2, -0.43, headPivot, 8);
+    }
+    // empat kaki pilar: kaki depan (arms) dan belakang (legs)
+    const leg = (x, z) => {
+      const top = new THREE.Group(); top.position.set(x, 1.42, z); body.add(top);
+      ball(0.34, fur, 1, 1.15, 1.05, 0, -0.1, 0, top, 10); cyl(0.3, 0.26, 0.7, fur, 0, -0.34, 0, top, 10);
+      const mid = new THREE.Group(); mid.position.set(0, -0.66, 0); top.add(mid);
+      cyl(0.27, 0.25, 0.62, fur, 0, -0.28, 0, mid, 10); cyl(0.33, 0.35, 0.18, furD, 0, -0.5, 0, mid, 10);
+      const foot = new THREE.Group(); foot.position.set(0, -0.58, 0); mid.add(foot);
+      ball(0.3, skin, 1, 0.45, 1.15, 0, -0.04, -0.05, foot, 10);
+      for (let i = -1; i <= 1; i++) cone(0.07, 0.13, nail, i * 0.14, -0.05, -0.33, foot, 5).rotation.x = -1.5;
+      top.elbow = mid; top.foot = foot;
+      return { hip: top, knee: mid, foot };
+    };
+    const arms = [], legs = [];
+    for (const s of [-1, 1]) arms.push(leg(s * 0.6, -0.72).hip);
+    for (const s of [-1, 1]) legs.push(leg(s * 0.6, 0.95));
+    // ekor pendek berjumbai
+    const tail1 = new THREE.Group(); tail1.position.set(0, 1.7, 1.62); body.add(tail1);
+    cyl(0.08, 0.13, 0.5, furD, 0, -0.25, 0, tail1, 7);
+    const tail2 = new THREE.Group(); tail2.position.set(0, -0.5, 0); tail1.add(tail2); cyl(0.06, 0.09, 0.4, furD, 0, -0.2, 0, tail2, 7);
+    const tail3 = new THREE.Group(); tail3.position.set(0, -0.4, 0); tail2.add(tail3); ball(0.12, furD, 1, 1.7, 1, 0, -0.14, 0, tail3, 8);
+    tail1.rotation.x = -0.3;
+    mergeTree(root); outlineTree(root);
+    const gear = { crownY: 0.95, crownZ: -0.05, backY: (z) => 2.72 - Math.abs(z + 0.4) * 0.38, z0: -0.9, z1: 0.95, orbY: 3.4, orbZ: -0.4, footR: 0.36, hipZ: 1.0, hipX: 0.95, hipY: 1.8 };
+    return { root, body, headPivot, jaw, arms, legs, tail1, tail2, tail3, mats: [fur, furD, furL, skin, tusk], variant: 'mammoth', beast: { kind: 'mammoth', trunk: [t1, t2, t3], ears, hz: -1.2, hy: 1.75, gear } };
+  }
+  function makeLion(p) {                                                          // singa gua (Panthera spelaea): ramping berotot, kepala besar, TANPA surai lebat
+    const root = new THREE.Group(), wrap = new THREE.Group(), body = new THREE.Group(); root.add(wrap); wrap.add(body); wrap.scale.setScalar(BEAST_K.lion);
+    const M = (c) => smoothStd(c);
+    const tan = M(p.body), tanD = M(p.dark), tanL = M(p.light), stripe = M(p.spike), pinkM = M(0x3a2a2a), toothM = M(0xf4efe0), amber = std(p.eye, { flatShading: false }), black = std(p.pupil, { flatShading: false });
+    const { ball, cyl, cone } = beastKit(body);
+    ball(0.5, tan, 0.88, 1.05, 1.05, 0, 1.22, -0.5, undefined, 14);                // dada dalam
+    ball(0.5, tan, 0.82, 0.88, 1.7, 0, 1.2, 0.1, undefined, 14);                   // badan
+    ball(0.46, tan, 1.0, 1.0, 1.1, 0, 1.2, 0.8, undefined, 12);                   // pinggul
+    ball(0.45, tanL, 0.75, 0.5, 1.5, 0, 0.98, 0.1, undefined, 10);                // perut terang
+    for (const s of [-1, 1]) ball(0.28, tan, 0.9, 1.1, 1.2, s * 0.33, 1.35, -0.52, undefined, 10);   // otot bahu
+    ball(0.1, stripe, 0.9, 0.28, 8, 0, 1.63, 0.15, undefined, 8);                 // garis gelap di punggung
+    ball(0.36, tan, 1, 1.05, 1.3, 0, 1.5, -0.9, undefined, 12);                   // leher
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; cone(0.07, 0.2, tanD, Math.cos(a) * 0.34, 1.52 + Math.sin(a) * 0.3, -0.88, undefined, 4).rotation.x = -0.5; }   // bulu leher pendek (bukan surai)
+    const headPivot = new THREE.Group(); headPivot.position.set(0, 1.6, -1.15); body.add(headPivot);
+    ball(0.3, tan, 1.0, 0.9, 1.05, 0, 0, 0, headPivot, 14);                        // tengkorak
+    ball(0.17, tanL, 0.95, 0.75, 1.25, 0, -0.08, -0.3, headPivot, 12);            // moncong
+    ball(0.055, pinkM, 1.4, 0.8, 1, 0, 0.0, -0.47, headPivot, 8);                 // hidung
+    for (const s of [-1, 1]) {
+      ball(0.12, tanL, 0.8, 0.9, 1, s * 0.2, -0.1, -0.1, headPivot, 9);            // pipi
+      ball(0.1, tan, 1, 1.1, 0.55, s * 0.21, 0.27, 0.08, headPivot, 9);             // telinga bulat
+      ball(0.06, stripe, 1, 1.1, 0.5, s * 0.21, 0.27, 0.05, headPivot, 7);
+      ball(0.05, amber, 1, 1, 1, s * 0.13, 0.07, -0.26, headPivot, 9);              // mata
+      ball(0.032, black, 1, 1, 1, s * 0.152, 0.07, -0.295, headPivot, 7);
+      const br = ball(0.07, tanD, 1.2, 0.4, 1.3, s * 0.12, 0.14, -0.24, headPivot, 8); br.rotation.z = s * 0.3;   // alis menukik
+      cone(0.022, 0.11, toothM, s * 0.075, -0.17, -0.43, headPivot, 4).rotation.x = Math.PI;                     // taring atas
+      for (let i = 0; i < 3; i++) ball(0.012, stripe, 1, 1, 1, s * (0.07 + i * 0.012), -0.04 - i * 0.025, -0.44, headPivot, 5);   // bintik kumis
+    }
+    const jaw = new THREE.Group(); jaw.position.set(0, -0.12, -0.12); headPivot.add(jaw);
+    ball(0.12, tanL, 0.8, 0.45, 1.6, 0, -0.06, -0.3, jaw, 9);
+    for (const s of [-1, 1]) cone(0.02, 0.09, toothM, s * 0.06, -0.01, -0.42, jaw, 4);                             // taring bawah
+    const leg = (x, z) => {
+      const top = new THREE.Group(); top.position.set(x, 1.08, z); body.add(top);
+      ball(0.15, tan, 1, 1.3, 1, 0, -0.14, 0, top, 9); cyl(0.16, 0.12, 0.5, tan, 0, -0.25, 0, top, 8);
+      const mid = new THREE.Group(); mid.position.set(0, -0.5, 0); top.add(mid);
+      cyl(0.11, 0.09, 0.46, tan, 0, -0.23, 0, mid, 8);
+      const foot = new THREE.Group(); foot.position.set(0, -0.46, 0); mid.add(foot);
+      ball(0.13, tanL, 1, 0.6, 1.35, 0, -0.04, -0.05, foot, 9);
+      for (let i = -1; i <= 1; i++) ball(0.04, tanL, 1, 0.8, 1.1, i * 0.06, -0.05, -0.17, foot, 6);
+      top.elbow = mid; top.foot = foot;
+      return { hip: top, knee: mid, foot };
+    };
+    const arms = [], legs = [];
+    for (const s of [-1, 1]) arms.push(leg(s * 0.3, -0.5).hip);
+    for (const s of [-1, 1]) { const l = leg(s * 0.32, 0.82); ball(0.24, tan, 1, 1.2, 1.1, 0, -0.15, 0.03, l.hip, 10); legs.push(l); }   // paha belakang besar
+    const tail1 = new THREE.Group(); tail1.position.set(0, 1.3, 1.2); body.add(tail1);
+    cyl(0.06, 0.08, 0.55, tan, 0, -0.27, 0, tail1, 7);
+    const tail2 = new THREE.Group(); tail2.position.set(0, -0.55, 0); tail1.add(tail2); cyl(0.05, 0.06, 0.55, tan, 0, -0.27, 0, tail2, 7);
+    const tail3 = new THREE.Group(); tail3.position.set(0, -0.55, 0); tail2.add(tail3); ball(0.09, stripe, 1, 1.9, 1, 0, -0.1, 0, tail3, 8);   // jumbai gelap di ujung
+    tail1.rotation.x = -0.8;
+    mergeTree(root); outlineTree(root);
+    const gear = { crownY: 0.3, crownZ: 0.02, backY: () => 1.7, z0: -0.7, z1: 0.95, orbY: 2.35, orbZ: -0.3, footR: 0.17, hipZ: 1.05, hipX: 0.5, hipY: 1.35 };
+    return { root, body, headPivot, jaw, arms, legs, tail1, tail2, tail3, mats: [tan, tanD, tanL, stripe], variant: 'lion', beast: { kind: 'lion', ears: [], hz: -1.15, hy: 1.6, gear } };
+  }
+  const smooth01 = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+  function poseBeast(c, phase, run, air, vy, atk, t, sk) {
+    const B = c.beast, M = B.kind === 'mammoth';
+    const r = c.runS = approach(c.runS === undefined ? run : c.runS, run, 9), a = c.airS = approach(c.airS === undefined ? 0 : c.airS, air ? 1 : 0, 14);
+    const ph = phase * (M ? 0.78 : 1), amp = M ? 0.5 : 0.82;
+    for (let i = 0; i < 2; i++) {                                                   // langkah menyilang: kaki belakang kiri bersama kaki depan kanan
+      const Lg = c.legs[i], A = c.arms[i], pl = ph + i * Math.PI, pa = pl + Math.PI;
+      const sl = Math.sin(pl), sa = Math.sin(pa), ll = Math.max(0, Math.sin(pl + 1.2)), la = Math.max(0, Math.sin(pa + 1.2));
+      Lg.hip.rotation.x = sl * amp * r * (1 - a) + (i ? -0.5 : -0.7) * a;
+      Lg.knee.rotation.x = (-0.06 - ll * (M ? 0.5 : 0.85) * r) * (1 - a) - 0.25 * a;
+      Lg.foot.rotation.x = -(Lg.hip.rotation.x + Lg.knee.rotation.x) * 0.8;
+      A.rotation.x = sa * amp * r * (1 - a) + 0.6 * a;
+      A.elbow.rotation.x = (-la * (M ? 0.6 : 0.95) * r) * (1 - a) - 0.3 * a;
+      A.foot.rotation.x = -(A.rotation.x + A.elbow.rotation.x) * 0.8;
+    }
+    const bob = Math.abs(Math.sin(ph)) * (M ? 0.05 : 0.09) * r * (1 - a), breathe = Math.sin(t * (M ? 1.4 : 2.1)) * (M ? 0.018 : 0.014) * (1 - r);
+    let bodyY = bob + breathe, bodyX = (M ? -0.015 : -0.05) * r + (M ? 0 : Math.sin(ph * 2) * 0.04 * r) + (a > 0.5 ? (vy > 0 ? 0.12 : -0.1) * a : 0);
+    let hp = M ? -0.04 : 0, hz = B.hz, jaw = -0.05 - 0.03 * Math.sin(t * 2.1), hy = -c.body.rotation.y * 0.7, direct = false;
+    const ax = [0, 0], ex = [0, 0], tr = M ? [0.28 + Math.sin(t * 0.9) * 0.06, 0.3 + Math.sin(t * 0.9 - 0.7) * 0.08, 0.55 + Math.sin(t * 0.9 - 1.4) * 0.1] : null;
+    let earK = 0.12 + r * 0.1;
+    if (sk && M && (sk.id === 'stomp' || sk.id === 'roar')) {                        // INJAK: berdiri di kaki belakang, belalai terangkat, lalu menghentak ke bawah
+      const p = clamp(sk.p, 0, 1), IMP = sk.id === 'stomp' ? 0.55 : 2, up = p < IMP ? smooth01(p / Math.min(IMP, 0.5)) : Math.max(0, 1 - (p - IMP) / 0.07);
+      const sl = p >= IMP ? Math.max(0, 1 - (p - IMP) / 0.3) * Math.cos((p - IMP) * 38) : 0, s = Math.sin(Math.PI * p);
+      const k = sk.id === 'stomp' ? up : s;
+      bodyX = 0.34 * k - 0.07 * Math.max(0, sl); bodyY = 0.95 * Math.sin(Math.max(0, bodyX)) + 0.0; hp = 0.22 * k - 0.1 * Math.max(0, sl); direct = true;
+      for (let i = 0; i < 2; i++) { c.legs[i].hip.rotation.x = -bodyX; c.legs[i].knee.rotation.x = 0; c.legs[i].foot.rotation.x = 0; ax[i] = 1.2 * k - 0.1 - c.arms[i].rotation.x; ex[i] = -0.9 * k - c.arms[i].elbow.rotation.x; }
+      tr[0] = 0.28 + 2.1 * k; tr[1] = 0.3 - 0.2 * k; tr[2] = 0.55 - 0.35 * k; earK = 0.12 + 0.55 * k; jaw = -0.3 * k;
+    } else if (sk && !M && (sk.id === 'maul' || sk.id === 'roar')) {                  // TERJANG: jongkok, melesat dengan cakar terentang, mendarat; ROAR (layar dex): kepala terangkat, mulut lebar
+      const p = clamp(sk.p, 0, 1);
+      if (sk.id === 'maul') {
+        const W = 0.32, crouch = p < W ? smooth01(p / W) : Math.max(0, 1 - (p - W) / 0.12), fly = p > W ? Math.sin(Math.PI * clamp((p - W) / 0.55, 0, 1)) : 0;
+        bodyY = -0.26 * crouch + 0.05 * fly; bodyX = 0.1 * crouch - 0.1 * fly; hp = -0.15 * crouch + 0.2 * fly; hz = B.hz - 0.3 * fly; jaw = -0.95 * fly - 0.25 * crouch; direct = true;
+        for (let i = 0; i < 2; i++) {
+          c.legs[i].hip.rotation.x = 0.7 * crouch - 1.0 * fly; c.legs[i].knee.rotation.x = -0.9 * crouch - 0.2 * fly; c.legs[i].foot.rotation.x = 0.4 * crouch;
+          ax[i] = (-0.5 * crouch + 1.35 * fly) - c.arms[i].rotation.x; ex[i] = -0.5 * crouch - c.arms[i].elbow.rotation.x;
+        }
+        c.tail1.rotation.x = -0.8 - 0.6 * fly;
+      } else { const s = Math.sin(Math.PI * p); hp = 0.3 * s; jaw = -1.0 * s; bodyX = 0.1 * s; hz = B.hz + 0.05 * s; direct = true; }
+    } else if (atk >= 0) {
+      if (M) {                                                                       // sodok gading: kepala merunduk, lalu menyapu naik
+        const w = atk < 0.35 ? smooth01(atk / 0.35) : 0, u = atk < 0.35 ? 0 : (atk - 0.35) / 0.65, th = Math.sin(Math.PI * clamp(u, 0, 1));
+        hp = atk < 0.35 ? -0.45 * w : (u < 0.5 ? -0.45 + 0.95 * smooth01(u / 0.5) : 0.5 * (1 - smooth01((u - 0.5) / 0.5)));
+        hz = B.hz - 0.5 * th; bodyX = -0.05 * w + 0.07 * th; jaw = -0.1;
+        tr[0] = 0.28 + 1.1 * w * (1 - th); tr[1] = 0.3 + 0.3 * w; ax[0] = ax[1] = 0.45 * th; ex[0] = ex[1] = -0.3 * th;
+      } else {                                                                       // gigit & cakar: kepala menerjang, rahang menyentak, kaki depan menebas
+        const wnd = atk < 0.25 ? atk / 0.25 : 0, lunge = atk < 0.25 ? 0 : Math.sin(Math.PI * Math.min(1, (atk - 0.25) / 0.6)), snap = atk < 0.45 ? 0 : Math.max(0, 1 - (atk - 0.45) / 0.2);
+        hz = B.hz + 0.08 * wnd - 0.38 * lunge; hp = -0.1 * wnd + 0.12 * lunge; jaw = -0.95 * Math.min(1, wnd * 0.8 + lunge * 1.1) * (atk > 0.45 ? snap : 1);
+        bodyX = -0.04 * wnd - 0.1 * lunge; ax[0] = 1.0 * lunge * 0.6; ax[1] = 1.15 * lunge; ex[0] = ex[1] = -0.2 * lunge;
+      }
+    }
+    c.body.position.y = direct ? bodyY : approach(c.body.position.y, bodyY, 14);
+    c.body.rotation.x = direct ? bodyX : approach(c.body.rotation.x, bodyX, 10);
+    c.body.rotation.z = Math.sin(ph) * (M ? 0.05 : 0.03) * r * (1 - a);
+    c.body.rotation.y = Math.sin(ph) * (M ? 0.05 : 0.07) * r * (1 - a);
+    for (let i = 0; i < 2; i++) { c.arms[i].rotation.x += ax[i]; c.arms[i].elbow.rotation.x += ex[i]; }
+    const sway = r > 0.05 ? r : 0.25, sp = r > 0.05 ? ph * 0.5 : t * 1.2;
+    if (M) {
+      c.tail1.rotation.y = Math.sin(sp) * 0.18 * sway; c.tail2.rotation.y = Math.sin(sp - 0.8) * 0.26 * sway; c.tail3.rotation.y = Math.sin(sp - 1.6) * 0.3 * sway;
+      B.trunk[0].rotation.x = approach(B.trunk[0].rotation.x, tr[0], direct || atk >= 0 ? 16 : 6); B.trunk[1].rotation.x = approach(B.trunk[1].rotation.x, tr[1], direct || atk >= 0 ? 16 : 6); B.trunk[2].rotation.x = approach(B.trunk[2].rotation.x, tr[2], direct || atk >= 0 ? 16 : 6);
+      B.trunk[0].rotation.y = Math.sin(t * 0.7) * 0.12 + Math.sin(ph) * 0.15 * r; B.trunk[1].rotation.y = Math.sin(t * 0.7 - 0.6) * 0.1; B.trunk[2].rotation.y = Math.sin(t * 0.7 - 1.2) * 0.12;
+      for (let i = 0; i < 2; i++) B.ears[i].rotation.y = (i ? 1 : -1) * (earK + Math.sin(t * 1.7 + i * 1.7) * 0.08);
+    } else {
+      const flick = Math.sin(t * 1.6) * 0.3 * (1 - r * 0.5), up = -0.82 - 0.4 * r - 0.18 * a;
+      c.tail1.rotation.y = flick + Math.sin(ph) * 0.1 * r; c.tail2.rotation.y = Math.sin(t * 1.6 - 0.8) * 0.35; c.tail3.rotation.y = Math.sin(t * 1.6 - 1.6) * 0.4;
+      if (!(sk && sk.id === 'maul')) { c.tail1.rotation.x = approach(c.tail1.rotation.x, up, 8); c.tail2.rotation.x = Math.sin(ph) * 0.1 * r; }
+    }
+    c.headPivot.position.z = hz;
+    c.headPivot.rotation.x = direct ? hp : approach(c.headPivot.rotation.x, hp - c.body.rotation.x * 0.6 + Math.sin(t * 0.9) * 0.02, 10);
+    c.headPivot.rotation.y = hy;
+    if (c.jaw) c.jaw.rotation.x = approach(c.jaw.rotation.x, jaw, 14);
+  }
+
   function setGlow(c, v, hex) {
     for (const m of c.mats) { m.emissive.setHex(hex); m.emissiveIntensity = v; }
   }
@@ -1543,6 +1772,7 @@
   }
   function poseCreature(c, phase, run, air, vy, atk, t, sk) {
     if (c.hunter) return poseHunter(c, phase, run, air, vy, atk, t, sk);
+    if (c.beast) return poseBeast(c, phase, run, air, vy, atk, t, sk);
     // nilai dihaluskan supaya perpindahan diam <-> lari <-> lompat tidak patah-patah
     const r = c.runS = approach(c.runS === undefined ? run : c.runS, run, 9);
     const a = c.airS = approach(c.airS === undefined ? 0 : c.airS, air ? 1 : 0, 14);
@@ -2644,6 +2874,15 @@
         emit(big, x + ax * d0, gy + 1 + k * 0.1, z + az * d0, ax * sp, 0.4, az * sp, 0.5, 0.55, 0.78, 1, 0, 0);
       }
       for (let i = 0; i < 18; i++) { const ang = yaw + (R() * 2 - 1) * sh.arc, ax = -Math.sin(ang), az = -Math.cos(ang), sp = 8 + R() * 10; emit(sm, x + ax, gy + 0.9 + R(), z + az, ax * sp, R() * 2, az * sp, 0.5, 0.85, 0.95, 1, 0, 0); }
+    } else if (id === 'stomp') {                                                  // INJAK (Mammoth): gelombang tanah menjalar + pecahan batu & debu
+      ringWave(x, z, 1, sh.r, 0.7, 0.62, 0.5, 0.36); ringWave(x, z, 0.5, sh.r * 0.6, 0.5, 0.85, 0.75, 0.55);
+      for (let i = 0; i < 26; i++) { const a = R() * 6.283, d0 = 0.8 + R() * sh.r * 0.7, sp = 2 + R() * 3; emit(sm, x + Math.cos(a) * d0, gy + 0.3, z + Math.sin(a) * d0, Math.cos(a) * sp, 4 + R() * 5, Math.sin(a) * sp, 0.7 + R() * 0.5, 0.5, 0.4, 0.28, 12, 0); }
+      for (let i = 0; i < 20; i++) { const a = R() * 6.283, d0 = 1 + R() * sh.r * 0.8; emit(big, x + Math.cos(a) * d0, gy + 0.5, z + Math.sin(a) * d0, Math.cos(a) * 1.2, 1.5 + R() * 1.5, Math.sin(a) * 1.2, 0.8, 0.62, 0.52, 0.4, -0.5, 0.6); }
+      shake = Math.max(shake, 0.9);
+    } else if (id === 'maul') {                                                   // TERJANG (Singa Gua): tiga goresan cakar sepanjang garis + debu di titik lompatan
+      const L = sh.len;
+      for (let k = -1; k <= 1; k++) for (let i = 0; i < 14; i++) { const f = i / 13; emit(big, x + dx * L * f + sx * k * sh.width * 0.28, gy + 0.9 + Math.sin(f * 3.14) * 0.3, z + dz * L * f + sz * k * sh.width * 0.28, dx * 2, 0.5, dz * 2, 0.3 + f * 0.15, 1, 0.9, 0.7, 0, 1.2); }
+      for (let i = 0; i < 18; i++) emit(sm, x + (R() - 0.5) * 1.2, gy + 0.3, z + (R() - 0.5) * 1.2, (R() - 0.5) * 4, 2 + R() * 3, (R() - 0.5) * 4, 0.5 + R() * 0.3, 0.75, 0.62, 0.42, 10, 0);
     }
   }
   let stunT = 0, skillWind = null, dashS = null, slowT = 0, slowMul = 1, aimHintT = 0, skAnim = null;
@@ -2654,7 +2893,9 @@
     carno: { id: 'charge', cd: 10000, windup: 250, recover: 900, shape: 'line', len: 7, width: 3.2, dmg: 18, kb: 5, dash: 6.5 },
     spino: { id: 'sweep', cd: 7000, windup: 180, recover: 350, shape: 'circle', r: 5.2, dmg: 9, kb: 4.5 },
     parasaur: { id: 'sonic', cd: 9000, windup: 160, recover: 300, shape: 'cone', r: 10, arc: 0.85, dmg: 5, kb: 2 },
-    hunter: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 }
+    hunter: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 },
+    mammoth: { id: 'stomp', cd: 12000, windup: 420, recover: 600, shape: 'circle', r: 6.5, dmg: 9, kb: 5.5, slow: 0.5, slowMs: 2800 },
+    lion: { id: 'maul', cd: 9000, windup: 160, recover: 650, shape: 'line', len: 8, width: 2.6, dmg: 14, kb: 1.6, dash: 8, slow: 0.35, slowMs: 1800 }
   };
   const kitSkill = () => (arenaOn && typeof Arena !== 'undefined' && Arena.kits && Arena.kits[save.char] ? Arena.kits[save.char].skill : LOCAL_KITS[save.char] || LOCAL_KITS.vosil);
   const skLabel = () => { const sk = kitSkill(); return t('sk_' + (sk ? sk.id : 'roar')); };
@@ -2821,6 +3062,8 @@
   };
   // dino yang bisa dimainkan: kelebihan dan kekurangan masing-masing
   const HUNTER_PAL = { body: 0xb9783a, dark: 0x3a2414, light: 0xcf9867, spike: 0x2a1a10, eye: 0xffffff, pupil: 0x111111 };
+  const MAMMOTH_PAL = { body: 0x6b4a30, dark: 0x3d2917, light: 0x8a6644, spike: 0x2b1c10, eye: 0xffffff, pupil: 0x111111 };
+  const LION_PAL = { body: 0xc9a262, dark: 0x8d6b3a, light: 0xe8d2a2, spike: 0x5a3e22, eye: 0xe6a626, pupil: 0x111111 };
   const LOCAL_BITE = { hunter: { reach: 8.5, arc: 0.3, ranged: 1 } };          // sama dengan KITS.hunter.bite di server
   const PLAYABLES = {
     vosil: { name: 'Vosil', get info() { return t('info.vosil'); }, scale: 1.1, pal: PAL_PLAYER, speed: 1, bite: 1, armor: 1, stam: 1, thirst: 1 },
@@ -2828,7 +3071,9 @@
     carno: { name: 'Carnotaurus', get info() { return t('info.carno'); }, scale: 1.25, variant: 'carno', pal: PTYPES.carno.pal, speed: 0.95, bite: 1.4, armor: 0.9, stam: 1.1, thirst: 1 },
     spino: { name: 'Spinosaurus', get info() { return t('info.spino'); }, scale: 1.4, variant: 'spino', pal: PTYPES.spino.pal, speed: 0.88, bite: 1.3, armor: 0.75, stam: 1.15, thirst: 0.5 },
     parasaur: { name: 'Parasaurolophus', get info() { return t('info.parasaur'); }, scale: 1.25, variant: 'parasaur', pal: PTYPES.parasaur.pal, speed: 1.05, bite: 0.6, armor: 1.1, stam: 0.5, thirst: 1 },
-    hunter: { name: 'Hunter', get info() { return t('info.hunter'); }, scale: 1, variant: 'hunter', pal: HUNTER_PAL, speed: 1.08, bite: 0.85, armor: 1.3, stam: 1, thirst: 1, ranged: true }
+    hunter: { name: 'Hunter', get info() { return t('info.hunter'); }, scale: 1, variant: 'hunter', pal: HUNTER_PAL, speed: 1.08, bite: 0.85, armor: 1.3, stam: 1, thirst: 1, ranged: true },
+    mammoth: { name: 'Woolly Mammoth', get info() { return t('info.mammoth'); }, scale: 1.3, variant: 'mammoth', pal: MAMMOTH_PAL, speed: 0.82, bite: 1.1, armor: 0.68, stam: 1.3, thirst: 1 },
+    lion: { name: 'Cave Lion', get info() { return t('info.lion'); }, scale: 1.15, variant: 'lion', pal: LION_PAL, speed: 1.15, bite: 0.95, armor: 1.1, stam: 1, thirst: 1 }
   };
   let curChar = PLAYABLES[save.char] || PLAYABLES.vosil;
   const kitBite = () => (arenaOn && typeof Arena !== 'undefined' && Arena.kits && Arena.kits[save.char] && Arena.kits[save.char].bite) || LOCAL_BITE[save.char] || {};
@@ -2943,6 +3188,7 @@
       if (gear) { for (const g of gear.list) { if (g.parent) g.parent.remove(g); disposeTree(g); } }
       gear = null;
       if (hero.hunter) { hero.hunter.flame = null; hunterGear(grew); return; }
+      if (hero.beast) { beastGear(grew); return; }
       if (!build.items.length) return;
       const tierOf = (cat) => { let m = 0; for (const id of build.items) { const it = SHOP_ITEMS[id]; if (it && itemOk(id) && it.cat === cat) m = Math.max(m, it.tier); } return m; };
       const gb = new THREE.Group(), gh = new THREE.Group(), orb = new THREE.Group();
@@ -2971,6 +3217,38 @@
       gear = { list: [gb, gh], gb, orb: ts ? orb : null };
       if (grew) gearPop = 1;
     } catch (e) { gear = null; }
+  }
+  // ----- perlengkapan Build untuk MAMMOTH & SINGA GUA (item dino): mahkota taring di kepala, lempeng punggung, cincin cahaya di keempat kaki, sirip & permata -----
+  function beastGear(grew) {
+    const G = hero.beast.gear, ta = hunterTier('atk'), td = hunterTier('def'), tm = hunterTier('mov'), ts = hunterTier('spc');
+    if (!(ta || td || tm || ts)) return;
+    const gb = new THREE.Group(), gh = new THREE.Group(), orb = new THREE.Group(), list = [gb, gh];
+    const add = (par, geo, mat, x, y, z, rx, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz; par.add(m); return m; };
+    const k = hero.beast.kind === 'mammoth' ? 1.6 : 1;
+    if (ta) {                                                                  // mahkota taring/tanduk di kepala
+      const mt = gearMat(ta), n = 3 + ta;
+      for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 0.17 * k; add(gh, new THREE.ConeGeometry(0.05 * k + 0.012 * ta, (0.16 + 0.06 * ta) * k * (i === (n - 1) / 2 ? 1.5 : 1), 5), mt, x, G.crownY + 0.05, G.crownZ - Math.abs(x) * 0.2, -0.15); }
+    }
+    if (td) {                                                                  // lempeng di sepanjang punggung
+      const mt = gearMat(td), n = 3 + td * 2;
+      for (let i = 0; i < n; i++) { const z = G.z0 + i * ((G.z1 - G.z0) / (n - 1)); const m = add(gb, new THREE.ConeGeometry(0.17 * k, (0.3 + 0.05 * td) * k, 4), mt, 0, G.backY(z) + 0.1 * k, z); m.scale.set(1, 1, 0.55); m.rotation.y = Math.PI / 4; }
+    }
+    if (tm) {                                                                  // cincin cahaya di pergelangan empat kaki + sirip angin di pinggul
+      const mt = gearMat(tm);
+      for (const F of [hero.arms[0].foot, hero.arms[1].foot, hero.legs[0].foot, hero.legs[1].foot]) {
+        const g = new THREE.Group(); F.add(g); list.push(g);
+        for (let i = 0; i < tm; i++) add(g, new THREE.TorusGeometry(G.footR + i * 0.02, 0.035 * k, 6, 16), mt, 0, 0.1 + i * 0.09 * k, 0, Math.PI / 2);
+      }
+      for (const sx of [-1, 1]) for (let i = 0; i < tm; i++) add(gb, new THREE.ConeGeometry(0.06 * k, (0.55 + 0.1 * i) * k, 4), mt, sx * (G.hipX * 0.6 + 0.06 * i), G.hipY + 0.16 * i * k, G.hipZ + 0.2 * i, Math.PI / 2, sx * 0.25);
+    }
+    if (ts) {                                                                  // permata melayang di atas punggung
+      const mt = gearMat(ts);
+      for (let i = 0; i < ts; i++) { const a = (i / ts) * Math.PI * 2; add(orb, new THREE.OctahedronGeometry((0.13 + 0.02 * ts) * k, 0), mt, Math.cos(a) * 0.5 * k, 0, Math.sin(a) * 0.5 * k); }
+      orb.position.set(0, G.orbY, G.orbZ); gb.add(orb);
+    }
+    hero.body.add(gb); hero.headPivot.add(gh);
+    gear = { list, gb, orb: ts ? orb : null };
+    if (grew) gearPop = 1;
   }
   // ----- perlengkapan Build PEMBURU: panah berubah (batu -> tulang -> kristal -> api), rompi/zirah/helm tengkorak, bulu & sayap, cat perang & jimat -----
   const HT_ARROW = [0xdfe6ea, 0xfff2c8, 0x62e4ff, 0xff8a1f];                     // warna ujung panah per tingkat serangan
@@ -4223,7 +4501,9 @@
     carno: { st: [3, 5, 1, 3], bite: { dmg: 5.6, cd: 480 }, sk: { id: 'charge', cd: 10000, windup: 250, dmg: 18, shape: 'line', len: 7, width: 3.2 } },
     spino: { st: [5, 3, 3, 2], bite: { dmg: 3.2, cd: 320 }, sk: { id: 'sweep', cd: 7000, windup: 180, dmg: 9, shape: 'circle', r: 5.2 } },
     parasaur: { st: [2, 1, 5, 4], bite: { dmg: 2.1, cd: 260 }, sk: { id: 'sonic', cd: 9000, windup: 160, dmg: 5, shape: 'cone', r: 10 } },
-    hunter: { st: [1, 4, 3, 5], bite: { dmg: 3, cd: 400 }, sk: { id: 'rain', cd: 16000, windup: 600, dmg: 20, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14 } }
+    hunter: { st: [1, 4, 3, 5], bite: { dmg: 3, cd: 400 }, sk: { id: 'rain', cd: 16000, windup: 600, dmg: 20, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14 } },
+    mammoth: { st: [5, 3, 2, 2], bite: { dmg: 4.4, cd: 520 }, sk: { id: 'stomp', cd: 12000, windup: 420, dmg: 9, shape: 'circle', r: 6.5 } },
+    lion: { st: [2, 4, 4, 3], bite: { dmg: 2.6, cd: 240 }, sk: { id: 'maul', cd: 9000, windup: 160, dmg: 14, shape: 'line', len: 8, width: 2.6 } }
   };
 
   // ikon skill bergaya dinosaurus (SVG buatan sendiri, ringan, satu warna mengikuti tema)
@@ -4235,6 +4515,8 @@
     charge: '<path d="M6 4Q4 30 22 38L26 31Q14 24 12 4Z"/><path d="M58 4Q60 30 42 38L38 31Q50 24 52 4Z"/><path d="M18 34Q32 28 46 34L43 52Q32 62 21 52Z"/><path class="d" d="M24 42L30 45L28 48ZM40 42L34 45L36 48Z"/><path d="M12 54L20 60M52 54L44 60M32 60L32 64" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/>',
     sweep: '<path d="M6 50Q8 12 56 12Q28 24 24 52Q14 56 6 50Z"/><path d="M24 20L22 8L32 16ZM36 16L38 4L46 14ZM15 30L6 24L15 22Z" /><path d="M50 36Q56 42 52 52" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
     sonic: '<path d="M6 52Q4 24 26 10Q40 2 52 8Q36 12 30 26Q28 36 32 42L40 44L38 52Z"/><circle class="d" cx="30" cy="40" r="2.6"/><path d="M46 28Q54 36 46 46" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M52 22Q64 36 52 52" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+    stomp: '<path d="M10 34Q10 14 24 12L30 12Q40 12 42 22L44 34L38 34L36 24L32 24L32 34L26 34L26 24L22 24L20 34Z"/><path d="M12 40L52 40L48 48L16 48Z"/><path d="M4 54L16 50M60 54L48 50M20 60L26 54M44 60L38 54" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"/><path class="d" d="M26 4L30 12L22 12ZM38 6L40 14L33 12Z"/>',
+    maul: '<path d="M10 6Q26 8 24 56Q16 34 10 6Z"/><path d="M28 4Q44 8 42 58Q34 34 28 4Z"/><path d="M46 8Q60 12 58 56Q52 36 46 8Z"/><path class="d" d="M4 20L12 22M4 34L10 34" stroke="rgba(0,0,0,.4)" stroke-width="2.6" stroke-linecap="round" fill="none"/>',
     pass: '<ellipse cx="14" cy="24" rx="5.5" ry="9" transform="rotate(-25 14 24)"/><ellipse cx="32" cy="14" rx="5.5" ry="10"/><ellipse cx="50" cy="24" rx="5.5" ry="9" transform="rotate(25 50 24)"/><path d="M18 40Q32 32 46 40Q50 58 32 61Q14 58 18 40Z"/>'
   };
   const icon = (k) => '<svg class="ico" viewBox="0 0 64 64" aria-hidden="true">' + ICO[k] + '</svg>';
@@ -4343,13 +4625,13 @@
       else { const p = a.t / 3; if (p < 1) look = Math.sin(Math.PI * p); else pv.act = null; }
     }
     poseCreature(pv.c, clock * 1.5, 0, false, 0, atk, clock, sk);
-    pv.c.body.rotation.x = Math.min(pv.c.body.rotation.x, 0.1); pv.c.headPivot.rotation.x = Math.min(pv.c.headPivot.rotation.x, 0.18); pv.c.headPivot.position.z = Math.max(pv.c.headPivot.position.z, -1.5);       // kepala tidak menukik ke bawah panggung
+    if (!pv.c.beast) { pv.c.body.rotation.x = Math.min(pv.c.body.rotation.x, 0.1); pv.c.headPivot.rotation.x = Math.min(pv.c.headPivot.rotation.x, 0.18); pv.c.headPivot.position.z = Math.max(pv.c.headPivot.position.z, -1.5); }       // kepala tidak menukik ke bawah panggung
     // gerak hidup saat diam: ekor mengayun, kepala menoleh, napas naik-turun
     { const c = pv.c, sw = Math.sin(clock * 1.1), amp = sk ? 0.4 : 1;
       if (c.tail1) { c.tail1.rotation.y += sw * 0.18 * amp; c.tail2.rotation.y += Math.sin(clock * 1.1 - 0.9) * 0.26 * amp; if (c.tail3) c.tail3.rotation.y += Math.sin(clock * 1.1 - 1.8) * 0.34 * amp; }
       if (!sk && atk < 0) { c.headPivot.rotation.y = Math.sin(clock * 0.6) * 0.12 + look * Math.sin(clock * 2.2) * 0.7; c.headPivot.rotation.x += Math.sin(clock * 0.9) * 0.03; }
       c.body.scale.y = 1 + Math.sin(clock * 2.1) * 0.012;
-      c.headPivot.rotation.x = Math.min(c.headPivot.rotation.x, 0); c.body.rotation.x = Math.min(c.body.rotation.x, 0.02); }      // kepala/badan tidak pernah turun menyentuh panggung
+      if (!c.beast) { c.headPivot.rotation.x = Math.min(c.headPivot.rotation.x, 0); c.body.rotation.x = Math.min(c.body.rotation.x, 0.02); } }      // kepala/badan tidak pernah turun menyentuh panggung
     pvFx(dt);
     const r = dexStage.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     if (w !== pv.w || h !== pv.h) { pv.w = w; pv.h = h; pv.r.setSize(w, h, false); pv.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block'; }
@@ -5077,7 +5359,7 @@
     mBite.color.setRGB(1, 1 - 0.55 * biteHot, 1 - 0.7 * biteHot);                  // putih -> oranye saat lawan terjangkau
   }
   // gigitan cepat: jeda mengikuti kecepatan ketukan (arena = angka server; solo = 0.28 dtk). Damage per gigitan diperkecil sepadan.
-  const BITE_CD = { vosil: 0.26, velo: 0.2, carno: 0.48, spino: 0.32, parasaur: 0.26, hunter: 0.4 };
+  const BITE_CD = { vosil: 0.26, velo: 0.2, carno: 0.48, spino: 0.32, parasaur: 0.26, hunter: 0.4, mammoth: 0.52, lion: 0.24 };
   let atkLen = 0.35, atkBuf = 0;
   const biteCd = () => (arenaOn ? (BITE_CD[save.char] || 0.26) * 1.04 : curChar.ranged ? 0.38 : 0.28);
   // kejar otomatis: saat gigit ditekan dan musuh ada dalam jarak kunci, pemain maju sendiri sampai musuh masuk jangkauan gigit

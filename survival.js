@@ -1357,86 +1357,108 @@
   const HU = { R: 0.62, ARC: 1.8 };                                                  // busur: jari-jari & sudut lengkung
   HU.tipY = HU.R * Math.sin(HU.ARC / 2); HU.tipZ = HU.R - HU.R * Math.cos(HU.ARC / 2);
   const hv = { d: new THREE.Vector3(), p: new THREE.Vector3(), e: new THREE.Vector3(), f: new THREE.Vector3(), q: new THREE.Quaternion(), dn: new THREE.Vector3(0, -1, 0), nock: new THREE.Vector3(), eu: new THREE.Euler() };
-  function makeHunter(p) {
+  function makeHunter(p) {                                                                             // manusia purba ala Tarzan: kulit hewan, rambut panjang, bertelanjang dada
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const M = (c) => smoothStd(c);
-    const shirt = M(p.body), shirtD = M(0x1d474b), pants = M(p.dark), pantsD = M(0x2f2e1b), skin = M(p.light), hair = M(p.spike), boot = M(0x5a3a1e), leather = M(0x6b4423), gold = M(0xc9a24a);
-    const steel = M(0xb9c2c9), feather = M(0xd94a3a), wood = M(0x8a5a2b), woodD = M(0x5e3b1b), strM = std(0xf1ead2, { flatShading: false }), logo = M(0xe8f6f3);
+    const fur = M(p.body), spot = M(p.dark), skin = M(p.light), skinD = M(0xb07a4c), skinL = M(0xdfae7c), hair = M(p.spike), hide = M(0x7a4d2a), bone = M(0xeee6d0), leather = M(0x5e3b1b);
+    const stone = M(0x9aa0a6), feather = M(0xd94a3a), featherY = M(0xe8c44a), wood = M(0x7a5230), woodD = M(0x4f321a), strM = std(0xe9dfc4, { flatShading: false });
     const white = std(p.eye, { flatShading: false }), black = std(p.pupil, { flatShading: false }), mouthM = M(0x4a1414), tongue = M(0xd9656b);
     const part = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || body).add(m); return m; };
     const ball = (r, mat, sx, sy, sz, x, y, z, parent, seg) => { const m = part(new THREE.SphereGeometry(r, seg || 12, seg ? Math.max(5, seg - 3) : 9), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };
     const cyl = (rt, rb, h, mat, x, y, z, parent, seg) => part(new THREE.CylinderGeometry(rt, rb, h, seg || 9), mat, x, y, z, parent);
-    // kaki: celana kargo, sepatu bot cokelat
+    const cone = (r, h, mat, x, y, z, parent, seg) => part(new THREE.ConeGeometry(r, h, seg || 5), mat, x, y, z, parent);
+    // kaki: telanjang, hanya balut kulit di pergelangan
     const legs = [];
     for (const s of [-1, 1]) {
       const hip = new THREE.Group(); hip.position.set(s * 0.17, 0.92, 0); body.add(hip);
-      ball(0.14, pants, 1, 1, 1, 0, 0, 0, hip, 9); cyl(0.135, 0.115, 0.46, pants, 0, -0.2, 0, hip);
-      part(rbox(0.07, 0.17, 0.15), pantsD, s * 0.13, -0.22, 0, hip);                               // kantong kargo
+      ball(0.14, skin, 1, 1, 1, 0, 0, 0, hip, 9); cyl(0.135, 0.112, 0.46, skin, 0, -0.2, 0, hip);
+      ball(0.1, skinL, 0.9, 1.5, 0.9, s * 0.02, -0.12, -0.05, hip, 8);                                // otot paha
       const knee = new THREE.Group(); knee.position.set(0, -0.45, 0); hip.add(knee);
-      ball(0.115, pants, 1, 1, 1, 0, 0, 0, knee, 9); cyl(0.105, 0.092, 0.38, pants, 0, -0.19, 0, knee);
+      ball(0.112, skin, 1, 1, 1, 0, 0, 0, knee, 9); cyl(0.105, 0.085, 0.38, skin, 0, -0.19, 0, knee);
       const foot = new THREE.Group(); foot.position.set(0, -0.38, 0); knee.add(foot);
-      cyl(0.118, 0.105, 0.16, boot, 0, 0.01, 0, foot); part(rbox(0.22, 0.13, 0.4), boot, 0, -0.03, -0.07, foot);
+      cyl(0.118, 0.128, 0.13, fur, 0, 0.03, 0, foot); for (let i = 0; i < 3; i++) ball(0.025, spot, 1, 1, 1, (i - 1) * 0.07, 0.03, -0.12, foot, 5);   // balut kulit di mata kaki
+      part(rbox(0.2, 0.1, 0.34), skinD, 0, -0.04, -0.07, foot);
+      for (let i = -1; i <= 1; i++) ball(0.035, skinD, 1, 0.8, 1.2, i * 0.062, -0.05, -0.25, foot, 6);       // jari kaki
+      cyl(0.104, 0.104, 0.03, leather, 0, -0.04, -0.04, foot, 8);
       legs.push({ hip, knee, foot });
     }
-    // badan: kaus hijau-tosca berlogo, sabuk kulit berkantong
-    part(rbox(0.5, 0.3, 0.34), pants, 0, 0.99, 0);
-    const belt = cyl(0.26, 0.26, 0.07, leather, 0, 1.1, 0); belt.scale.set(1, 1, 0.72);
-    part(rbox(0.1, 0.08, 0.03), gold, 0, 1.1, -0.19);
-    for (const s of [-1, 1]) part(rbox(0.12, 0.15, 0.11), leather, s * 0.27, 1.0, -0.04);
-    part(rbox(0.62, 0.58, 0.4), shirt, 0, 1.38, 0);
-    part(rbox(0.5, 0.2, 0.34), shirtD, 0, 1.12, 0.01);                                                // ujung kaus
-    for (const s of [-1, 1]) {
-      ball(0.13, shirt, 1, 1, 1, s * 0.33, 1.57, 0, undefined, 10);
-      const lg = new THREE.TorusGeometry(0.05, 0.013, 6, 14); const l = part(lg, logo, s * 0.047, 1.43, -0.205); l.rotation.y = 0;   // logo ∞ di dada
-    }
-    cyl(0.075, 0.08, 0.12, skin, 0, 1.69, 0, undefined, 8); ball(0.1, shirtD, 1, 0.45, 1, 0, 1.65, 0, undefined, 9);
-    // tabung panah di punggung
-    const qv = new THREE.Group(); qv.position.set(0.12, 1.42, 0.28); qv.rotation.z = -0.3; qv.rotation.x = 0.12; body.add(qv);
-    cyl(0.085, 0.07, 0.6, woodD, 0, 0, 0, qv, 9); cyl(0.09, 0.09, 0.05, leather, 0, 0.27, 0, qv, 9);
-    for (let i = 0; i < 4; i++) { const ax = (i - 1.5) * 0.035, sh = cyl(0.011, 0.011, 0.34, wood, ax, 0.42, (i % 2) * 0.03 - 0.015, qv, 5); sh.rotation.z = (i - 1.5) * 0.06; ball(0.03, feather, 0.5, 2.2, 0.5, ax + (i - 1.5) * 0.012, 0.6, (i % 2) * 0.03 - 0.015, qv, 6); }
-    part(rbox(0.08, 0.62, 0.04), leather, 0.0, 1.38, 0.205).rotation.z = 0.0;                         // tali punggung
-    // kepala
+    // badan telanjang: dada bidang, perut berotot
+    ball(0.3, skin, 1.02, 1.0, 0.72, 0, 1.4, 0, undefined, 14);
+    for (const s of [-1, 1]) { ball(0.14, skinL, 1, 0.8, 0.6, s * 0.15, 1.48, -0.13, undefined, 9); ball(0.12, skin, 1, 1, 1, s * 0.37, 1.55, 0, undefined, 9); }
+    part(rbox(0.02, 0.28, 0.02), skinD, 0, 1.27, -0.215); for (let i = 0; i < 3; i++) part(rbox(0.3, 0.015, 0.02), skinD, 0, 1.2 + i * 0.07, -0.21);   // garis otot perut
+    ball(0.25, skin, 1, 0.85, 0.74, 0, 1.12, 0, undefined, 12);
+    // cawat kulit macan tutul: depan & belakang robek-robek, ikat pinggang tali
+    const flapF = part(rbox(0.36, 0.4, 0.05), fur, 0, 0.84, -0.2); flapF.rotation.x = 0.08;
+    const flapB = part(rbox(0.36, 0.4, 0.05), fur, 0, 0.84, 0.2); flapB.rotation.x = -0.08;
+    for (const z of [-0.2, 0.2]) for (let i = -1; i <= 1; i++) { const c = cone(0.07, 0.15, fur, i * 0.12, 0.57, z); c.rotation.x = Math.PI; }
+    for (const [x, y] of [[-0.1, 0.9], [0.09, 0.8], [-0.04, 0.7], [0.12, 0.93], [-0.13, 0.76]]) { ball(0.028, spot, 1, 1, 0.5, x, y, -0.228, undefined, 5); ball(0.028, spot, 1, 1, 0.5, -x, y - 0.02, 0.228, undefined, 5); }
+    for (const s of [-1, 1]) part(rbox(0.07, 0.3, 0.34), fur, s * 0.245, 0.88, 0);                       // sisi pinggul
+    const belt = cyl(0.265, 0.265, 0.06, leather, 0, 1.07, 0); belt.scale.set(1, 1, 0.74);
+    ball(0.045, leather, 1, 1, 1, 0.06, 1.07, -0.205, undefined, 6); const tl = cone(0.02, 0.2, leather, 0.12, 0.96, -0.2); tl.rotation.x = Math.PI;
+    const knife = cone(0.025, 0.2, stone, -0.27, 0.9, -0.05); knife.rotation.x = Math.PI; part(rbox(0.04, 0.09, 0.04), bone, -0.27, 1.03, -0.05);   // pisau batu di pinggang
+    // selempang kulit + jubah bulu di bahu kiri
+    const strap = part(rbox(0.1, 0.8, 0.05), fur, -0.02, 1.36, -0.226); strap.rotation.z = 0.62;
+    for (const [x, y] of [[-0.17, 1.62], [-0.07, 1.48], [0.04, 1.34], [0.14, 1.2]]) ball(0.026, spot, 1, 1, 0.5, x, y, -0.255, undefined, 5);
+    const strapB = part(rbox(0.1, 0.8, 0.05), fur, -0.02, 1.36, 0.226); strapB.rotation.z = -0.62;
+    const pelt = ball(0.18, fur, 1.15, 0.75, 1.05, -0.36, 1.66, 0, undefined, 10); pelt.rotation.z = 0.35;
+    for (const [x, y, z] of [[-0.42, 1.7, -0.08], [-0.3, 1.72, 0.08], [-0.38, 1.62, 0.1], [-0.28, 1.66, -0.1]]) ball(0.03, spot, 1, 1, 1, x, y, z, undefined, 5);
+    for (let i = 0; i < 4; i++) { const c = cone(0.045, 0.14, fur, -0.46 + i * 0.03, 1.6 - i * 0.02, (i - 1.5) * 0.07); c.rotation.z = 1.9; }   // ujung kulit menjuntai
+    // kalung taring
+    cyl(0.085, 0.09, 0.1, skin, 0, 1.69, 0, undefined, 8);
+    const nk = part(new THREE.TorusGeometry(0.115, 0.012, 5, 14), leather, 0, 1.66, 0); nk.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 7; i++) { const a = (i - 3) / 3 * 1.15, c = cone(0.022, 0.1, bone, Math.sin(a) * 0.135, 1.6 - Math.abs(a) * 0.04, -Math.cos(a) * 0.135 - 0.03); c.rotation.x = Math.PI + 0.25; }
+    // tabung panah dari kulit di punggung (bulu merah-kuning)
+    const qv = new THREE.Group(); qv.position.set(0.12, 1.4, 0.3); qv.rotation.z = -0.3; qv.rotation.x = 0.12; body.add(qv);
+    cyl(0.085, 0.07, 0.6, hide, 0, 0, 0, qv, 9); cyl(0.095, 0.095, 0.05, fur, 0, 0.27, 0, qv, 9); ball(0.03, spot, 1, 1, 1, 0.07, 0.05, -0.06, qv, 5); ball(0.03, spot, 1, 1, 1, -0.05, -0.12, -0.065, qv, 5);
+    for (let i = 0; i < 4; i++) { const ax = (i - 1.5) * 0.035, sh = cyl(0.011, 0.011, 0.34, wood, ax, 0.42, (i % 2) * 0.03 - 0.015, qv, 5); sh.rotation.z = (i - 1.5) * 0.06; ball(0.03, i % 2 ? feather : featherY, 0.5, 2.2, 0.5, ax + (i - 1.5) * 0.012, 0.6, (i % 2) * 0.03 - 0.015, qv, 6); }
+    // kepala: wajah garang, janggut tipis, ikat kepala + bulu, rambut PANJANG sampai punggung
     const headPivot = new THREE.Group(); headPivot.position.set(0, 1.62, 0); body.add(headPivot);
     ball(0.24, skin, 1, 1.05, 1, 0, 0.2, 0, headPivot, 14);
+    ball(0.17, hair, 1, 0.5, 0.55, 0, -0.04, -0.12, headPivot, 9);                                   // janggut
     for (const s of [-1, 1]) {
-      ball(0.05, skin, 0.6, 1, 1, s * 0.235, 0.19, 0.01, headPivot, 8);                              // telinga
+      ball(0.05, skin, 0.6, 1, 1, s * 0.235, 0.19, 0.01, headPivot, 8);
       ball(0.056, white, 1, 1.1, 0.6, s * 0.09, 0.22, -0.205, headPivot, 10);
       ball(0.032, black, 1, 1.1, 0.6, s * 0.092, 0.22, -0.238, headPivot, 8);
-      const br = part(rbox(0.13, 0.032, 0.045), hair, s * 0.09, 0.295, -0.205, headPivot); br.rotation.z = s * 0.28;   // alis menukik: tegas
+      const br = part(rbox(0.14, 0.04, 0.05), hair, s * 0.09, 0.295, -0.208, headPivot); br.rotation.z = s * 0.3;
+      const lock = ball(0.065, hair, 1, 3.4, 1, s * 0.225, 0.04, -0.03, headPivot, 7); lock.rotation.z = s * 0.1;   // rambut samping
     }
-    const nose = part(new THREE.ConeGeometry(0.03, 0.075, 5), skin, 0, 0.165, -0.24, headPivot); nose.rotation.x = -1.45;
-    const mouth = new THREE.Group(); mouth.position.set(0, 0.085, -0.222); headPivot.add(mouth);
+    const nose = cone(0.032, 0.08, skin, 0, 0.165, -0.24, headPivot); nose.rotation.x = -1.45;
+    const mouth = new THREE.Group(); mouth.position.set(0, 0.075, -0.225); headPivot.add(mouth);
     ball(0.06, mouthM, 1.25, 0.6, 0.35, 0, 0, 0, mouth, 9); ball(0.03, tongue, 1.4, 0.5, 0.3, 0, -0.012, 0.004, mouth, 7);
-    ball(0.262, hair, 1, 0.78, 1.06, 0, 0.275, 0.03, headPivot, 12); ball(0.2, hair, 1, 1, 0.8, 0, 0.16, 0.13, headPivot, 9);       // rambut hitam
-    for (let i = 0; i < 10; i++) {                                                                      // jambul runcing
-      const a = i / 10 * Math.PI * 2, rr = 0.17, cn = part(new THREE.ConeGeometry(0.065, 0.24, 5), hair, Math.cos(a) * rr, 0.43 + (i % 2) * 0.03, Math.sin(a) * rr + 0.02, headPivot);
-      cn.rotation.z = -Math.cos(a) * 0.75; cn.rotation.x = Math.sin(a) * 0.75;
-    }
-    for (const s of [-1, 0, 1]) { const f = part(new THREE.ConeGeometry(0.05, 0.16, 5), hair, s * 0.1, 0.4, -0.2, headPivot); f.rotation.x = -1.05; f.rotation.z = -s * 0.3; }   // poni
-    // lengan (IK dua ruas): [0] kiri memegang busur, [1] kanan menarik tali
+    ball(0.262, hair, 1, 0.8, 1.08, 0, 0.275, 0.03, headPivot, 12);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, c = cone(0.07, 0.2, hair, Math.cos(a) * 0.15, 0.43, Math.sin(a) * 0.15 + 0.02, headPivot); c.rotation.z = -Math.cos(a) * 0.9; c.rotation.x = Math.sin(a) * 0.9; }   // rambut acak-acakan
+    for (const s of [-1, 0, 1]) { const f = cone(0.05, 0.16, hair, s * 0.1, 0.4, -0.2, headPivot); f.rotation.x = -1.1; f.rotation.z = -s * 0.3; }
+    const hb = part(new THREE.TorusGeometry(0.245, 0.02, 5, 20), leather, 0, 0.34, 0, headPivot); hb.rotation.x = Math.PI / 2 - 0.12;       // ikat kepala tali
+    const f1 = cyl(0.016, 0.016, 0.3, feather, 0.2, 0.46, 0.0, headPivot, 5); f1.rotation.z = -0.55; const f2 = cyl(0.016, 0.016, 0.26, featherY, 0.23, 0.42, 0.04, headPivot, 5); f2.rotation.z = -0.8;
+    const h1 = new THREE.Group(); h1.position.set(0, 0.34, 0.14); headPivot.add(h1);                                                  // rambut panjang: 3 ruas yang bisa berayun
+    ball(0.25, hair, 1, 1.5, 0.55, 0, -0.2, 0.02, h1, 10);
+    const h2 = new THREE.Group(); h2.position.set(0, -0.42, 0.02); h1.add(h2); ball(0.22, hair, 1, 1.55, 0.5, 0, -0.18, 0, h2, 10);
+    const h3 = new THREE.Group(); h3.position.set(0, -0.36, 0); h2.add(h3); ball(0.18, hair, 1, 1.5, 0.45, 0, -0.14, 0, h3, 9); cone(0.14, 0.3, hair, 0, -0.38, 0, h3, 6).rotation.x = Math.PI;
+    // lengan telanjang + gelang kulit & taring; IK dua ruas: [0] kiri memegang busur, [1] kanan menarik tali
     const arms = [], ik = [];
     for (const s of [-1, 1]) {
       const sh = new THREE.Group(); sh.position.set(s * 0.37, 1.55, 0); body.add(sh);
-      cyl(0.085, 0.075, 0.3, shirt, 0, -0.15, 0, sh, 8);
+      ball(0.09, skin, 1, 1, 1, 0, 0, 0, sh, 9); cyl(0.088, 0.075, 0.3, skin, 0, -0.15, 0, sh, 8); ball(0.08, skinL, 0.9, 1.3, 0.9, 0, -0.11, -0.03, sh, 8);
       const el = new THREE.Group(); el.position.set(0, -0.3, 0); sh.add(el);
-      ball(0.08, skin, 1, 1, 1, 0, 0, 0, el, 8); cyl(0.07, 0.06, 0.3, skin, 0, -0.15, 0, el, 8); cyl(0.074, 0.074, 0.06, leather, 0, -0.25, 0, el, 8); ball(0.078, skin, 1, 1, 1, 0, -0.33, 0, el, 9);
+      ball(0.078, skin, 1, 1, 1, 0, 0, 0, el, 8); cyl(0.07, 0.06, 0.3, skin, 0, -0.15, 0, el, 8);
+      cyl(0.082, 0.082, 0.1, fur, 0, -0.24, 0, el, 8); ball(0.02, bone, 1, 1, 1, 0.05, -0.24, -0.06, el, 5); ball(0.078, skin, 1, 1, 1, 0, -0.33, 0, el, 9);
       arms.push(sh); ik.push({ sh, el, S: new THREE.Vector3(s * 0.37, 1.55, 0), L1: 0.3, L2: 0.33 });
     }
-    // busur kayu + tali (dua ruas yang diarahkan ke ujung anak panah) + anak panah yang terpasang
+    // busur kayu kasar berbalut kulit + tali urat + anak panah berujung batu
     const bow = new THREE.Group(); bow.position.set(-0.3, 1.36, -0.55); body.add(bow);
-    const limb = part(new THREE.TorusGeometry(HU.R, 0.03, 6, 24, HU.ARC), wood, 0, 0, HU.R, bow); limb.rotation.z = -HU.ARC / 2; limb.rotation.y = Math.PI / 2;
-    cyl(0.045, 0.045, 0.2, leather, 0, 0, 0, bow, 8);
+    const limb = part(new THREE.TorusGeometry(HU.R, 0.032, 6, 24, HU.ARC), wood, 0, 0, HU.R, bow); limb.rotation.z = -HU.ARC / 2; limb.rotation.y = Math.PI / 2;
+    cyl(0.05, 0.05, 0.22, fur, 0, 0, 0, bow, 8);
     for (const s of [-1, 1]) ball(0.04, woodD, 1, 1, 1, 0, s * HU.tipY, HU.tipZ, bow, 7);
-    const mkStr = (y) => { const g = new THREE.Group(); g.position.set(0, y, HU.tipZ); bow.add(g); const m = cyl(0.007, 0.007, 1, strM, 0, -0.5, 0, g, 4); return g; };
+    const mkStr = (y) => { const g = new THREE.Group(); g.position.set(0, y, HU.tipZ); bow.add(g); cyl(0.007, 0.007, 1, strM, 0, -0.5, 0, g, 4); return g; };
     const sTop = mkStr(HU.tipY), sBot = mkStr(-HU.tipY);
     const arrow = new THREE.Group(); arrow.position.set(0, 0, HU.tipZ); bow.add(arrow);
     const sf = cyl(0.012, 0.012, 0.86, wood, 0, 0, -0.43, arrow, 5); sf.rotation.x = Math.PI / 2;
-    const hd = part(new THREE.ConeGeometry(0.03, 0.12, 5), steel, 0, 0, -0.92, arrow); hd.rotation.x = -Math.PI / 2;
+    const hd = cone(0.032, 0.12, stone, 0, 0, -0.92, arrow); hd.rotation.x = -Math.PI / 2;
     for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2, fe = part(rbox(0.012, 0.07, 0.16), feather, Math.sin(a) * 0.03, Math.cos(a) * 0.03, -0.1, arrow); fe.rotation.z = -a; }
     const tail1 = new THREE.Group(), tail2 = new THREE.Group(), tail3 = new THREE.Group(); body.add(tail1); tail1.add(tail2); tail2.add(tail3);       // kosong (agar kode umum tidak error)
     root.scale.setScalar(p.scale);
     mergeTree(root); outlineTree(root);
-    return { root, body, headPivot, jaw: mouth, arms, legs, tail1, tail2, tail3, mats: [shirt, shirtD, pants, pantsD, skin, hair, boot, leather], variant: 'hunter', hunter: { ik, bow, sTop, sBot, arrow, mouth } };
+    return { root, body, headPivot, jaw: mouth, arms, legs, tail1, tail2, tail3, mats: [fur, spot, skin, skinD, skinL, hair, hide, leather], variant: 'hunter', hunter: { ik, bow, sTop, sBot, arrow, mouth, hair: [h1, h2, h3] } };
   }
   function hunterIK(a, hx, hy, hz, px, py, pz) {                                                       // posisi tangan (ruang badan) -> sudut bahu & siku
     const d3 = hv.d.set(hx, hy, hz).sub(a.S); let d = Math.min(d3.length(), a.L1 + a.L2 - 0.006); d = Math.max(d, 0.14); d3.normalize();
@@ -1489,6 +1511,10 @@
     c.headPivot.rotation.x = approach(c.headPivot.rotation.x, hp - c.body.rotation.x * 0.6, 10);
     c.headPivot.rotation.y = hy - c.body.rotation.y * 0.5;
     H.mouth.scale.y = approach(H.mouth.scale.y, 0.3 + open * 1.3, 14);
+    const hs = Math.sin(phase * 2) * 0.5 + 0.5;                                                       // rambut panjang tertiup saat berlari / melompat / membidik ke atas
+    H.hair[0].rotation.x = approach(H.hair[0].rotation.x, -0.12 - 0.3 * r - 0.45 * a - hp * 0.3, 8) + Math.sin(t * 1.7) * 0.01;
+    H.hair[1].rotation.x = approach(H.hair[1].rotation.x, -0.1 - 0.35 * r * (0.5 + hs) - 0.5 * a, 7);
+    H.hair[2].rotation.x = approach(H.hair[2].rotation.x, -0.1 - 0.4 * r * (0.4 + hs * 1.2) - 0.55 * a, 6);
   }
 
   function setGlow(c, v, hex) {
@@ -2298,6 +2324,7 @@
     const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 5), arrowMats.s); sh.rotation.x = Math.PI / 2; sh.position.z = -0.65; g.add(sh);
     const hd = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 5), arrowMats.h); hd.rotation.x = -Math.PI / 2; hd.position.z = -1.4; g.add(hd);
     const fl = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 4), arrowMats.f); fl.rotation.x = Math.PI / 2; fl.position.z = -0.1; g.add(fl);
+    g.rotation.order = 'YXZ';                                                    // putar menghadap arah (yaw) dulu, baru miring naik/turun (pitch): benar ke segala arah
     g.visible = false; scene.add(g);
     return { g, t: 1, life: 0, vx: 0, vz: 0, vy: 0 };
   }
@@ -2306,14 +2333,13 @@
     if (!o) { if (arrows.length >= 14) return; o = mkArrow(); arrows.push(o); }
     const sp = 46, dx = -Math.sin(yaw), dz = -Math.cos(yaw), T = Math.max(0.08, dist / sp);
     o.t = 0; o.life = T; o.vx = dx * sp; o.vz = dz * sp; o.vy = ((ty === undefined ? y - 0.2 : ty) - y) / T;
-    o.g.position.set(x + dx * 0.6, y, z + dz * 0.6); o.g.rotation.set(0, yaw, 0); o.g.visible = true;
+    o.g.position.set(x + dx * 0.6, y, z + dz * 0.6); o.g.rotation.set(Math.atan2(o.vy, sp), yaw, 0); o.g.visible = true;
   }
   function updateArrows(dt) {
     for (const o of arrows) {
       if (o.t >= 1) continue;
       o.t += dt / o.life;
       o.g.position.x += o.vx * dt; o.g.position.z += o.vz * dt; o.g.position.y += o.vy * dt;
-      o.g.rotation.x = Math.atan2(o.vy, 46) * -1;
       if (o.t >= 1) { o.g.visible = false; try { emit(FX.small, o.g.position.x, o.g.position.y, o.g.position.z, 0, 1.5, 0, 0.3, 1, 0.9, 0.6, 3, 2); } catch (e) { /* abaikan */ } }
     }
   }
@@ -2623,10 +2649,18 @@
     carno: { id: 'charge', cd: 10000, windup: 250, recover: 900, shape: 'line', len: 7, width: 3.2, dmg: 18, kb: 5, dash: 6.5 },
     spino: { id: 'sweep', cd: 7000, windup: 180, recover: 350, shape: 'circle', r: 5.2, dmg: 9, kb: 4.5 },
     parasaur: { id: 'sonic', cd: 9000, windup: 160, recover: 300, shape: 'cone', r: 10, arc: 0.85, dmg: 5, kb: 2 },
-    hunter: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 }
+    hunter: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 }
   };
   const kitSkill = () => (arenaOn && typeof Arena !== 'undefined' && Arena.kits && Arena.kits[save.char] ? Arena.kits[save.char].skill : LOCAL_KITS[save.char] || LOCAL_KITS.vosil);
   const skLabel = () => { const sk = kitSkill(); return t('sk_' + (sk ? sk.id : 'roar')); };
+  // titik bidik area (Hujan Panah): lawan terdekat dalam jangkauan; kalau tidak ada, lurus ke depan pada jarak bawaan
+  function aimSpot(sk) {
+    const mx = sk.offMax || sk.off || 9; let best = null, bd = mx;
+    if (arenaOn) for (const r of Arena.remotes.values()) { if (!r.seen || !r.near) continue; const d = Math.hypot(r.x - player.x, r.z - player.z); if (d < bd) { bd = d; best = r; } }
+    else for (const p of preds) { if (p.dead || p.def.timid) continue; const d = Math.hypot(p.x - player.x, p.z - player.z); if (d < bd) { bd = d; best = p; } }
+    if (!best) return { yaw: player.yaw, d: sk.off };
+    return { yaw: faceYaw(best.x - player.x, best.z - player.z), d: Math.min(mx, Math.max(sk.offMin || 0, bd)) };
+  }
   function aimYaw() {                                                              // bidik otomatis ke lawan terdekat (jika dekat)
     let best = null, bd = 9;
     for (const r of Arena.remotes.values()) {
@@ -2636,16 +2670,18 @@
     }
     return best ? faceYaw(best.x - player.x, best.z - player.z) : player.yaw;
   }
-  function arenaSkillPress(yawOv) {
+  function arenaSkillPress(yawOv, offOv) {
     const sk = kitSkill();
     if (!sk || roarCd > 0 || player.atkCd > 0 || skillWind || stunT > 0) return;
-    if (yawOv !== undefined) player.yaw = yawOv; else if (sk.shape !== 'circle' || sk.off) player.yaw = aimYaw();
+    let off = sk.off;
+    if (yawOv !== undefined) player.yaw = yawOv; else if (sk.off) { const sp = aimSpot(sk); player.yaw = sp.yaw; off = sp.d; } else if (sk.shape !== 'circle') player.yaw = aimYaw();
+    if (sk.off && offOv !== undefined) off = Math.min(sk.offMax || sk.off, Math.max(sk.offMin || sk.off, offOv));
     hero.root.rotation.y = player.yaw;                                              // langsung menghadap arah serangan (tanpa menunggu putaran halus)
     roarCd = sk.cd / 1000;
     player.atkCd = Math.max(player.atkCd, (sk.windup + sk.recover) / 1000);          // terkunci selama persiapan + pemulihan (kelemahan tiap skill)
-    skillWind = { t: sk.windup / 1000, sk, yaw: player.yaw, ox: player.x, oz: player.z };
-    if (sk.off) zoneMark(player.x - Math.sin(player.yaw) * sk.off, player.z - Math.cos(player.yaw) * sk.off, sk.r, sk.windup / 1000, true);
-    if (arenaOn) Arena.skill(player.yaw);
+    skillWind = { t: sk.windup / 1000, sk, yaw: player.yaw, ox: player.x, oz: player.z, off };
+    if (sk.off) zoneMark(player.x - Math.sin(player.yaw) * off, player.z - Math.cos(player.yaw) * off, sk.r, sk.windup / 1000, true);
+    if (arenaOn) Arena.skill(player.yaw, sk.off ? off : undefined);
     skAnim = { id: sk.id, t: 0, dur: sk.windup / 1000 + 0.32 };                  // gerak serangan dino (pose khas tiap skill)
   }
 
@@ -2656,7 +2692,7 @@
   function aimBegin(e) {
     if (!aimReady()) return false;
     const sk = kitSkill(), r = btnRoar.getBoundingClientRect();
-    aim.cx = r.left + r.width / 2; aim.cy = r.top + r.height / 2; aim.moved = false; aim.yaw = sk.shape === 'circle' && !sk.off ? player.yaw : aimYaw(); aim.shape = sk.shape; aim.off = sk.off || 0;
+    aim.cx = r.left + r.width / 2; aim.cy = r.top + r.height / 2; aim.moved = false; if (sk.off) { const sp = aimSpot(sk); aim.yaw = sp.yaw; aim.off = sp.d; } else { aim.yaw = sk.shape === 'circle' ? player.yaw : aimYaw(); aim.off = 0; } aim.shape = sk.shape; aim.sk = sk;
     const geo = sk.shape === 'line' ? teleGeo.line : sk.shape === 'cone' ? coneGeo(sk.arc) : teleGeo.circle;
     const m = new THREE.Mesh(sk.shape === 'line' ? lineGeoFor(sk.len) : geo, teleMapMat(teleTex[sk.shape] || teleTex.circle, 0xeceff1, 0.6)), f = new THREE.Mesh(geo, teleMat(0xeceff1, 0.1));
     m.renderOrder = 4; f.renderOrder = 3;
@@ -2671,27 +2707,28 @@
     aim.moved = true;
     const sn = Math.sin(camYaw), cs = Math.cos(camYaw);
     aim.yaw = faceYaw(cs * dxs + sn * dys, -sn * dxs + cs * dys);                   // layar atas = arah kamera
+    if (aim.off && aim.sk) { const lo = aim.sk.offMin || aim.sk.off, hi = aim.sk.offMax || aim.sk.off; aim.off = lo + (hi - lo) * Math.min(1, Math.max(0, (Math.hypot(dxs, dys) - 16) / 110)); }   // jarak jari dari tombol = jarak titik jatuh
   }
   function aimEnd(fire) {
     if (!aim.on) return;
-    const y = aim.yaw; aimClear();
-    if (fire) arenaSkillPress(y);
+    const y = aim.yaw, o = aim.off; aimClear();
+    if (fire) arenaSkillPress(y, aim.sk && aim.sk.off ? o : undefined);
   }
-  function fireSkill(sk, yaw, ox, oz) {                                                    // efek di sisi saya saat persiapan selesai (kerusakan ditentukan server)
+  function fireSkill(sk, yaw, ox, oz, off) {                                                    // efek di sisi saya saat persiapan selesai (kerusakan ditentukan server)
     const gy = player.gy || 0;
     shake = Math.max(shake, 0.6);
     GameAudio.sfx.dino(save.char === 'vosil' ? 'carno' : save.char, sk.id === 'sonic' ? 'call' : 'attack', 1.5);
     if (sk.shape === 'circle' && !sk.off) { roarR = sk.r; roarT = 0; }
     if (sk.id === 'roar') showDmg(player.x, gy + player.y + 3.0 * scaleNow / 1.1, player.z, t('roar_pop'), 'crit', 1.3);
     if (sk.dash) dashS = { left: 0.22, dx: -Math.sin(yaw), dz: -Math.cos(yaw), v: sk.dash / 0.22 };
-    skillFx(sk.id, ox !== undefined ? ox : player.x, oz !== undefined ? oz : player.z, yaw, { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: sk.off || 0 }, true);
+    skillFx(sk.id, ox !== undefined ? ox : player.x, oz !== undefined ? oz : player.z, yaw, { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: off !== undefined ? off : sk.off || 0 }, true);
     starBurst(player.x, gy + player.y + 1.4 * scaleNow / 1.1, player.z, 8, 'gain');
   }
   // mode solo: kerusakan skill dihitung di sini (di arena ditentukan server)
-  function soloSkillHit(sk, yaw, ox, oz) {
+  function soloSkillHit(sk, yaw, ox, oz, offArg) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), mult = 1.5 * (1 + 0.3 * (player.level - 1)) * (1 + bmods().dmg);
     let hit = 0;
-    if (sk.off) { ox -= Math.sin(yaw) * sk.off; oz -= Math.cos(yaw) * sk.off; }                      // area di depan pemain
+    if (sk.off) { const of = offArg !== undefined ? offArg : sk.off; ox -= Math.sin(yaw) * of; oz -= Math.cos(yaw) * of; }                      // area di depan pemain
     for (const p of preds.slice()) {
       if (p.dead) continue;
       const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz) || 1, rad = 0.5 * p.def.scale;
@@ -2722,7 +2759,7 @@
       if (skillWind) aimClear();
       else { { const ax = player.x - Math.sin(aim.yaw) * (aim.off || 0), az = player.z - Math.cos(aim.yaw) * (aim.off || 0); aim.mesh.position.set(ax, heightAt(ax, az) + 0.3, az); } aim.mesh.rotation.y = aim.yaw; const pu = Math.sin(clock * 6); aim.mesh.material.opacity = 0.6 + 0.12 * pu; aim.fill.material.opacity = 0.1 + 0.04 * pu; aim.fill.position.copy(aim.mesh.position); aim.fill.rotation.y = aim.yaw; if (aim.shape === 'circle') aim.mesh.rotation.y = clock * 0.9; }
     }
-    if (skillWind) { skillWind.t -= dt; if (skillWind.t <= 0) { const w = skillWind; skillWind = null; fireSkill(w.sk, w.yaw, w.ox, w.oz); if (!arenaOn) soloSkillHit(w.sk, w.yaw, w.ox, w.oz); } }
+    if (skillWind) { skillWind.t -= dt; if (skillWind.t <= 0) { const w = skillWind; skillWind = null; fireSkill(w.sk, w.yaw, w.ox, w.oz, w.off); if (!arenaOn) soloSkillHit(w.sk, w.yaw, w.ox, w.oz, w.off); } }
     if (dashS) {
       const step = Math.min(dashS.left, dt); dashS.left -= dt;
       player.x += dashS.dx * dashS.v * step; player.z += dashS.dz * dashS.v * step;
@@ -2778,7 +2815,7 @@
     invuln: 0, atkT: -1, atkCd: 0, atkHit: false, lastDmg: 99, level: 1, xp: 0, counterT: 0
   };
   // dino yang bisa dimainkan: kelebihan dan kekurangan masing-masing
-  const HUNTER_PAL = { body: 0x2f7f80, dark: 0x4b4a2c, light: 0xe0a874, spike: 0x15110f, eye: 0xffffff, pupil: 0x111111 };
+  const HUNTER_PAL = { body: 0xb9783a, dark: 0x3a2414, light: 0xcf9867, spike: 0x2a1a10, eye: 0xffffff, pupil: 0x111111 };
   const LOCAL_BITE = { hunter: { reach: 8.5, arc: 0.3, ranged: 1 } };          // sama dengan KITS.hunter.bite di server
   const PLAYABLES = {
     vosil: { name: 'Vosil', get info() { return t('info.vosil'); }, scale: 1.1, pal: PAL_PLAYER, speed: 1, bite: 1, armor: 1, stam: 1, thirst: 1 },
@@ -4092,7 +4129,7 @@
     carno: { st: [3, 5, 1, 3], bite: { dmg: 5.6, cd: 480 }, sk: { id: 'charge', cd: 10000, windup: 250, dmg: 18, shape: 'line', len: 7, width: 3.2 } },
     spino: { st: [5, 3, 3, 2], bite: { dmg: 3.2, cd: 320 }, sk: { id: 'sweep', cd: 7000, windup: 180, dmg: 9, shape: 'circle', r: 5.2 } },
     parasaur: { st: [2, 1, 5, 4], bite: { dmg: 2.1, cd: 260 }, sk: { id: 'sonic', cd: 9000, windup: 160, dmg: 5, shape: 'cone', r: 10 } },
-    hunter: { st: [1, 4, 3, 5], bite: { dmg: 3, cd: 400 }, sk: { id: 'rain', cd: 16000, windup: 600, dmg: 20, shape: 'circle', r: 6, off: 9 } }
+    hunter: { st: [1, 4, 3, 5], bite: { dmg: 3, cd: 400 }, sk: { id: 'rain', cd: 16000, windup: 600, dmg: 20, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14 } }
   };
 
   // ikon skill bergaya dinosaurus (SVG buatan sendiri, ringan, satu warna mengikuti tema)
@@ -4228,7 +4265,7 @@
   }
   const dexEl = $('dex');
   let dexId = 'vosil', dexTab = 'sk';
-  function dexArea(sk) { return sk.off ? t('dx_zone', { r: sk.r, o: sk.off }) : t('dx_' + sk.shape, { r: sk.r, l: sk.len, w: sk.width }); }
+  function dexArea(sk) { return sk.off ? t('dx_zone', { r: sk.r, o: sk.offMin ? sk.offMin + '–' + sk.offMax : sk.off }) : t('dx_' + sk.shape, { r: sk.r, l: sk.len, w: sk.width }); }
   function renderDex() {
     const c = PLAYABLES[dexId], d = DEX[dexId], col = (id) => '#' + PLAYABLES[id].pal.body.toString(16).padStart(6, '0');
     $('dexList').innerHTML = Object.keys(PLAYABLES).map((id) => '<button type="button" class="dxi' + (id === dexId ? ' sel' : '') + '" data-d="' + id + '"><i style="background:' + col(id) + '"></i><span>' + esc(PLAYABLES[id].name) + '<small>' + esc(t('dx_role_' + id)) + '</small></span></button>').join('');

@@ -88,7 +88,7 @@ export const KITS = {
     skill: { id: 'sonic', cd: 9000, windup: 160, recover: 300, shape: 'cone', r: 10, arc: 0.85, dmg: 5, kb: 1.5, slow: 0.45, slowMs: 2500 } },
   // Pemburu: panah jarak jauh (hanya SATU target terdekat di garis bidik sempit), rapuh di jarak dekat. Ulti = Hujan Panah: area lingkaran 9 m di depan.
   hunter: { bite: { dmg: 3.0, cd: 400, reach: 8.5, arc: 0.3, ranged: 1 },
-    skill: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 } },
+    skill: { id: 'rain', cd: 16000, windup: 600, recover: 500, shape: 'circle', r: 6, off: 9, offMin: 3, offMax: 14, dmg: 20, kb: 2, slow: 0.4, slowMs: 2500 } },
 };
 // ---- NPC dunia bersama: dijalankan server, sama untuk semua pemain ----
 // kind: hunter (pemburu tunggal) | pack (berkelompok, mengincar yang nyawanya paling tipis) | guard (menjaga titik, membalas keras) | ambush (diam lalu menerkam)
@@ -322,8 +322,10 @@ export class ArenaCore {
     a.atkReady = Math.max(a.atkReady, a.lockUntil);
     if (sk.dash) a.dashUntil = t + sk.windup + 500;
     if (typeof m.yaw === 'number' && Number.isFinite(m.yaw)) a.yaw = m.yaw;
-    const shape = { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: sk.off || 0 };
-    this.pending.push({ a, sk, yaw: a.yaw, ox: a.x, oz: a.z, at: t + sk.windup });
+    let off = sk.off || 0;                                           // skill area di depan: pemain boleh memilih jarak titik jatuh (dibatasi offMin..offMax)
+    if (off && typeof m.d === 'number' && Number.isFinite(m.d)) off = Math.min(sk.offMax || off, Math.max(sk.offMin || off, m.d));
+    const shape = { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: r1(off * 10) / 10 };
+    this.pending.push({ a, sk, yaw: a.yaw, ox: a.x, oz: a.z, off, at: t + sk.windup });
     this.broadcast({ t: 'S', id: a.id, s: sk.id, w: sk.windup, yaw: r1(a.yaw * 100) / 100, x: r1(a.x), z: r1(a.z), sh: shape }, a.id);
     this.dirty = true;
   }
@@ -331,7 +333,7 @@ export class ArenaCore {
     const a = sp.a, sk = sp.sk;
     if (!a.alive || !this.players.has(a.id)) return;
     const dx = -Math.sin(sp.yaw), dz = -Math.cos(sp.yaw);          // arah depan model
-    const cx = sk.off ? sp.ox + dx * sk.off : sk.shape === 'circle' ? a.x : sp.ox, cz = sk.off ? sp.oz + dz * sk.off : sk.shape === 'circle' ? a.z : sp.oz;
+    const cx = sk.off ? sp.ox + dx * sp.off : sk.shape === 'circle' ? a.x : sp.ox, cz = sk.off ? sp.oz + dz * sp.off : sk.shape === 'circle' ? a.z : sp.oz;
     for (const q of this.everyone()) {
       if (q.id === a.id || !q.alive || !q.ready) continue;
       const body = STATS[q.char].scale * LV1 * 0.9, rx = q.x - cx, rz = q.z - cz, dist = Math.hypot(rx, rz);

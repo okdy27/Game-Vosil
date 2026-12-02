@@ -113,7 +113,7 @@ const Arena = (() => {
   const nb = (id) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'nb', id })); };
   const tp = (k, x, z) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'tp', k, x: +x.toFixed(2), z: +z.toFixed(2) })); };
   const emote = (e) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'e', e })); };
-  const skill = (yaw) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'k', yaw: +yaw.toFixed(3) })); };
+  const skill = (yaw, d) => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify(d === undefined ? { t: 'k', yaw: +yaw.toFixed(3) } : { t: 'k', yaw: +yaw.toFixed(3), d: +d.toFixed(2) })); };
   const roar = () => { if (st.on && st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'r' })); };
 
   function leave() { const ws = st.ws; reset(); try { ws && ws.close(); } catch (e) { /* abaikan */ } }

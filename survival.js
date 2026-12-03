@@ -1681,7 +1681,8 @@
     const r = c.runS = approach(c.runS === undefined ? run : c.runS, run, 9), a = c.airS = approach(c.airS === undefined ? 0 : c.airS, air ? 1 : 0, 14);
     const ph = phase * (M ? 0.78 : 1), amp = M ? 0.5 : 0.82;
     // singa: berjalan = langkah menyilang; berlari = GALOP (melompat): kedua kaki depan menjulur bersamaan, lalu kedua kaki belakang menyusul, tubuh melengkung & melayang
-    const G = M ? 0 : smooth01((r - 0.5) / 0.35) * (1 - a), g = phase * 0.8;
+    const gt = c.galT = approach(c.galT === undefined ? (c.gallop ? 1 : 0) : c.galT, c.gallop ? 1 : 0, 5);   // galop hanya saat LARI (sprint); berjalan tetap langkah menyilang
+    const G = M ? 0 : smooth01(gt) * smooth01((r - 0.5) / 0.3) * (1 - a), g = phase * 0.8;
     const mix = (w, x) => w * (1 - G) + x * G;
     for (let i = 0; i < 2; i++) {                                                   // langkah menyilang: kaki belakang kiri bersama kaki depan kanan
       const Lg = c.legs[i], A = c.arms[i], pl = ph + i * Math.PI, pa = pl + Math.PI;
@@ -2393,6 +2394,7 @@
       v.sc += (want - v.sc) * Math.min(1, dt * 5);
       const spd = Math.hypot(r.vx, r.vz);
       v.phase += (spd * 1.5 + 1.2) * dt * (spd > 0.4 ? 1 : 0.3);
+      v.c.gallop = spd > 10.2 ? 1 : 0;                                    // pemain lain: galop hanya bila kecepatannya setara lari (sprint)
       const gnd = heightAt(r.x, r.z), air = r.y - gnd > 0.35 && !r.sw;
       v.c.root.scale.setScalar(v.sc);
       v.c.root.position.set(r.x, r.y, r.z);
@@ -4748,6 +4750,7 @@
     btnRoar.addEventListener('pointerup', () => { btnRoar.classList.remove('on'); aimEnd(true); });
     btnRoar.addEventListener('pointercancel', () => { btnRoar.classList.remove('on'); aimEnd(false); });
   }
+  let sprintNow = false;                                                 // sedang berlari (sprint)? dipakai animasi galop singa
   let sprintLatch = false, sprintIdle = 0;                              // lari sekali ketuk: aktif sampai tenaga habis (ketuk lagi untuk berhenti)
   const setLatch = (on) => { sprintLatch = on; sprintIdle = 0; if (btnSprint) btnSprint.classList.toggle('latch', on); };
   if (btnSprint) {
@@ -5883,6 +5886,7 @@
     if (player.stamina <= 0) player.exhausted = true;
     else if (player.stamina >= 25) player.exhausted = false;
     const sprinting = wantSprint && !player.exhausted && player.stamina > 0;
+    sprintNow = sprinting && mag > 0.2;
     if (swimming) { /* tenaga diatur di blok renang */ }
     else if (sprinting) player.stamina = Math.max(0, player.stamina - 28 * curChar.stam * dt);
     else player.stamina = Math.min(100, player.stamina + (mag > 0.2 ? 12 : 22) * dt);
@@ -6277,6 +6281,7 @@
     } else {
       hero.root.rotation.z = 0;
       hero.root.rotation.y = player.yaw;
+      hero.gallop = sprintNow ? 1 : 0;
       poseCreature(hero, phase, run, air, player.vy, player.atkT >= 0 ? clamp(player.atkT / atkLen, 0, 1) : -1, clock, skAnim ? { id: skAnim.id, p: skAnim.t / skAnim.dur } : null);
       if (swimBlend > 0.01) applySwim(hero, swimBlend, spd, clock);
       tiltToGround(hero.root, player.x, player.z, player.yaw, 0.9 * scaleNow / 1.1, dt, swimBlend > 0.3 || lastWet || air || onPlat);

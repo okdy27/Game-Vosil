@@ -1,5 +1,5 @@
 /* base.js - Vosil Base (Fase 1): basis pribadi di grid isometrik. Tata letak disimpan ke server (ID perangkat anonim) + cadangan di perangkat.
- * Aturan (ukuran, batas jumlah, tabrakan) dibaca dari server/base-config.js & server/base-logic.js - sama persis dengan yang dipakai server untuk validasi. */
+ * Aturan (ukuran, batas jumlah, tabrakan) dibaca dari base-config.js & base-logic.js - sama persis dengan yang dipakai server untuk validasi. */
 const BaseView = (() => {
   'use strict';
   const V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
@@ -15,7 +15,7 @@ const BaseView = (() => {
 
   function init() {
     if (loading) return loading;
-    loading = Promise.all([import('./server/base-config.js?v=' + V), import('./server/base-logic.js?v=' + V)]).then(([c, l]) => { cfg = c; logic = l; });
+    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V)]).then(([c, l]) => { cfg = c; logic = l; });
     loading.catch(() => { loading = null; });
     return loading;
   }
@@ -178,7 +178,7 @@ const BaseView = (() => {
     $('bvOk').addEventListener('click', confirm); $('bvCancel').addEventListener('click', cancel); $('bvMove').addEventListener('click', move); $('bvDel').addEventListener('click', del); $('bvRot').addEventListener('click', rotate);
   }
   async function open() {
-    try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_no3d'); } catch (x) { /* abaikan */ } return; }
+    try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
     S.on = true; wire(); ensure3d(); load(); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
   function close() { S.on = false; cancel && S.held && cancel(); clearTimeout(S.saveT); if (S.status === 'saving') push(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }

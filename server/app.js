@@ -25,7 +25,7 @@ const SCHEMA = [
 ];
 
 import { signTicket } from './ticket.js';
-import { validate as validateBase } from './base-logic.js';
+import { validate as validateBase } from '../base-logic.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {

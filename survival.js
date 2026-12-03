@@ -2178,17 +2178,30 @@
     compy: { pt: 'velo', sc: 0.5, pal: { body: 0x9ccc65, dark: 0x558b2f, light: 0xf0f4c3, spike: 0xff7043, eye: 0xffee58, pupil: 0x111111 } },
     micro: { pt: 'velo', sc: 0.45, pal: { body: 0x283593, dark: 0x1a237e, light: 0x90caf9, spike: 0x4dd0e1, eye: 0xffee58, pupil: 0x111111 } },
     allo: { pt: 'carno', sc: 1.7, pal: { body: 0xb5651d, dark: 0x5d3410, light: 0xf3d9b1, spike: 0x3e2723, eye: 0xffc107, pupil: 0x111111 } },
-    argen: { pt: 'brachio', sc: 2.4 }
+    argen: { pt: 'brachio', sc: 2.4 },
+    // NPC "Liar": versi NPC dari tiap karakter yang bisa dimainkan - bentuk sama, warna beda (gelap + mata merah) + cincin merah di tanah + nama merah
+    nvosil: { play: 'vosil', pal: { body: 0x7b3fa0, dark: 0x4a2368, light: 0xd1b3e6, spike: 0xff5252, eye: 0xff3d3d, pupil: 0x111111 } },
+    nvelo: { play: 'velo', pal: { body: 0x2d4a7a, dark: 0x1a2c4d, light: 0x9db8e0, spike: 0xff5252, eye: 0xff3d3d, pupil: 0x111111 } },
+    ncarno: { play: 'carno', pal: { body: 0x3f3f4a, dark: 0x1f1f27, light: 0x9a9aa8, spike: 0xff5252, eye: 0xff3d3d, pupil: 0x111111 } },
+    nspino: { play: 'spino', pal: { body: 0x8e2a3a, dark: 0x4f1420, light: 0xe0a0aa, spike: 0xffb300, eye: 0xff3d3d, pupil: 0x111111 } },
+    nparasaur: { play: 'parasaur', pal: { body: 0x4a3f7a, dark: 0x2a2250, light: 0xb9b1e0, spike: 0xff5252, eye: 0xff3d3d, pupil: 0x111111 } },
+    nhunter: { play: 'hunter', pal: { body: 0x3f5f4a, dark: 0x1f2e24, light: 0x7fa08a, spike: 0x15201a, eye: 0xff3d3d, pupil: 0x111111 } },
+    nmammoth: { play: 'mammoth', pal: { body: 0xb8c4d6, dark: 0x6d7a90, light: 0xe3eaf5, spike: 0x3c4658, eye: 0xff3d3d, pupil: 0x111111 } },
+    nlion: { play: 'lion', pal: { body: 0x4a4a52, dark: 0x26262b, light: 0x8d8d99, spike: 0x15151a, eye: 0xff3d3d, pupil: 0x111111 } }
   };
+  const isFoe = (char) => !!(NPC_LOOK[char] && NPC_LOOK[char].play);                     // NPC Liar (versi NPC karakter pemain)
+  function npcScale(char) { const L = NPC_LOOK[char]; if (!L) return 1; if (L.play) return PLAYABLES[L.play].scale; return L.sc || PTYPES[L.pt].scale; }
   function npcModel(char) {
+    const L0 = NPC_LOOK[char];
+    if (L0 && L0.play) { const P = PLAYABLES[L0.play], c = makeCreature(Object.assign({ scale: P.scale, variant: P.variant }, L0.pal)); return { c, sc: P.scale }; }
     const L = NPC_LOOK[char] || NPC_LOOK.raptor, def = PTYPES[L.pt], pal = L.pal || def.pal, sc = L.sc || def.scale;
     const c = def.model === 'trike' ? makeTrike(pal, sc) : def.model ? makeQuad(pal, sc, def.model) : makeCreature(Object.assign({ scale: sc, variant: def.variant }, pal));
     return { c, sc };
   }
-  function nameSprite(txt) {
+  function nameSprite(txt, col) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const g = cv.getContext('2d'); g.font = 'bold 30px sans-serif'; g.textAlign = 'center';
-    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(txt, 128, 42); g.fillStyle = '#fff'; g.fillText(txt, 128, 42);
+    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(txt, 128, 42); g.fillStyle = col || '#fff'; g.fillText(txt, 128, 42);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
     sp.scale.set(3.4, 0.85, 1); sp.renderOrder = 10;
     return sp;
@@ -2363,11 +2376,13 @@
       let v = remoteViews.get(r.id);
       if (!r.seen || !r.near) { if (v) { v.c.root.visible = false; v.sp.visible = false; v.hb.visible = false; if (v.sh) v.sh.visible = false; } continue; }
       if (!v) {
-        const pl = r.npc ? { scale: (NPC_LOOK[r.char] ? (NPC_LOOK[r.char].sc || PTYPES[NPC_LOOK[r.char].pt].scale) : 1) } : (PLAYABLES[r.char] || PLAYABLES.vosil);
+        const pl = r.npc ? { scale: npcScale(r.char) } : (PLAYABLES[r.char] || PLAYABLES.vosil);
         const c = r.npc ? npcModel(r.char).c : makeCreature(Object.assign({ scale: pl.scale, variant: pl.variant }, pl.pal));
-        const sp = nameSprite(r.name), sh = makeDynShadow(), hb = hpSprite();
+        const foe = r.npc && isFoe(r.char), sp = nameSprite(foe ? '☠ ' + r.name : r.name, foe ? '#ff8a80' : null), sh = makeDynShadow(), hb = hpSprite();
+        let ring = null;
+        if (foe) { ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 32), new THREE.MeshBasicMaterial({ color: 0xff3d3d, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.07; c.root.add(ring); }
         scene.add(c.root); scene.add(sp); scene.add(sh); scene.add(hb);
-        v = { c, sp, sh, hb, hp: -1, pl, phase: 0, sc: r.npc ? pl.scale : pl.scale * sizeLv(r.level, pl), name: r.name };
+        v = { c, sp, sh, hb, ring, hp: -1, pl, phase: 0, sc: r.npc ? pl.scale : pl.scale * sizeLv(r.level, pl), name: r.name };
         remoteViews.set(r.id, v);
       }
       v.c.root.visible = true; v.sp.visible = true; v.sh.visible = true; v.hb.visible = true;
@@ -2397,6 +2412,7 @@
       v.c.gallop = spd > 10.2 ? 1 : 0;                                    // pemain lain: galop hanya bila kecepatannya setara lari (sprint)
       const gnd = heightAt(r.x, r.z), air = r.y - gnd > 0.35 && !r.sw;
       v.c.root.scale.setScalar(v.sc);
+      if (v.ring) v.ring.material.opacity = 0.55 + 0.3 * Math.sin(clock * 4);
       v.c.root.position.set(r.x, r.y, r.z);
       v.c.root.rotation.z = 0; v.c.root.rotation.y = r.dyaw !== undefined ? r.dyaw : r.yaw;
       if (v.skA) { v.skA.t += dt; if (v.skA.t >= v.skA.dur) v.skA = null; }

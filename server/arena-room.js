@@ -127,7 +127,32 @@ export const NPCT = {
   allo: { name: 'Allosaurus', kind: 'territory', hp: 190, chase: 7.2, wander: 1.6, detect: 22, dmg: 13, cd: 1300, reach: 3.0, leash: 55, lv: 5 },
   argen: { name: 'Argentinosaurus', kind: 'giant', hp: 520, wander: 2.3, dmg: 12, cd: 1100, reach: 5.6, kb: 6, lv: 6 },
   para: { name: 'Parasaurolophus', kind: 'sentinel', hp: 40, wander: 1.8, flee: 7, lv: 1 },
+  // NPC "Liar": setiap karakter yang bisa dimainkan juga muncul sebagai NPC (warna beda + tanda NPC di klien). v = karakter dasar (kit skill-nya dipakai, diperlemah)
+  nvosil: { name: 'NPC Vosil', v: 'vosil', kind: 'hunter', hp: 70, chase: 7.0, wander: 2, detect: 28, dmg: 5.5, cd: 1000, reach: 2.4, lv: 3 },
+  nvelo: { name: 'NPC Velociraptor', v: 'velo', kind: 'hunter', hp: 55, chase: 8.4, wander: 2.2, detect: 28, dmg: 4.2, cd: 800, reach: 2.2, lv: 3 },
+  ncarno: { name: 'NPC Carnotaurus', v: 'carno', kind: 'hunter', hp: 100, chase: 6.6, wander: 1.8, detect: 26, dmg: 8, cd: 1300, reach: 2.8, lv: 4 },
+  nspino: { name: 'NPC Spinosaurus', v: 'spino', kind: 'hunter', hp: 130, chase: 6.2, wander: 1.6, detect: 26, dmg: 7.5, cd: 1250, reach: 3.6, lv: 4 },
+  nparasaur: { name: 'NPC Parasaur', v: 'parasaur', kind: 'hunter', hp: 90, chase: 6.8, wander: 1.8, detect: 26, dmg: 4, cd: 1000, reach: 2.4, lv: 3 },
+  nhunter: { name: 'NPC Hunter', v: 'hunter', kind: 'hunter', hp: 60, chase: 6.8, wander: 1.8, detect: 30, dmg: 4, cd: 1500, reach: 9, ranged: 1, lv: 3 },
+  nmammoth: { name: 'NPC Mammoth', v: 'mammoth', kind: 'hunter', hp: 160, chase: 5.4, wander: 1.4, detect: 24, dmg: 8.5, cd: 1500, reach: 3.2, lv: 4 },
+  nlion: { name: 'NPC Cave Lion', v: 'lion', kind: 'hunter', hp: 75, chase: 8.6, wander: 2.2, detect: 28, dmg: 4.2, cd: 800, reach: 2.4, lv: 3 },
 };
+for (const c of CHARS) STATS['n' + c] = Object.assign({}, STATS[c]);
+// Ulti NPC: damage kecil + pingsan (stun) beberapa detik, dengan jeda persiapan panjang supaya bisa dihindari. NPC lama punya skill sendiri; NPC Liar memakai kit karakternya (diperlemah).
+const NPC_SK = {
+  raptor: { id: 'pounce', cd: 15000, windup: 650, recover: 500, shape: 'line', len: 6, width: 2.6, dmg: 3, kb: 1, stun: 1000 },
+  deino: { id: 'sweep', cd: 22000, windup: 650, recover: 500, shape: 'circle', r: 4, dmg: 3, kb: 2, stun: 1000 },
+  allo: { id: 'roar', cd: 14000, windup: 800, recover: 600, shape: 'circle', r: 6.5, dmg: 4, kb: 2.5, stun: 1500 },
+};
+const NPC_STUN_MAX = 2000, NPC_STUN_IMM = 5000;         // pemain terkena stun NPC maks 2 dtk, lalu kebal stun-NPC 5 dtk (tidak bisa dikunci terus)
+const _skMemo = {};
+export function npcSkill(type) {
+  if (_skMemo[type] !== undefined) return _skMemo[type];
+  const sp = NPCT[type]; let o = null;
+  if (NPC_SK[type]) o = NPC_SK[type];
+  else if (sp && sp.v && KITS[sp.v]) { const k = KITS[sp.v].skill; o = Object.assign({}, k, { dmg: Math.max(2, Math.round(k.dmg * 0.3)), cd: Math.max(13000, Math.round(k.cd * 1.4)), windup: k.windup + 380, dash: 0, stun: 1500 }); }
+  return (_skMemo[type] = o);
+}
 export const NPC = { spawnMin: 45, spawnMax: 70, despawn: 170, respawnMs: 6000, cap: 12, hardCap: 22, packLifeMs: 75000, packEveryMs: [65000, 95000], packFirstMs: 45000 };
 const LAG_RANGE = 1.5, LAG_ARC = 0.25;  // toleransi karena data posisi lawan sedikit tertinggal
 const REVIVE_WINDOW_MS = 120000;               // pemain yang tumbang boleh dihidupkan kembali selama 2 menit
@@ -305,7 +330,10 @@ export class ArenaCore {
     if (!a.npc && a.mods.ls > 0 && a.alive) a.hp = Math.min(HP_MAX, a.hp + real * a.mods.ls);       // curi nyawa (item Gigi Raja)
     q.hp = Math.max(0, q.hp - real); q.dseq++; q.lastHurt = t; q.kbUntil = t + 600;
     let stunMs = 0;
-    if (ex && ex.stun > 0) { stunMs = q.npc ? ex.stun : Math.min(ex.stun, 1200); q.stunUntil = Math.max(q.stunUntil || 0, t + stunMs); }       // pingsan: NPC penuh, pemain dibatasi 1,2 dtk (adil)
+    if (ex && ex.stun > 0 && !(a.npc && !q.npc && (q.stunImm || 0) > t)) {
+      stunMs = q.npc ? ex.stun : Math.min(ex.stun, a.npc ? NPC_STUN_MAX : 1200); q.stunUntil = Math.max(q.stunUntil || 0, t + stunMs);
+      if (a.npc && !q.npc) q.stunImm = t + stunMs + NPC_STUN_IMM;                       // setelah pulih: kebal stun-NPC sebentar
+    }       // pingsan: NPC penuh, pemain dibatasi 1,2 dtk (adil)
     if (q.npc) { q.anger = t + 9000; q.lastAtt = a; }
     q.send(JSON.stringify({ t: 'd', by: a.id, k: kind, dmg: r1(real), hp: r1(q.hp), seq: q.dseq, x: r1(a.x), z: r1(a.z), kb: (ex && ex.kb) || 0, slow: (ex && ex.slow) || 0, slowMs: (ex && ex.slowMs) || 0, stun: stunMs }));
     a.send(JSON.stringify({ t: 'h', to: q.id, k: kind, dmg: r1(real), hp: r1(q.hp), stun: stunMs }));
@@ -354,13 +382,23 @@ export class ArenaCore {
     this.broadcast({ t: 'S', id: a.id, s: sk.id, w: sk.windup, yaw: r1(a.yaw * 100) / 100, x: r1(a.x), z: r1(a.z), sh: shape }, a.id);
     this.dirty = true;
   }
+  npcCast(n, tg, dd, sk, t) {                                        // NPC memulai ulti: tanda bahaya di tanah, kena/tidaknya ditentukan saat jeda habis
+    n.skReady = t + sk.cd; n.skUntil = t + sk.windup + sk.recover; n.atkReady = Math.max(n.atkReady, n.skUntil);
+    n.yaw = faceYaw(tg.x - n.x, tg.z - n.z); n.cs = 0;
+    const off = sk.off ? Math.min(sk.offMax || sk.off, Math.max(sk.offMin || 0, dd)) : 0;
+    const shape = { shape: sk.shape, r: sk.r || 0, len: sk.len || 0, width: sk.width || 0, arc: sk.arc || 0, off: r1(off * 10) / 10 };
+    this.pending.push({ a: n, sk, yaw: n.yaw, ox: n.x, oz: n.z, off, at: t + sk.windup });
+    this.broadcast({ t: 'S', id: n.id, s: sk.id, w: sk.windup, yaw: r1(n.yaw * 100) / 100, x: r1(n.x), z: r1(n.z), sh: shape });
+    this.dirty = true;
+  }
   resolveSkill(sp, t) {
     const a = sp.a, sk = sp.sk;
-    if (!a.alive || !this.players.has(a.id)) return;
+    if (!a.alive || (!a.npc && !this.players.has(a.id))) return;
+    if (a.npc && (t < (a.stunUntil || 0) || !this.npcs.has(a.id))) return;      // NPC yang pingsan / hilang saat persiapan: skill batal
     const dx = -Math.sin(sp.yaw), dz = -Math.cos(sp.yaw);          // arah depan model
     const cx = sk.off ? sp.ox + dx * sp.off : sk.shape === 'circle' ? a.x : sp.ox, cz = sk.off ? sp.oz + dz * sp.off : sk.shape === 'circle' ? a.z : sp.oz;
     for (const q of this.everyone()) {
-      if (q.id === a.id || !q.alive || !q.ready) continue;
+      if (q.id === a.id || !q.alive || !q.ready || (a.npc && q.npc)) continue;
       const body = STATS[q.char].scale * LV1 * 0.9, rx = q.x - cx, rz = q.z - cz, dist = Math.hypot(rx, rz);
       if (Math.abs(q.y - a.y) > 6) continue;
       let hit = false;
@@ -369,7 +407,7 @@ export class ArenaCore {
         const along = rx * dx + rz * dz, lat = Math.abs(rx * dz - rz * dx);
         hit = along >= -0.8 && along <= sk.len + LAG_RANGE && lat <= sk.width / 2 + body * 0.5 + LAG_RANGE * 0.6;
       } else if (sk.shape === 'cone') hit = dist <= sk.r + body * 0.5 + LAG_RANGE && (dist < 1.3 || Math.abs(angDiff(sp.yaw, faceYaw(rx, rz))) <= sk.arc + LAG_ARC);
-      if (hit) this.strikeTarget(a, q, sk.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, sk.id, { kb: sk.kb, slow: sk.slow, slowMs: sk.slowMs, stun: sk.stun });
+      if (hit) this.strikeTarget(a, q, a.npc ? sk.dmg * (1 + this.diff() * 0.2) : sk.dmg * lvDmg(a.level) * (1 + a.mods.dmg + this.rage(a, t)), t, sk.id, { kb: sk.kb, slow: sk.slow, slowMs: sk.slowMs, stun: sk.stun });
     }
     this.dirty = true;
   }
@@ -407,7 +445,7 @@ export class ArenaCore {
     for (const q of this.players.values()) if (q.id !== exceptId && q.ready) { try { q.send(s); } catch (e) { /* abaikan */ } }
   }
 
-  dropNpc(n) { if (!this.npcs.delete(n.id)) return; this.broadcast({ t: 'l', id: n.id, npc: 1 }); this.dirty = true; }
+  dropNpc(n) { if (!this.npcs.delete(n.id)) return; this.pending = this.pending.filter((s) => s.a.id !== n.id); this.broadcast({ t: 'l', id: n.id, npc: 1 }); this.dirty = true; }
   spawnNpc(t, type, o = {}) {
     const ps = [...this.players.values()].filter((p) => p.ready && p.alive); if (!ps.length) return null;
     const ambient = [...this.npcs.values()].filter((n) => !n.pack).length;
@@ -425,7 +463,7 @@ export class ArenaCore {
     if (!found) return null;
     const id = 'n' + (this.nextNpc++), hpm = Math.round(sp.hp * (1 + this.diff() * 0.5));
     const n = { id, npc: true, type, kind: sp.kind, sp, name: sp.name, char: type, level: sp.lv, fr: ['scav', 'healer', 'sentinel'].includes(sp.kind), ready: true, alive: true, x, y: base.y, z, yaw: 0, vx: 0, vz: 0, atk: -1, sw: 0, hp: hpm, maxHp: hpm,
-      dseq: 0, lastHurt: 0, kbUntil: 0, hitGap: new Map(), kills: 0, send: () => {}, atkReady: t + 1200, wanderT: 0, wyaw: ang, hx: x, hz: z, phase: 'idle', until: 0, anger: 0, alertAt: 0, pack: o.pack || 0, idx: o.idx || 0, bornAt: t, cs: 0, hd: undefined, wst: 'walk', leaving: false, fleeing: false, avs: 0 };
+      dseq: 0, lastHurt: 0, kbUntil: 0, hitGap: new Map(), kills: 0, send: () => {}, atkReady: t + 1200, wanderT: 0, wyaw: ang, hx: x, hz: z, phase: 'idle', until: 0, anger: 0, alertAt: 0, pack: o.pack || 0, idx: o.idx || 0, bornAt: t, cs: 0, hd: undefined, wst: 'walk', leaving: false, fleeing: false, avs: 0, skReady: t + 5000 + this.rnd() * 9000, skUntil: 0, fs: null, stunImm: 0 };
     this.npcs.set(id, n); this.broadcast({ t: 'j', p: this.card(n) }); this.dirty = true; return n;
   }
   diff() { return Math.min(1, Math.max(0, (this.now() - this.born) / 360000)); }       // 0 -> 1 selama 6 menit: musuh makin tangguh
@@ -450,6 +488,9 @@ export class ArenaCore {
     this.npcSpawnAt = t + 1200;
     const young = ps.reduce((m, p) => Math.min(m, p.bornT ? t - p.bornT : 1e9), 1e9);                // umur pemain TERBARU (bukan umur ruangan): musuh berat baru muncul setelah pemain sempat berkembang
     const want = { raptor: Math.min(5, 1 + P + Math.floor(d * 2)), compy: 2, micro: 1, para: 1, anky: 1, spinoa: Math.min(el, young) > 90000 ? 1 : 0, allo: Math.min(el, young) > 150000 ? 1 : 0, argen: Math.min(el, young) > 240000 ? 1 : 0 };
+    const vt = Object.keys(NPCT).filter((k) => NPCT[k].v), haveV = [...this.npcs.values()].filter((q) => q.sp.v).length;
+    const wantV = Math.min(Math.min(el, young) > 40000 ? 4 : 0, 1 + Math.floor(d * 2) + (P >= 3 ? 1 : 0));        // NPC Liar (karakter pemain versi NPC): 1-4 sekaligus
+    if (haveV < wantV) { const free = vt.filter((k) => this.count(k) === 0); if (free.length && this.spawnNpc(t, free[Math.floor(this.rnd() * free.length)])) return; }
     for (const type of Object.keys(want)) if (this.count(type) < want[type]) { const o = (NPCT[type].kind === 'scav' || NPCT[type].kind === 'healer' || NPCT[type].kind === 'sentinel') ? { d: 28 + this.rnd() * 14 } : {}; if (this.spawnNpc(t, type, o)) break; }
   }
   stepNpcs(t) {
@@ -482,6 +523,39 @@ export class ArenaCore {
         if (n.wst === 'walk') { spd = v; dx = Math.cos(n.wyaw); dz = Math.sin(n.wyaw); }
       };
       const bite = (tg, dmg, kb) => { if (t >= n.atkReady && tg) { n.atkReady = t + sp.cd; n.atk = 0; this.strikeTarget(n, tg, dmg * (1 + diff * 0.2), t, 'bite', { kb }); } };
+      let lock = false;                                                    // true: badan tetap menghadap lawan saat mundur / mengitari
+      // gaya bertarung alami: maju - serang - mundur selangkah - mengitari - maju lagi (bukan sekadar mengejar lalu diam). Ulti bila siap & dalam jangkauan.
+      const duel = (tg, dd, v, dmg, kb, fx, fz) => {
+        const f = n.fs || (n.fs = { m: 'press', until: t + 1200, dir: this.rnd() < 0.5 ? 1 : -1 }), rg = sp.ranged ? 1.0 : 1.0;
+        const ex = tg.x - n.x, ez = tg.z - n.z, ux = ex / Math.max(0.001, dd), uz = ez / Math.max(0.001, dd);
+        const sk = npcSkill(n.type);
+        if (t < n.skUntil) { spd = 0; return; }                                                        // sedang menyiapkan / memulihkan ulti: diam di tempat
+        if (sk && t >= n.skReady && t >= n.atkReady - 200) {
+          const inR = sk.off ? dd >= (sk.offMin || 3) && dd <= (sk.offMax || 14) - 1 : sk.shape === 'line' ? dd <= sk.len * 0.85 : dd <= sk.r * 0.85;
+          if (inR) { this.npcCast(n, tg, dd, sk, t); spd = 0; return; }
+        }
+        const far = sp.ranged ? 14 : sp.reach * 2.4;
+        if (dd > far) { f.m = 'press'; f.until = t + 1500; toward(fx !== undefined ? fx : tg.x, fz !== undefined ? fz : tg.z, v); return; }
+        if (sp.ranged) {                                                                               // pemanah: jaga jarak, mundur bila didekati
+          lock = true; n.yaw = faceYaw(ex, ez);
+          if (dd < 5) { dx = -ux; dz = -uz; spd = v * 0.95; } else if (dd > sp.reach * 0.9) { dx = ux; dz = uz; spd = v * 0.6; } else { if (t >= f.until) { f.dir = -f.dir; f.until = t + 900 + this.rnd() * 1100; } dx = -uz * f.dir; dz = ux * f.dir; spd = v * 0.5; }
+          if (dd <= sp.reach && dd >= 3) bite(tg, dmg, kb);
+          return;
+        }
+        if (f.m === 'press') {
+          toward(tg.x, tg.z, v); if (dd <= sp.reach * 0.8) spd = 0;
+          if (dd <= sp.reach) { const b = n.atkReady; bite(tg, dmg, kb); if (n.atkReady !== b) { f.m = 'back'; f.until = t + 500 + this.rnd() * 400; } }
+          if (t >= f.until + 1600) { f.m = 'strafe'; f.until = t + 800 + this.rnd() * 900; f.dir = this.rnd() < 0.5 ? 1 : -1; }
+        } else if (f.m === 'back') {
+          lock = true; n.yaw = faceYaw(ex, ez); dx = -ux; dz = -uz; spd = v * 0.7;
+          if (t >= f.until) { f.m = 'strafe'; f.until = t + 800 + this.rnd() * 900; f.dir = this.rnd() < 0.5 ? 1 : -1; }
+        } else {
+          lock = true; n.yaw = faceYaw(ex, ez);
+          const hold = sp.reach * 1.5, rad = dd > hold + 0.8 ? 0.55 : dd < hold - 0.8 ? -0.45 : 0;
+          dx = -uz * f.dir + ux * rad; dz = ux * f.dir + uz * rad; const m = Math.hypot(dx, dz) || 1; dx /= m; dz /= m; spd = v * 0.6;
+          if (t >= f.until) { f.m = 'press'; f.until = t + 1400 + this.rnd() * 1000; }
+        }
+      };
       const k = n.kind;
       if (n.pack && !n.leaving && t - n.bornAt > NPC.packLifeMs) n.leaving = true;      // kawanan tidak mengejar selamanya: setelah ~75 dtk mereka pergi
       if (n.leaving) { if (nearAny > 70) { this.dropNpc(n); continue; } if (np) away(np.x, np.z, sp.chase * 0.9); }
@@ -497,9 +571,7 @@ export class ArenaCore {
         if (tg) {
           const sideways = (n.idx % 3 - 1) * 4, ex = tg.x - n.x, ez = tg.z - n.z, dd = Math.max(0.001, Math.hypot(ex, ez));
           const px = tg.x + (-ez / dd) * sideways * (dd > 7 ? 1 : 0), pz = tg.z + (ex / dd) * sideways * (dd > 7 ? 1 : 0);     // mengepung dari sisi berbeda
-          const real = toward(px, pz, sp.chase * (1 + diff * 0.15));
-          if (dd <= sp.reach * 0.8) spd = 0;
-          if (dd <= sp.reach) bite(tg, sp.dmg, 1);
+          duel(tg, dd, sp.chase * (1 + diff * 0.15), sp.dmg, 1, px, pz);
         } else wander(sp.wander);
       } else if (k === 'guard') {
         const prov = t < n.anger && n.lastAtt && n.lastAtt.alive ? n.lastAtt : null;
@@ -524,7 +596,7 @@ export class ArenaCore {
           if (n.phase !== 'roar') { n.phase = 'roar'; n.until = t + 700; this.broadcast({ t: 'R', id: n.id }); n.yaw = faceYaw(np.x - n.x, np.z - n.z); }
           else if (t >= n.until) n.phase = 'chase';
         } else if (n.phase === 'chase') {
-          if (np && Math.hypot(n.x - n.hx, n.z - n.hz) < sp.leash && nearest < sp.detect * 1.6) { const dd = toward(np.x, np.z, sp.chase * (1 + diff * 0.1)); if (dd <= sp.reach * 0.8) spd = 0; if (dd <= sp.reach) bite(np, sp.dmg, 2); }
+          if (np && Math.hypot(n.x - n.hx, n.z - n.hz) < sp.leash && nearest < sp.detect * 1.6) { duel(np, Math.max(0.001, Math.hypot(np.x - n.x, np.z - n.z)), sp.chase * (1 + diff * 0.1), sp.dmg, 2); }
           else n.phase = 'idle';
         } else if (n.phase === 'idle' || n.phase === 'roar') { n.phase = 'idle'; wander(sp.wander, n.hx, n.hz, 14); }
       } else if (k === 'giant') {
@@ -549,7 +621,7 @@ export class ArenaCore {
       { // gerak: bebas ke mana saja (air, lembah, bukit) - satu-satunya batas: tidak masuk area harta karun. Menoleh & berlari naik-turun dengan halus.
         const a = spd > 0 ? Math.atan2(dz, dx) : null;
         if (a !== null) {
-          if (n.hd === undefined || n.kind === 'ambush') n.hd = a;
+          if (n.hd === undefined || n.kind === 'ambush' || lock) n.hd = a;
           else { const df = angDiff(n.hd, a), tr = (n.kind === 'giant' ? 1.6 : 7) * dt; n.hd += Math.max(-tr, Math.min(tr, df)); }
         }
         const want = a === null ? 0 : spd;
@@ -565,7 +637,7 @@ export class ArenaCore {
           }
         }
         n.x += mx; n.z += mz; n.vx = dt > 0 ? mx / dt : 0; n.vz = dt > 0 ? mz / dt : 0;
-        if (n.cs > 0.4 && n.hd !== undefined) n.yaw = faceYaw(Math.cos(n.hd), Math.sin(n.hd));
+        if (n.cs > 0.4 && n.hd !== undefined && !lock) n.yaw = faceYaw(Math.cos(n.hd), Math.sin(n.hd));
       }
       if (n.atk >= 0) { n.atk += dt; if (n.atk > 0.35) n.atk = -1; }
       this.dirty = true;

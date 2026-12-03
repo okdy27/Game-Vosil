@@ -4699,9 +4699,9 @@
   // ---------- Pilih mode: Survival (game sekarang) | Vosil Base - Base of Clans (dibangun bertahap, lihat road map) ----------
   const modeSelEl = $('modeSel'), basePageEl = $('basePage');
   let modeChosen = false;
-  function showModeSel() { modeChosen = false; basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
+  function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
   function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); }
-  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); }
+  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { BaseView.open(); } catch (e) { /* abaikan */ } }
   $('msSurv').addEventListener('click', chooseSurvival);
   $('msBase').addEventListener('click', chooseBase);
   $('bpBack').addEventListener('click', showModeSel);

@@ -21,9 +21,11 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS players_pts ON players (pts DESC)`,
   `CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
+  `CREATE TABLE IF NOT EXISTS bases (did TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
 ];
 
 import { signTicket } from './ticket.js';
+import { validate as validateBase } from './base-logic.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {
@@ -591,6 +593,27 @@ export function createApp(deps) {
     return J({ ok: true, n: Math.max(1, (r && r.n) || 1) });
   }
 
+  // ---- Vosil Base (Fase 1): basis pribadi, terikat ke ID perangkat anonim (dihubungkan ke dompet belakangan) ----
+  const cleanDid = (v) => String(v || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32);
+  async function routeBaseGet(env, req) {
+    const did = cleanDid(new URL(req.url).searchParams.get('did'));
+    if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const r = await first(env, 'SELECT data, rev FROM bases WHERE did = ?', did);
+    let base = null; if (r) { try { base = JSON.parse(r.data); } catch (e) { base = null; } }
+    return J({ ok: true, base, rev: r ? r.rev : 0 });
+  }
+  async function routeBaseSave(env, req) {
+    const b = await readBody(req), did = cleanDid(b.did);
+    if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const v = validateBase(b);
+    if (!v.ok) throw new HttpError(400, v.error);
+    const t = nowFn(), cur = await first(env, 'SELECT rev, updated FROM bases WHERE did = ?', did);
+    if (cur && t - cur.updated < 400) throw new HttpError(429, 'slow_down');                       // batas tulis: maks ~2,5 kali per detik per perangkat
+    const data = JSON.stringify(v.base), rev = (cur ? cur.rev : 0) + 1;
+    await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, data, rev, t, t);
+    return J({ ok: true, rev });
+  }
+
   async function fetchHandler(request, env) {
     const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '');
     try {
@@ -616,6 +639,8 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/link/complete') return await routeLinkComplete(env, request);
       if (m === 'POST' && path === '/api/link/poll') return await routeLinkPoll(env, request);
       if (m === 'POST' && path === '/api/presence') return await routePresence(env, request);
+      if (m === 'GET' && path === '/api/base') return await routeBaseGet(env, request);
+      if (m === 'POST' && path === '/api/base/save') return await routeBaseSave(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);
       if (m === 'POST' && path === '/api/redeem') return await routeRedeem(env, request);

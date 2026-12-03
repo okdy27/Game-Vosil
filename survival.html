@@ -460,6 +460,10 @@
       touch-action: manipulation;
     }
     .chr i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); display: inline-block; }
+    .chr.pic { padding: 3px 12px 3px 4px; }
+    .chr img { width: clamp(30px, 9vh, 42px); height: clamp(30px, 9vh, 42px); border-radius: 50%; border: 2px solid #fff; object-fit: cover; flex: 0 0 auto;
+      background: radial-gradient(circle at 50% 38%, #8fb4c2 0, #3c5a66 62%, #223943 100%); }
+    .chr.sel img { box-shadow: 0 0 0 2px #ffd54f; }
     .chr.sel { border-color: #ffd54f; background: rgba(255, 213, 79, .25); color: #fff; }
     #charInfo { color: #ffe082; font-size: clamp(11px, 3vh, 14px); min-height: 1.3em; margin: 2px 0 4px; }
     #dex { position: fixed; inset: 0; z-index: 35; display: none; color: #eceff1; touch-action: manipulation;
@@ -472,6 +476,8 @@
     .dxk button.sel .ico { color: #fff3c4; }
     #dexList { position: absolute; left: calc(var(--sl, 0px) + 8px); top: calc(var(--st, 0px) + 44px); bottom: 8px; width: min(21vw, 190px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .dxi { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; border: 2px solid rgba(255,255,255,.2); background: rgba(30,40,50,.7); color: #eceff1; text-align: left; font-weight: 800; font-size: clamp(11px, 3vh, 14px); cursor: pointer; }
+    .dxi img { flex: 0 0 auto; width: clamp(30px, 9vh, 44px); height: clamp(30px, 9vh, 44px); border-radius: 50%; border: 2px solid #fff; object-fit: cover;
+      background: radial-gradient(circle at 50% 38%, #8fb4c2 0, #3c5a66 62%, #223943 100%); }
     .dxi i { flex: 0 0 auto; width: clamp(22px, 6vh, 32px); height: clamp(22px, 6vh, 32px); border-radius: 50%; border: 2px solid rgba(255,255,255,.75); }
     .dxi small { display: block; font-weight: 600; color: #b0bec5; font-size: .82em; }
     .dxi.sel { border-color: #ffd54f; background: rgba(255,213,79,.2); }
@@ -945,11 +951,11 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261203a"></script>
-  <script src="audio.js?v=20261203a"></script>
-  <script src="wallet.js?v=20261203a"></script>
-  <script src="arena-client.js?v=20261203a"></script>
-  <script src="survival.js?v=20261203a"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261203a</div>
+  <script src="lang.js?v=20261203b"></script>
+  <script src="audio.js?v=20261203b"></script>
+  <script src="wallet.js?v=20261203b"></script>
+  <script src="arena-client.js?v=20261203b"></script>
+  <script src="survival.js?v=20261203b"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261203b</div>
 </body>
 </html>

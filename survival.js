@@ -4455,11 +4455,44 @@
     camZone.addEventListener('pointercancel', camEnd);
   }
 
+  // gambar kecil tiap karakter: dirender SEKALI dari model 3D aslinya (tanpa file gambar). Gagal -> tetap titik warna.
+  const charThumb = {};
+  function genCharThumbs() {
+    let r = null;
+    try {
+      const S = 160, cv = document.createElement('canvas'); cv.width = cv.height = S;
+      r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+      r.setPixelRatio(1); r.setSize(S, S, false); r.setClearColor(0x000000, 0);
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x6a7a66, 1.0));
+      const dl = new THREE.DirectionalLight(0xfff0d2, 0.95); dl.position.set(-6, 10, -8); sc.add(dl);
+      const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200), dir = new THREE.Vector3(0.62, 0.22, -0.75).normalize();
+      for (const id of Object.keys(PLAYABLES)) {
+        const pl = PLAYABLES[id]; let c = null;
+        try {
+          c = makeCreature(Object.assign({ scale: 1, variant: pl.variant }, pl.pal));
+          poseCreature(c, 0, 0, false, 0, -1, 1, null);
+          sc.add(c.root); c.root.updateMatrixWorld(true);
+          const bb = new THREE.Box3().setFromObject(c.root), ctr = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+          const rad = 0.5 * Math.hypot(sz.x, sz.y, sz.z) * 0.8;
+          cam.position.copy(ctr).addScaledVector(dir, rad / Math.tan(Math.PI / 12)); cam.lookAt(ctr); cam.updateMatrixWorld(true);
+          r.render(sc, cam);
+          const url = cv.toDataURL('image/png'); if (url && url.length > 500) charThumb[id] = url;
+        } catch (e) { /* karakter ini tanpa gambar */ } finally { if (c) { sc.remove(c.root); try { disposeTree(c.root); } catch (e2) { /* abaikan */ } } }
+      }
+    } catch (e) { /* tanpa WebGL tambahan: titik warna tetap dipakai */ }
+    try { if (r) { r.dispose(); if (r.forceContextLoss) r.forceContextLoss(); } } catch (e) { /* abaikan */ }
+    renderChars();
+    try { if (typeof renderDex === 'function' && document.getElementById('dex') && document.getElementById('dex').style.display === 'block') renderDex(); } catch (e) { /* abaikan */ }
+  }
+  const thumbHtml = (id) => {
+    const c = PLAYABLES[id], col = '#' + c.pal.body.toString(16).padStart(6, '0');
+    return charThumb[id] ? '<img src="' + charThumb[id] + '" alt="" style="border-color:' + col + '">' : '<i style="background:' + col + '"></i>';
+  };
   // pilih dino yang dimainkan
   function renderChars() {
     const html = Object.keys(PLAYABLES).map((id) => {
-      const c = PLAYABLES[id], col = '#' + c.pal.body.toString(16).padStart(6, '0');
-      return '<button type="button" class="chr' + (save.char === id ? ' sel' : '') + '" data-id="' + id + '"><i style="background:' + col + '"></i>' + c.name + '</button>';
+      const c = PLAYABLES[id];
+      return '<button type="button" class="chr' + (save.char === id ? ' sel' : '') + (charThumb[id] ? ' pic' : '') + '" data-id="' + id + '">' + thumbHtml(id) + '<span>' + c.name + '</span></button>';
     }).join('');
     const info = (PLAYABLES[save.char] || curChar).info;
     if (charRow) charRow.innerHTML = html;
@@ -4498,6 +4531,7 @@
   if (charRow) charRow.addEventListener('click', charClick);
   if (charRow2) charRow2.addEventListener('click', charClick);
   renderChars();
+  setTimeout(genCharThumbs, 700);
 
   // ===== layar pilih dino: statistik, ikon skill, keterangan, cara melawan =====
   // Angka skill di bawah HARUS sama dengan KITS di server/arena-room.js (dites otomatis di dex_test.mjs)
@@ -4650,7 +4684,7 @@
   function dexArea(sk) { return sk.off ? t('dx_zone', { r: sk.r, o: sk.offMin ? sk.offMin + '–' + sk.offMax : sk.off }) : t('dx_' + sk.shape, { r: sk.r, l: sk.len, w: sk.width }); }
   function renderDex() {
     const c = PLAYABLES[dexId], d = DEX[dexId], col = (id) => '#' + PLAYABLES[id].pal.body.toString(16).padStart(6, '0');
-    $('dexList').innerHTML = Object.keys(PLAYABLES).map((id) => '<button type="button" class="dxi' + (id === dexId ? ' sel' : '') + '" data-d="' + id + '"><i style="background:' + col(id) + '"></i><span>' + esc(PLAYABLES[id].name) + '<small>' + esc(t('dx_role_' + id)) + '</small></span></button>').join('');
+    $('dexList').innerHTML = Object.keys(PLAYABLES).map((id) => '<button type="button" class="dxi' + (id === dexId ? ' sel' : '') + '" data-d="' + id + '">' + (charThumb[id] ? thumbHtml(id) : '<i style="background:' + col(id) + '"></i>') + '<span>' + esc(PLAYABLES[id].name) + '<small>' + esc(t('dx_role_' + id)) + '</small></span></button>').join('');
     $('dexName').innerHTML = '<b>' + esc(c.name) + '</b><em>' + esc(t('dx_role_' + dexId)) + '</em>' + t('dx_tags_' + dexId).split(' · ').map((x) => '<span>' + esc(x) + '</span>').join('');
     const labels = ['dx_dur', 'dx_off', 'dx_ctl', 'dx_dif'];
     const stats = '<div class="dxs">' + labels.map((k, i) => '<label>' + t(k) + '</label><div class="bar"><b style="width:' + (d.st[i] * 20) + '%"></b></div>').join('') + '</div>';

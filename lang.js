@@ -7,6 +7,7 @@ const L = (() => {
   const NAMES = { id: 'Bahasa Indonesia', en: 'English', es: 'Español' };
   const D = {
     id: {
+      ms_surv: 'Vosil Survival', ms_surv_d: 'Bertahan hidup di lembah prasejarah, lawan predator, kumpulkan poin', ms_base_d: 'Bangun basis sukumu, latih pasukan, serang & bertahan', ms_soon: 'SEGERA', ms_pick: 'Pilih mode permainan', ms_mode: '⇦ Mode', bs_back: '⇦ Kembali', bs_phase: 'Fase 0 · Fondasi selesai', bs_lead: 'Mode membangun basis suku purba sedang disiapkan bertahap. Survival tetap bisa dimainkan seperti biasa.', bs_f1: '🏕️ Bangun & tata basis sukumu', bs_f2: '🍖 Produksi Daging, Kayu & Batu — jalan walau kamu offline', bs_f3: '🦖 Latih pasukan dari karakter favoritmu', bs_f4: '⚔️ Serang basis lain & bertahan dari serangan', bs_f5: '🛡️ Bentuk suku dan bersaing di musim', bs_next: 'Berikutnya: Fase 1 — basis pribadi di grid',
       hud_day: 'Hari', power_mode: '🥚 MODE KUAT', top_btn: '⚙ Tukar & Seting', top_aria: 'Tukar dan seting',
       sk_roar: 'RAUNG', sk_run: 'LARI', sk_jump: 'LOMPAT', sk_bite: 'GIGIT', unit_sec: 'dtk',
       menu_lead: 'Jelajahi lembah prasejarah, bertahan hidup, kumpulkan koin',
@@ -296,6 +297,7 @@ const L = (() => {
       lk_warn: 'Jika MetaMask menampilkan peringatan situs baru/berbahaya, itu deteksi otomatis untuk situs yang belum dikenal. Game ini hanya meminta tanda tangan pesan, tidak pernah transaksi atau akses ke dana Anda.'
     },
     en: {
+      ms_surv: 'Vosil Survival', ms_surv_d: 'Survive the prehistoric valley, fight predators, earn points', ms_base_d: 'Build your tribe base, train troops, attack & defend', ms_soon: 'SOON', ms_pick: 'Choose a game mode', ms_mode: '⇦ Mode', bs_back: '⇦ Back', bs_phase: 'Phase 0 · Foundation done', bs_lead: 'The tribe base-building mode is being prepared step by step. Survival stays playable as usual.', bs_f1: '🏕️ Build & arrange your tribe base', bs_f2: '🍖 Produce Meat, Wood & Stone — even while offline', bs_f3: '🦖 Train troops from your favorite characters', bs_f4: '⚔️ Attack other bases & defend your own', bs_f5: '🛡️ Form a tribe and compete in seasons', bs_next: 'Next: Phase 1 — your personal base on a grid',
       hud_day: 'Day', power_mode: '🥚 POWER MODE', top_btn: '⚙ Trade & Settings', top_aria: 'Trade and settings',
       sk_roar: 'ROAR', sk_run: 'RUN', sk_jump: 'JUMP', sk_bite: 'BITE', unit_sec: 's',
       menu_lead: 'Explore the prehistoric valley, survive and collect coins',
@@ -585,6 +587,7 @@ const L = (() => {
       lk_warn: 'If MetaMask shows a new/dangerous site warning, it is an automatic check for sites it does not know yet. This game only asks for a message signature, never a transaction or access to your funds.'
     },
     es: {
+      ms_surv: 'Vosil Survival', ms_surv_d: 'Sobrevive en el valle prehistórico, lucha contra depredadores, gana puntos', ms_base_d: 'Construye la base de tu tribu, entrena tropas, ataca y defiende', ms_soon: 'PRONTO', ms_pick: 'Elige un modo de juego', ms_mode: '⇦ Modo', bs_back: '⇦ Volver', bs_phase: 'Fase 0 · Base lista', bs_lead: 'El modo de construcción de bases de la tribu se prepara por etapas. Survival sigue jugable como siempre.', bs_f1: '🏕️ Construye y organiza la base de tu tribu', bs_f2: '🍖 Produce Carne, Madera y Piedra, incluso sin conexión', bs_f3: '🦖 Entrena tropas con tus personajes favoritos', bs_f4: '⚔️ Ataca otras bases y defiende la tuya', bs_f5: '🛡️ Forma una tribu y compite por temporadas', bs_next: 'Siguiente: Fase 1 — tu base personal en una cuadrícula',
       hud_day: 'Día', power_mode: '🥚 MODO FUERTE', top_btn: '⚙ Canje y Ajustes', top_aria: 'Canje y ajustes',
       sk_roar: 'RUGIR', sk_run: 'CORRER', sk_jump: 'SALTAR', sk_bite: 'MORDER', unit_sec: 's',
       menu_lead: 'Explora el valle prehistórico, sobrevive y reúne monedas',

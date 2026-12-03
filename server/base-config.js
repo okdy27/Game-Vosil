@@ -1,0 +1,76 @@
+// Vosil Base - Base of Clans: tabel angka (Fase 0). Satu-satunya sumber angka; klien & server membaca dari sini.
+// Semua waktu dalam detik, produksi per jam. Level 1-3 dulu; tambah level cukup menambah baris. Ubah angka di sini saja untuk keseimbangan.
+export const RES = ['meat', 'wood', 'stone'];                    // Daging, Kayu, Batu
+export const START_RES = { meat: 500, wood: 500, stone: 0 };
+export const GRID = { w: 20, h: 20 };                            // ukuran tanah basis (petak)
+export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
+
+// jumlah maksimal tiap bangunan menurut level Pondok Utama (hall level 1..3)
+export const LIMITS = {
+  hall: [1, 1, 1],
+  meat: [2, 3, 4], wood: [2, 3, 4], stone: [0, 2, 3],
+  store: [1, 2, 3], tower: [1, 2, 4], wall: [10, 25, 50], camp: [1, 1, 2], trap: [0, 2, 4],
+};
+
+// cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
+// Level 1 = membangun baru. need = level Pondok Utama minimum.
+export const BUILDINGS = {
+  hall: { name: 'Pondok Utama', size: 4, kind: 'core', lv: [
+    { cost: {}, time: 0, hp: 800, need: 1, cap: 1000 },
+    { cost: { wood: 400, stone: 150 }, time: 600, hp: 1400, need: 1, cap: 2500 },
+    { cost: { wood: 1200, stone: 600 }, time: 3600, hp: 2200, need: 2, cap: 6000 },
+  ] },
+  meat: { name: 'Pengumpul Daging', size: 2, kind: 'prod', res: 'meat', lv: [
+    { cost: { wood: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
+    { cost: { wood: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
+    { cost: { wood: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
+  ] },
+  wood: { name: 'Penebang Kayu', size: 2, kind: 'prod', res: 'wood', lv: [
+    { cost: { meat: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
+    { cost: { meat: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
+    { cost: { meat: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
+  ] },
+  stone: { name: 'Tambang Batu', size: 2, kind: 'prod', res: 'stone', lv: [
+    { cost: { wood: 300, meat: 200 }, time: 900, hp: 260, need: 2, rate: 120, buf: 400 },
+    { cost: { wood: 700, meat: 500 }, time: 3600, hp: 360, need: 2, rate: 200, buf: 700 },
+    { cost: { wood: 1500, meat: 1100 }, time: 10800, hp: 480, need: 3, rate: 300, buf: 1000 },
+  ] },
+  store: { name: 'Gudang', size: 3, kind: 'store', lv: [
+    { cost: { wood: 150 }, time: 60, hp: 300, need: 1, cap: 1500 },
+    { cost: { wood: 500, stone: 100 }, time: 900, hp: 450, need: 2, cap: 3000 },
+    { cost: { wood: 1200, stone: 400 }, time: 5400, hp: 650, need: 3, cap: 6000 },
+  ] },
+  tower: { name: 'Menara Pemanah', size: 2, kind: 'def', lv: [
+    { cost: { wood: 200, stone: 0 }, time: 120, hp: 400, need: 1, dps: 9, range: 9 },
+    { cost: { wood: 500, stone: 150 }, time: 1200, hp: 600, need: 2, dps: 13, range: 9.5 },
+    { cost: { wood: 1100, stone: 500 }, time: 7200, hp: 900, need: 3, dps: 18, range: 10 },
+  ] },
+  wall: { name: 'Pagar Kayu', size: 1, kind: 'def', lv: [
+    { cost: { wood: 20 }, time: 0, hp: 120, need: 1 },
+    { cost: { wood: 60, stone: 10 }, time: 30, hp: 260, need: 2 },
+    { cost: { wood: 150, stone: 50 }, time: 120, hp: 520, need: 3 },
+  ] },
+  camp: { name: 'Kamp Latihan', size: 3, kind: 'army', lv: [
+    { cost: { wood: 250, meat: 100 }, time: 120, hp: 350, need: 1, troops: 10 },
+    { cost: { wood: 700, meat: 300, stone: 100 }, time: 1800, hp: 500, need: 2, troops: 20 },
+    { cost: { wood: 1500, meat: 800, stone: 400 }, time: 9000, hp: 700, need: 3, troops: 30 },
+  ] },
+  trap: { name: 'Jebakan Gua', size: 1, kind: 'def', lv: [
+    { cost: { wood: 100, stone: 40 }, time: 60, hp: 1, need: 2, dmg: 25, stun: 1.2 },
+    { cost: { wood: 250, stone: 120 }, time: 600, hp: 1, need: 3, dmg: 40, stun: 1.6 },
+    { cost: { wood: 500, stone: 300 }, time: 3600, hp: 1, need: 3, dmg: 60, stun: 2.0 },
+  ] },
+};
+
+export const maxLevel = (type) => BUILDINGS[type].lv.length;
+export const levelOf = (type, lv) => BUILDINGS[type].lv[lv - 1] || null;
+export const limitFor = (type, hallLv) => (LIMITS[type] || [0])[Math.min(hallLv, 3) - 1] || 0;
+// kapasitas total simpanan per sumber daya: Pondok Utama + semua Gudang
+export function storageCap(hallLv, storeLevels) { return levelOf('hall', hallLv).cap + storeLevels.reduce((a, l) => a + levelOf('store', l).cap, 0); }
+// produksi yang menumpuk di satu pengumpul sejak diklaim terakhir (dihitung dengan jam SERVER), dibatasi buffer & OFFLINE_CAP_H
+export function produced(type, lv, sinceMs) {
+  const L = levelOf(type, lv); if (!L || !L.rate) return 0;
+  const h = Math.min(OFFLINE_CAP_H, Math.max(0, sinceMs) / 3600000);
+  return Math.min(L.buf, Math.floor(L.rate * h));
+}
+export const canAfford = (res, cost) => Object.keys(cost).every((k) => (res[k] || 0) >= cost[k]);

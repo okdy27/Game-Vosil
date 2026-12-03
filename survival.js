@@ -4696,6 +4696,19 @@
     try { pv.r.render(pv.scene, pv.cam); } catch (e) { pv.fail = true; try { $('dexHint').textContent = t('dx_no3d'); } catch (x) { /* abaikan */ } }
   }
   const dexEl = $('dex');
+  // ---------- Pilih mode: Survival (game sekarang) | Vosil Base - Base of Clans (dibangun bertahap, lihat road map) ----------
+  const modeSelEl = $('modeSel'), basePageEl = $('basePage');
+  let modeChosen = false;
+  function showModeSel() { modeChosen = false; basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
+  function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); }
+  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); }
+  $('msSurv').addEventListener('click', chooseSurvival);
+  $('msBase').addEventListener('click', chooseBase);
+  $('bpBack').addEventListener('click', showModeSel);
+  $('modeBtn').addEventListener('click', showModeSel);
+  [modeSelEl, basePageEl].forEach((e) => e.addEventListener('pointerdown', (ev) => ev.stopPropagation()));
+  showModeSel();
+
   let dexId = 'vosil', dexTab = 'sk';
   function dexArea(sk) { return sk.off ? t('dx_zone', { r: sk.r, o: sk.offMin ? sk.offMin + '–' + sk.offMax : sk.off }) : t('dx_' + sk.shape, { r: sk.r, l: sk.len, w: sk.width }); }
   function renderDex() {

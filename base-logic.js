@@ -49,23 +49,46 @@ const pay = (res, cost) => { for (const k in cost) res[k] -= cost[k]; };
 const intOf = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : NaN);
 const rot = (v) => (Number(v) === 1 ? 1 : 0);
 
+export const MAX_LINE = 20;
+// satu bangunan baru (dipakai build & buildLine)
+function buildOne(b, type, x, y, r, t) {
+  if (!BUILDINGS[type] || type === 'hall') return { ok: false, error: 'bad_type' };
+  if (b.items.length >= MAX_ITEMS) return { ok: false, error: 'bad_limit' };
+  const hLv = hallLv(b), L = levelOf(type, 1);
+  if (L.need > hLv) return { ok: false, error: 'bad_locked' };
+  const why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
+  if (!canAfford(b.res, L.cost)) return { ok: false, error: 'no_res' };
+  if (L.time > 0 && busy(b) >= BUILDERS) return { ok: false, error: 'no_builder' };
+  pay(b.res, L.cost);
+  b.items.push({ id: b.seq++, type, lv: L.time > 0 ? 0 : 1, x, y, r: rot(r), up: L.time > 0 ? { to: 1, at: t + L.time * 1000 } : 0, col: t, buf: 0 });
+  return { ok: true };
+}
+// pratinjau deretan: tiap petak berhasil/gagal (berurutan, bahan & tukang dihitung kumulatif). Tidak mengubah b.
+export function planLine(b, type, x, y, dx, dy, n, t) {
+  const c = JSON.parse(JSON.stringify(b)), S = sizeOf(type), out = []; let dead = false;
+  for (let i = 0; i < n; i++) {
+    const px = x + dx * S * i, py = y + dy * S * i; let err = dead ? 'stop' : null;
+    if (!dead) { tick(c, t); const r = buildOne(c, type, px, py, type === 'wall' ? (dy !== 0 ? 1 : 0) : 0, t); if (!r.ok) { err = r.error; dead = true; } }
+    out.push({ x: px, y: py, ok: !err, err });
+  }
+  return out;
+}
 // jalankan satu aksi pemain pada basis b pada waktu t. Mengubah b (kloning dulu bila perlu membatalkan). { ok:true } atau { ok:false, error }
 export function apply(b, a, t) {
   tick(b, t);
   if (!a || typeof a.a !== 'string') return { ok: false, error: 'bad_action' };
   const hLv = hallLv(b), idx = a.id !== undefined ? b.items.findIndex((i) => i.id === a.id) : -1, it = idx >= 0 ? b.items[idx] : null;
   switch (a.a) {
-    case 'build': {
-      const type = String(a.type); if (!BUILDINGS[type] || type === 'hall') return { ok: false, error: 'bad_type' };
-      if (b.items.length >= MAX_ITEMS) return { ok: false, error: 'bad_limit' };
-      const L = levelOf(type, 1), x = intOf(a.x), y = intOf(a.y);
-      if (L.need > hLv) return { ok: false, error: 'bad_locked' };
-      const why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
-      if (!canAfford(b.res, L.cost)) return { ok: false, error: 'no_res' };
-      if (L.time > 0 && busy(b) >= BUILDERS) return { ok: false, error: 'no_builder' };
-      pay(b.res, L.cost);
-      b.items.push({ id: b.seq++, type, lv: L.time > 0 ? 0 : 1, x, y, r: rot(a.r), up: L.time > 0 ? { to: 1, at: t + L.time * 1000 } : 0, col: t, buf: 0 });
-      return { ok: true };
+    case 'build': { return buildOne(b, a.type, intOf(a.x), intOf(a.y), rot(a.r), t); }
+    case 'buildLine': {                                                   // bangun berderet otomatis (pagar, menara, dll): berhenti di petak pertama yang gagal
+      const n = intOf(a.n), dx = intOf(a.dx), dy = intOf(a.dy), type = String(a.type);
+      if (!BUILDINGS[type] || !(n >= 1 && n <= MAX_LINE) || Math.abs(dx) + Math.abs(dy) !== 1 || Math.abs(dx) > 1 || Math.abs(dy) > 1) return { ok: false, error: 'bad_action' };
+      const S = sizeOf(type), x0 = intOf(a.x), y0 = intOf(a.y); let built = 0, err = null;
+      for (let i = 0; i < n; i++) {
+        const r = buildOne(b, type, x0 + dx * S * i, y0 + dy * S * i, type === 'wall' ? (dy !== 0 ? 1 : 0) : 0, t);
+        if (!r.ok) { err = r.error; break; } built++;
+      }
+      return built > 0 ? { ok: true, built } : { ok: false, error: err || 'bad_action' };
     }
     case 'move': {
       if (!it) return { ok: false, error: 'bad_item' };

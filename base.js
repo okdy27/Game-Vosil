@@ -13,7 +13,7 @@ const BaseView = (() => {
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
   let cfg = null, logic = null, loading = null;
-  const S = { on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
+  const S = { ext: { n: 1, dx: 1, dy: 0 }, pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
   const now = () => Date.now() + S.off;
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const fmtT = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
@@ -221,17 +221,38 @@ const BaseView = (() => {
   }
   function clearGhost() { if (S.ghostG) { S.scene.remove(S.ghostG); disposeGroup(S.ghostG); S.ghostG = null; } S.ghost = null; }
   function probe(act) { const t = clone(S.b); const r = logic.apply(t, act, now()); return r.ok ? null : r.error; }
+  // bayangan: satu bangunan, atau deretan (n petak ke arah dx,dy) bila membangun baru
   function setGhost(x, y) {
-    const h = S.held, sz = cfg.BUILDINGS[h.type].size;
-    const err = probe(h.idx >= 0 ? { a: 'move', id: S.b.items[h.idx].id, x, y, r: h.r } : { a: 'build', type: h.type, x, y, r: h.r });
-    const key = h.type + ':' + (h.r || 0);
-    if (!S.ghostG || S.ghostG.userData.key !== key) {
-      clearGhost(); const g = new S.T.Group(), m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, h.r); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 0.72; } }); g.add(m);
-      const pl = new S.T.Mesh(new S.T.BoxGeometry(sz, 0.1, sz), new S.T.MeshBasicMaterial({ color: 0x66bb6a, transparent: true, opacity: 0.55, depthWrite: false })); pl.position.set(sz / 2, 0.06, sz / 2); g.add(pl); g.userData = { key, plate: pl }; S.scene.add(g); S.ghostG = g;
+    const h = S.held, sz = cfg.BUILDINGS[h.type].size, T = S.T;
+    let cells, err;
+    if (h.idx >= 0) { err = probe({ a: 'move', id: S.b.items[h.idx].id, x, y, r: h.r }); cells = [{ x, y, ok: !err, err }]; }
+    else {
+      const e = S.ext; cells = logic.planLine(S.b, h.type, x, y, e.dx, e.dy, e.n, now()); err = cells[0].err;
+      if (h.type === 'wall' && e.n > 1) h.r = e.dy !== 0 ? 1 : 0;
     }
-    S.ghostG.position.set(x, 0, y); S.ghostG.userData.plate.material.color.setHex(err ? 0xe53935 : 0x66bb6a);
-    S.ghost = { x, y, ok: !err, why: err }; ui();
+    clearGhost(); const g = new T.Group(); const r = h.type === 'wall' ? h.r : 0;
+    cells.forEach((c) => {
+      const m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, r); m.position.set(c.x, 0, c.y); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = c.ok ? 0.75 : 0.35; } }); g.add(m);
+      const pl = new T.Mesh(new T.BoxGeometry(sz, 0.1, sz), new T.MeshBasicMaterial({ color: c.ok ? 0x66bb6a : 0xe53935, transparent: true, opacity: 0.55, depthWrite: false })); pl.position.set(c.x + sz / 2, 0.06, c.y + sz / 2); g.add(pl);
+    });
+    S.scene.add(g); S.ghostG = g;
+    const okN = cells.filter((c) => c.ok).length; let lead = 0; while (lead < cells.length && cells[lead].ok) lead++;
+    S.ghost = { x, y, ok: !err, why: err, n: cells.length, lead, okN, cells }; ui();
   }
+  function dirPress(dx, dy) {                                         // tombol arah: tambah / kurangi / belok
+    if (!S.held || S.held.idx >= 0 || !S.ghost) return; const e = S.ext;
+    if (e.n === 1) { e.dx = dx; e.dy = dy; e.n = 2; }
+    else if (e.dx === dx && e.dy === dy) e.n = Math.min(logic.MAX_LINE, e.n + 1);
+    else if (e.dx === -dx && e.dy === -dy) e.n = Math.max(1, e.n - 1);
+    else { e.dx = dx; e.dy = dy; }
+    setGhost(S.ghost.x, S.ghost.y);
+  }
+  function fillLine() {                                               // isi otomatis sejauh mungkin ke arah terakhir
+    if (!S.held || S.held.idx >= 0 || !S.ghost) return; const e = S.ext; if (e.n === 1 && !e.dx && !e.dy) e.dx = 1;
+    const cells = logic.planLine(S.b, S.held.type, S.ghost.x, S.ghost.y, e.dx, e.dy, logic.MAX_LINE, now()); let k = 0; while (k < cells.length && cells[k].ok) k++;
+    e.n = Math.max(1, k); setGhost(S.ghost.x, S.ghost.y);
+  }
+  const resetExt = () => { S.ext = { n: 1, dx: S.ext.dx || 1, dy: S.ext.dy || 0 }; };
 
   // ---------- kamera & gambar ----------
   function frame(ts) {
@@ -242,7 +263,8 @@ const BaseView = (() => {
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
       const asp = w / h, HH = 12.5, cx = cfg.GRID.w / 2, cz = cfg.GRID.h / 2, a = Math.PI / 4 + S.rot * Math.PI / 2;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
-      S.cam.position.set(cx + Math.cos(a) * 34, 28, cz + Math.sin(a) * 34); S.cam.lookAt(cx, 0.5, cz);
+      const want = (S.held || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
+      S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; });
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
@@ -293,13 +315,16 @@ const BaseView = (() => {
     const g = S.ghost, h = S.held;
     if (h.idx >= 0) { const id = S.b.items[h.idx].id; clearGhost(); S.held = null; S.sel = h.idx; dispatch({ a: 'move', id, x: g.x, y: g.y, r: h.r }); }
     else {
-      clearGhost(); const ok = dispatch({ a: 'build', type: h.type, x: g.x, y: g.y, r: h.r }); S.sel = -1;
+      const e = S.ext, n = g.lead; clearGhost();
+      const ok = n > 1 ? dispatch({ a: 'buildLine', type: h.type, x: g.x, y: g.y, dx: e.dx, dy: e.dy, n }) : dispatch({ a: 'build', type: h.type, x: g.x, y: g.y, r: h.r });
+      S.sel = -1; if (n < g.n) say('bv_line_part', { n: g.n, k: n });
+      resetExt();
       if (ok) { S.lastR = h.r || 0; const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') S.held = null; } else S.held = null;
     }
     placeSel(); ui();
   }
-  function cancel() { S.held = null; clearGhost(); placeSel(); ui(); }
-  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
+  function cancel() { S.held = null; clearGhost(); resetExt(); placeSel(); ui(); }
+  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
   function move() { const it = S.b.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel, r: it.r || 0 }; placeSel(); setGhost(it.x, it.y); }
   function del() { const it = S.b.items[S.sel]; if (!it || it.type === 'hall') return; const id = it.id; S.sel = -1; dispatch({ a: 'remove', id }); placeSel(); ui(); }
   function upgrade() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'upgrade', id: it.id }); }
@@ -327,11 +352,12 @@ const BaseView = (() => {
     $('bvBuilders').textContent = '🔨 ' + (cfg.BUILDERS - logic.busy(b)) + '/' + cfg.BUILDERS;
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
-    sel.classList.toggle('hidden', !held && !it); $('bvHint').classList.toggle('hidden', !!held || !!it);
+    sel.classList.toggle('hidden', !held && !it); $('bvHint').classList.toggle('hidden', !!held || !!it); bar.classList.toggle('hidden', !!held);
     let info = '';
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
-      info = tr(gi ? 'bv_hint_ghost' : 'bv_hint_place');
+      info = !gi ? tr('bv_hint_place') : gi.n > 1 ? tr(gi.lead < gi.n ? 'bv_line_part' : 'bv_line_ok', { n: gi.n, k: gi.lead }) : tr('bv_hint_ghost');
+      hide('bvPad', held.idx >= 0 || !gi); { const a = Math.PI / 4 + S.rot * Math.PI / 2, AR = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘']; [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach((v, i) => { const sx = v[0] * Math.sin(a) - v[1] * Math.cos(a), sy = -v[0] * Math.cos(a) - v[1] * Math.sin(a), k = ((Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) % 8) + 8) % 8, bt = $('bvD' + i); bt.textContent = AR[k]; bt.classList.toggle('on', S.ext.n > 1 && S.ext.dx === v[0] && S.ext.dy === v[1]); }); $('bvCnt').textContent = '×' + (gi ? gi.n : 1); }
       hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
     } else if (it) {
       const B = cfg.BUILDINGS[it.type], L = it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null;
@@ -339,7 +365,7 @@ const BaseView = (() => {
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
-      hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
+      hide('bvPad', true); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
       hide('bvUp', !next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type)));
       if (next) { $('bvUp').textContent = '⬆ ' + tr('bv_up') + ' ' + costStr(next.cost) + (next.time ? ' ⏱' + fmtT(next.time * 1000) : ''); $('bvUp').classList.toggle('poor', !cfg.canAfford(b.res, next.cost) || next.need > hLv); }
@@ -374,7 +400,7 @@ const BaseView = (() => {
     if (wired) return; wired = true; const st = $('bvStage');
     st.addEventListener('pointerdown', (e) => { S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvD0', () => dirPress(1, 0)], ['bvD1', () => dirPress(0, 1)], ['bvD2', () => dirPress(-1, 0)], ['bvD3', () => dirPress(0, -1)], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }

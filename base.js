@@ -13,7 +13,7 @@ const BaseView = (() => {
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
   let cfg = null, logic = null, loading = null;
-  const S = { ext: { n: 1, dx: 1, dy: 0 }, pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
+  const S = { ext: { n: 1, dx: 1, dy: 0 }, padMode: 'add', pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
   const now = () => Date.now() + S.off;
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const fmtT = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
@@ -252,6 +252,15 @@ const BaseView = (() => {
     const cells = logic.planLine(S.b, S.held.type, S.ghost.x, S.ghost.y, e.dx, e.dy, logic.MAX_LINE, now()); let k = 0; while (k < cells.length && cells[k].ok) k++;
     e.n = Math.max(1, k); setGhost(S.ghost.x, S.ghost.y);
   }
+  function nudge(dx, dy) {                                           // geser bayangan 1 petak (tetap di dalam lahan)
+    if (!S.held || !S.ghost) return; const sz = cfg.BUILDINGS[S.held.type].size;
+    setGhost(Math.max(0, Math.min(cfg.GRID.w - sz, S.ghost.x + dx)), Math.max(0, Math.min(cfg.GRID.h - sz, S.ghost.y + dy)));
+  }
+  function padPress(dx, dy) {                                         // tombol + : menambah (deretan) atau menggeser, tergantung mode
+    if (!S.held) { const it = S.b.items[S.sel]; if (!it) return; move(); nudge(dx, dy); return; }      // bangunan terpilih: langsung geser
+    if (S.held.idx < 0 && S.padMode === 'add') dirPress(dx, dy); else nudge(dx, dy);
+  }
+  function setPadMode(m) { S.padMode = m; if (S.held && S.held.idx < 0 && S.ghost) { if (m === 'move') { resetExt(); setGhost(S.ghost.x, S.ghost.y); } else ui(); } else ui(); }
   const resetExt = () => { S.ext = { n: 1, dx: S.ext.dx || 1, dy: S.ext.dy || 0 }; };
 
   // ---------- kamera & gambar ----------
@@ -324,7 +333,7 @@ const BaseView = (() => {
     placeSel(); ui();
   }
   function cancel() { S.held = null; clearGhost(); resetExt(); placeSel(); ui(); }
-  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
+  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.padMode = 'add'; S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
   function move() { const it = S.b.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel, r: it.r || 0 }; placeSel(); setGhost(it.x, it.y); }
   function del() { const it = S.b.items[S.sel]; if (!it || it.type === 'hall') return; const id = it.id; S.sel = -1; dispatch({ a: 'remove', id }); placeSel(); ui(); }
   function upgrade() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'upgrade', id: it.id }); }
@@ -357,7 +366,7 @@ const BaseView = (() => {
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
       info = !gi ? tr('bv_hint_place') : gi.n > 1 ? tr(gi.lead < gi.n ? 'bv_line_part' : 'bv_line_ok', { n: gi.n, k: gi.lead }) : tr('bv_hint_ghost');
-      hide('bvPad', held.idx >= 0 || !gi); { const a = Math.PI / 4 + S.rot * Math.PI / 2, AR = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘']; [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach((v, i) => { const sx = v[0] * Math.sin(a) - v[1] * Math.cos(a), sy = -v[0] * Math.cos(a) - v[1] * Math.sin(a), k = ((Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) % 8) + 8) % 8, bt = $('bvD' + i); bt.textContent = AR[k]; bt.classList.toggle('on', S.ext.n > 1 && S.ext.dx === v[0] && S.ext.dy === v[1]); }); $('bvCnt').textContent = '×' + (gi ? gi.n : 1); }
+      hide('bvPad', !gi); hide('bvModes', held.idx >= 0); hide('bvFill', held.idx >= 0 || S.padMode !== 'add'); padLabels(held.idx < 0 && S.padMode === 'add', gi);
       hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
     } else if (it) {
       const B = cfg.BUILDINGS[it.type], L = it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null;
@@ -365,7 +374,7 @@ const BaseView = (() => {
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
-      hide('bvPad', true); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
+      hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
       hide('bvUp', !next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type)));
       if (next) { $('bvUp').textContent = '⬆ ' + tr('bv_up') + ' ' + costStr(next.cost) + (next.time ? ' ⏱' + fmtT(next.time * 1000) : ''); $('bvUp').classList.toggle('poor', !cfg.canAfford(b.res, next.cost) || next.need > hLv); }
@@ -376,6 +385,14 @@ const BaseView = (() => {
     $('bvHint').textContent = performance.now() < S.msgT ? S.msg : tr('bv_hint');
     if (performance.now() < S.msgT && (held || it)) $('bvInfo').textContent = S.msg;
     $('bvStat').textContent = tr('bv_st_' + S.status); $('bvStat').className = 'st_' + S.status;
+  }
+  function padLabels(add, gi) {                                       // susunan + : tiap tombol bergerak ke sumbu grid yang paling dekat arahnya di layar (kamera isometrik)
+    const a = Math.PI / 4 + S.rot * Math.PI / 2, AR = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+    const ax = [[1, 0], [0, 1], [-1, 0], [0, -1]].map((v) => ({ v, sx: v[0] * Math.sin(a) - v[1] * Math.cos(a), sy: -v[0] * Math.cos(a) - v[1] * Math.sin(a) }));
+    const slot = ['bvDR', 'bvDT', 'bvDL', 'bvDB'], pos = {};                               // 4 sumbu terpisah 90 derajat -> tiap sumbu ke posisi + terdekat (selisih kecil dibuat konsisten)
+    ax.forEach((q) => { pos[slot[((Math.round((Math.atan2(q.sy, q.sx) - 0.01) / (Math.PI / 2)) % 4) + 4) % 4]] = q; });
+    Object.keys(pos).forEach((id) => { const q = pos[id], bt = $(id), k = ((Math.round(Math.atan2(q.sy, q.sx) / (Math.PI / 4)) % 8) + 8) % 8; bt._v = q.v; bt.textContent = AR[k]; bt.classList.toggle('on', add && S.ext.n > 1 && S.ext.dx === q.v[0] && S.ext.dy === q.v[1]); });
+    $('bvCnt').textContent = add ? '×' + (gi ? gi.n : 1) : '✥'; $('bvModeAdd').classList.toggle('on', S.padMode === 'add'); $('bvModeMove').classList.toggle('on', S.padMode === 'move');
   }
   function slow() {
     if (!S.on || !S.b) return;
@@ -400,7 +417,7 @@ const BaseView = (() => {
     if (wired) return; wired = true; const st = $('bvStage');
     st.addEventListener('pointerdown', (e) => { S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvD0', () => dirPress(1, 0)], ['bvD1', () => dirPress(0, 1)], ['bvD2', () => dirPress(-1, 0)], ['bvD3', () => dirPress(0, -1)], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }

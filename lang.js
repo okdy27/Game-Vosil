@@ -7,6 +7,7 @@ const L = (() => {
   const NAMES = { id: 'Bahasa Indonesia', en: 'English', es: 'Español' };
   const D = {
     id: {
+      bv_m_add: '➕ Tambah', bv_m_move: '✥ Geser',
       bv_fill: '⤢ Penuh', bv_line_ok: 'Berderet ×{n}: ketuk ✔ untuk memasang semua', bv_line_part: '×{n} diminta, hanya {k} bisa dipasang (bahan / tukang / ruang)',
       bv_rotb: '⟳ Putar', bv_all: '🧺 Ambil semua', bv_collect: 'Ambil +{n}', bv_up: 'Upgrade', bv_max: 'Level maksimal', bv_building: 'Dibangun', bv_upgrading: 'Upgrade ke Lv {l}', bv_hour: 'jam', bv_cap: 'Simpanan maks {n} per bahan', bv_need_online: 'Butuh koneksi internet untuk membangun', bv_got: '+{n} bahan diambil', bv_err_no_res: 'Bahan kurang', bv_err_no_builder: 'Semua tukang sibuk', bv_err_bad_locked: 'Terkunci: naikkan Pondok Utama', bv_err_bad_limit: 'Jumlah maksimal tercapai', bv_err_bad_overlap: 'Tertimpa bangunan lain', bv_err_bad_bounds: 'Keluar dari lahan', bv_err_bad_pos: 'Posisi tidak valid', bv_err_bad_type: 'Bangunan tidak dikenal', bv_err_bad_item: 'Aksi tidak tersedia', bv_err_storage_full: 'Simpanan penuh: naikkan Gudang / Pondok', bv_err_nothing: 'Belum ada hasil', bv_err_bad_action: 'Aksi tidak valid',
       bv_noload: 'Data basis gagal dimuat. Periksa koneksi lalu coba lagi',
@@ -301,6 +302,7 @@ const L = (() => {
       lk_warn: 'Jika MetaMask menampilkan peringatan situs baru/berbahaya, itu deteksi otomatis untuk situs yang belum dikenal. Game ini hanya meminta tanda tangan pesan, tidak pernah transaksi atau akses ke dana Anda.'
     },
     en: {
+      bv_m_add: '➕ Add', bv_m_move: '✥ Nudge',
       bv_fill: '⤢ Fill', bv_line_ok: 'Row ×{n}: tap ✔ to place them all', bv_line_part: '×{n} requested, only {k} can be placed (resources / builders / space)',
       bv_rotb: '⟳ Rotate', bv_all: '🧺 Collect all', bv_collect: 'Collect +{n}', bv_up: 'Upgrade', bv_max: 'Max level', bv_building: 'Building', bv_upgrading: 'Upgrading to Lv {l}', bv_hour: 'h', bv_cap: 'Storage max {n} per resource', bv_need_online: 'An internet connection is needed to build', bv_got: '+{n} collected', bv_err_no_res: 'Not enough resources', bv_err_no_builder: 'All builders are busy', bv_err_bad_locked: 'Locked: upgrade the Main Hut', bv_err_bad_limit: 'Maximum reached', bv_err_bad_overlap: 'Overlaps another building', bv_err_bad_bounds: 'Outside the land', bv_err_bad_pos: 'Invalid position', bv_err_bad_type: 'Unknown building', bv_err_bad_item: 'Action not available', bv_err_storage_full: 'Storage full: upgrade Storehouse / Hut', bv_err_nothing: 'Nothing to collect yet', bv_err_bad_action: 'Invalid action',
       bv_noload: 'Base data failed to load. Check your connection and try again',
@@ -595,6 +597,7 @@ const L = (() => {
       lk_warn: 'If MetaMask shows a new/dangerous site warning, it is an automatic check for sites it does not know yet. This game only asks for a message signature, never a transaction or access to your funds.'
     },
     es: {
+      bv_m_add: '➕ Añadir', bv_m_move: '✥ Mover',
       bv_fill: '⤢ Llenar', bv_line_ok: 'Fila ×{n}: pulsa ✔ para colocar todos', bv_line_part: '×{n} pedidos, solo {k} se pueden colocar (recursos / constructores / espacio)',
       bv_rotb: '⟳ Girar', bv_all: '🧺 Recoger todo', bv_collect: 'Recoger +{n}', bv_up: 'Mejorar', bv_max: 'Nivel máximo', bv_building: 'Construyendo', bv_upgrading: 'Mejorando a Nv {l}', bv_hour: 'h', bv_cap: 'Almacén máx. {n} por recurso', bv_need_online: 'Se necesita conexión a internet para construir', bv_got: '+{n} recogido', bv_err_no_res: 'Recursos insuficientes', bv_err_no_builder: 'Todos los constructores ocupados', bv_err_bad_locked: 'Bloqueado: mejora la Cabaña Principal', bv_err_bad_limit: 'Máximo alcanzado', bv_err_bad_overlap: 'Se superpone con otro edificio', bv_err_bad_bounds: 'Fuera del terreno', bv_err_bad_pos: 'Posición no válida', bv_err_bad_type: 'Edificio desconocido', bv_err_bad_item: 'Acción no disponible', bv_err_storage_full: 'Almacén lleno: mejora Almacén / Cabaña', bv_err_nothing: 'Aún no hay nada que recoger', bv_err_bad_action: 'Acción no válida',
       bv_noload: 'No se pudieron cargar los datos de la base. Revisa tu conexión e inténtalo de nuevo',

@@ -157,10 +157,13 @@ export function apply(b, a, t) {
     }
     case 'attack': {                                                      // serang basis NPC: hasil dihitung simulasi deterministik (sama di klien & server)
       const npc = npcById(String(a.npc)), side = intOf(a.side), seed = intOf(a.seed); if (!npc) return { ok: false, error: 'bad_npc' };
-      if (!(side >= 0 && side <= 3) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
+      let dep = side;                                                     // titik masuk: 1-3 titik [x,z] di tepi lahan (atau sisi 0-3 sebagai cadangan)
+      if (Array.isArray(a.pts)) { if (a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100)) return { ok: false, error: 'bad_action' }; dep = a.pts.map((p) => [+p[0], +p[1]]); }
+      else if (!(side >= 0 && side <= 3)) return { ok: false, error: 'bad_action' };
+      if (!Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
       if (armyCount(b) < 1) return { ok: false, error: 'no_army' };
       if (!b.nl) b.nl = {}; if ((b.nl[npc.id] || 0) > t) return { ok: false, error: 'cooldown' };
-      const sim = simulate(b.army, npc.id, side, seed), r = sim.result;
+      const sim = simulate(b.army, npc.id, dep, seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
       return { ok: true, result: Object.assign({}, r, { got }) };

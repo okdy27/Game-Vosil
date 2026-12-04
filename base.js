@@ -1,17 +1,23 @@
-/* base.js - Vosil Base (Fase 1): basis pribadi di grid isometrik. Tata letak disimpan ke server (ID perangkat anonim) + cadangan di perangkat.
- * Aturan (ukuran, batas jumlah, tabrakan) dibaca dari base-config.js & base-logic.js - sama persis dengan yang dipakai server untuk validasi. */
+/* base.js - Vosil Base (Fase 1-2): basis pribadi di grid isometrik + ekonomi (bahan, timer bangun/upgrade, produksi offline).
+ * Aturan dibaca dari base-config.js & base-logic.js (sama persis dengan yang dipakai server). Server otoritatif: klien mengirim AKSI, server membalas keadaan benar.
+ * Klien menjalankan aksi yang sama secara lokal lebih dulu (instan), lalu menyelaraskan diri dengan jawaban server. */
 const BaseView = (() => {
   'use strict';
   const V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
   const $ = (id) => document.getElementById(id);
   const tr = (k, p) => { try { return L.t(k, p); } catch (e) { return k; } };
   const ICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', wall: '🚧', camp: '⛺', trap: '🕳️' };
+  const RICON = { meat: '🍖', wood: '🪵', stone: '🪨' };
   const ORDER = ['meat', 'wood', 'stone', 'store', 'tower', 'wall', 'camp', 'trap'];
-  const LS = 'vosil_base_v1';
+  const LS = 'vosil_base_v2';
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
   let cfg = null, logic = null, loading = null;
-  const S = { on: false, items: [], held: null, ghost: null, sel: -1, rot: 0, saveT: 0, status: 'loading', r: null, cv: null, scene: null, cam: null, world: null, ghostG: null, selG: null, models: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null };
+  const S = { on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
+  const now = () => Date.now() + S.off;
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const fmtT = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+  const costStr = (c) => Object.keys(c).filter((k) => c[k] > 0).map((k) => RICON[k] + c[k]).join(' ') || '🆓';
 
   function init() {
     if (loading) return loading;
@@ -20,23 +26,138 @@ const BaseView = (() => {
     return loading;
   }
 
-  // ---------- model sederhana tiap bangunan (balok / silinder / kerucut berwarna) ----------
-  const mat = (c) => new S.T.MeshLambertMaterial({ color: c });
-  function part(g, geo, c, x, y, z, ry) { const m = new S.T.Mesh(geo, mat(c)); m.position.set(x, y, z); if (ry) m.rotation.y = ry; g.add(m); return m; }
-  function model(type) {
-    const T = S.T, g = new T.Group(), B = (w, h, d) => new T.BoxGeometry(w, h, d), C = (r1, r2, h, n) => new T.CylinderGeometry(r1, r2, h, n || 10), K = (r, h, n) => new T.ConeGeometry(r, h, n || 10);
-    const s = cfg.BUILDINGS[type].size, o = s / 2;
-    if (type === 'hall') { part(g, C(1.7, 1.9, 1.5, 12), 0x8d6e63, 0, 0.75, 0); part(g, K(2.3, 1.9, 12), 0xc9a24b, 0, 2.45, 0); part(g, B(0.7, 1.0, 0.1), 0x3e2723, 0, 0.5, 1.75); part(g, C(0.05, 0.05, 1.2, 5), 0x5d4037, 0, 3.7, 0); part(g, B(0.6, 0.35, 0.05), 0xe53935, 0.3, 3.95, 0); }
-    else if (type === 'meat') { part(g, B(1.7, 0.5, 1.7), 0x8d6e63, 0, 0.25, 0); part(g, K(1.2, 0.9, 4), 0xa1887f, 0, 0.95, 0, Math.PI / 4); part(g, new T.SphereGeometry(0.34, 8, 6), 0xd84315, 0.45, 0.65, 0.55); part(g, new T.SphereGeometry(0.28, 8, 6), 0xef5350, -0.5, 0.6, 0.6); }
-    else if (type === 'wood') { for (let i = 0; i < 3; i++) for (let j = 0; j <= i; j++) { const l = part(g, C(0.22, 0.22, 1.6, 8), 0x795548, (j - i / 2) * 0.46, 0.25 + (2 - i) * 0.42, 0.2); l.rotation.z = Math.PI / 2; } part(g, B(0.1, 1.3, 0.1), 0x4e342e, -0.8, 0.65, -0.55); part(g, B(0.55, 0.12, 0.12), 0x90a4ae, -0.62, 1.22, -0.55); }
-    else if (type === 'stone') { part(g, K(0.9, 1.2, 6), 0x90a4ae, -0.3, 0.6, 0); part(g, K(0.7, 0.9, 6), 0x78909c, 0.5, 0.45, 0.3); part(g, new T.DodecahedronGeometry(0.5), 0xb0bec5, 0.1, 0.35, -0.55); }
-    else if (type === 'store') { part(g, B(2.3, 1.1, 2.3), 0xa1887f, 0, 0.55, 0); part(g, B(2.6, 0.2, 2.6), 0x6d4c41, 0, 1.2, 0); part(g, B(0.7, 0.8, 0.08), 0x4e342e, 0, 0.4, 1.17); }
-    else if (type === 'tower') { part(g, C(0.55, 0.8, 2.4, 8), 0x8d6e63, 0, 1.2, 0); part(g, C(0.95, 0.95, 0.3, 8), 0x6d4c41, 0, 2.55, 0); part(g, K(0.95, 0.9, 8), 0xc9a24b, 0, 3.2, 0); }
-    else if (type === 'wall') { for (let i = -1; i <= 1; i++) { const p = part(g, K(0.14, 0.9, 5), 0x795548, i * 0.3, 0.45, 0); p.scale.set(1, 1, 1); } }
-    else if (type === 'camp') { part(g, K(1.5, 1.8, 8), 0xd7ccc8, 0, 0.9, 0); part(g, B(0.6, 0.9, 0.05), 0x5d4037, 0, 0.45, 1.05); part(g, C(0.05, 0.05, 0.8, 5), 0x4e342e, 0, 2.1, 0); }
-    else if (type === 'trap') { for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) part(g, K(0.07, 0.35, 4), 0xcfd8dc, i * 0.18, 0.18, j * 0.18); part(g, B(0.8, 0.06, 0.8), 0x4e342e, 0, 0.03, 0); }
-    g.position.set(o, 0, o);
-    const w = new T.Group(); w.add(g); return w;
+  // ---------- model bangunan: gabungan bentuk dasar bertekstur warna, bayangan, detail kecil ----------
+  const COL = { wood: 0x7a5636, woodL: 0x9a6f43, woodD: 0x4e3420, thatch: 0xcfa94f, thatchD: 0xa57f2f, stone: 0x8a9096, stoneD: 0x646a70, hide: 0xd2bd98, hideD: 0x9c8460, bone: 0xefe6d2, meat: 0xb3322a, meatD: 0x7d1f1a, fire: 0xff8f1f, flame: 0xffd54f, red: 0xc62828, dirt: 0x7b6244, leaf: 0x4f7f3f, dark: 0x1d130b, gold: 0xf2c14e };
+  let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const jc = (c, a) => { const k = 1 + (rnd() - 0.5) * a, r = Math.min(255, ((c >> 16) & 255) * k), g = Math.min(255, ((c >> 8) & 255) * k), b = Math.min(255, (c & 255) * k); return (r << 16) | (g << 8) | (b | 0); };
+  function mk(g) {
+    const T = S.T;
+    const part = (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } g.add(m); return m; };
+    return { part, C: (a, b, h, n) => new T.CylinderGeometry(a, b, h, n || 8), B: (w, h, d) => new T.BoxGeometry(w, h, d), K: (r, h, n) => new T.ConeGeometry(r, h, n || 8), SP: (r) => new T.SphereGeometry(r, 10, 8), TOR: (r, t) => new T.TorusGeometry(r, t, 6, 20), DO: (r) => new T.DodecahedronGeometry(r) };
+  }
+  function fire(M, g, x, z, k) { const { part, K, DO } = M; k = k || 1; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; part(DO(0.1 * k), COL.stoneD, x + Math.sin(a) * 0.26 * k, 0.07 * k, z + Math.cos(a) * 0.26 * k); } part(K(0.14 * k, 0.42 * k, 5), COL.fire, x, 0.25 * k, z, { basic: true }); part(K(0.09 * k, 0.3 * k, 5), COL.flame, x + 0.04 * k, 0.28 * k, z, { basic: true }); part(K(0.16 * k, 0.04, 8), 0x2b2118, x, 0.02, z, { nj: true }); }
+  function scaffold(M, g, s) {
+    const { part, C, B } = M, h = s / 2 - 0.15; part(C(s * 0.46, s * 0.46, 0.06, 16), COL.dirt, 0, 0.03, 0);
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => part(C(0.07, 0.08, 1.3, 6), COL.wood, a * h, 0.65, b * h));
+    [-1, 1].forEach((b) => { part(B(h * 2, 0.07, 0.07), COL.woodL, 0, 1.05, b * h); part(B(h * 2, 0.07, 0.07), COL.woodL, 0, 0.55, b * h); });
+    [-1, 1].forEach((a) => part(B(0.07, 0.07, h * 2), COL.woodL, a * h, 1.2, 0));
+    for (let i = 0; i < 4; i++) part(B(0.7, 0.07, 0.22), COL.woodL, -h * 0.3, 0.05 + i * 0.07, h * 0.35, { ry: 0.2 });
+    part(B(0.5, 0.22, 0.4), COL.hideD, h * 0.4, 0.11, -h * 0.2);
+  }
+  const BUILD = {
+    hall(M, g, lv) {
+      const { part, C, B, K, SP, TOR, DO } = M;
+      part(C(1.6, 1.7, 0.3, 18), COL.stoneD, 0, 0.15, 0);
+      if (lv >= 2) part(C(1.75, 1.85, 0.22, 18), COL.stone, 0, 0.11, 0);
+      part(C(1.3, 1.35, 1.5, 18), COL.wood, 0, 1.05, 0);
+      for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; part(B(0.13, 1.5, 0.06), i % 2 ? COL.woodL : COL.wood, Math.sin(a) * 1.34, 1.05, Math.cos(a) * 1.34, { ry: a }); }
+      part(TOR(1.34, 0.05), COL.woodD, 0, 0.6, 0, { rx: Math.PI / 2, nj: true }); part(TOR(1.34, 0.05), COL.woodD, 0, 1.5, 0, { rx: Math.PI / 2, nj: true });
+      part(K(2.05, 1.25, 18), COL.thatch, 0, 2.35, 0); part(K(1.4, 1.1, 18), COL.thatchD, 0, 3.15, 0); part(TOR(1.95, 0.07), COL.thatchD, 0, 1.78, 0, { rx: Math.PI / 2, nj: true });
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; part(C(0.025, 0.03, 1.1, 4), COL.thatchD, Math.sin(a) * 1.0, 2.35, Math.cos(a) * 1.0, { rx: Math.cos(a) * 0.9, rz: -Math.sin(a) * 0.9, nj: true }); }
+      part(C(0.04, 0.05, 0.8, 6), COL.woodD, 0, 3.95, 0); part(B(0.5, 0.3, 0.03), COL.red, 0.27, 4.15, 0, { nj: true });
+      part(B(0.82, 1.2, 0.1), COL.woodD, 0, 0.9, 1.3); part(B(0.62, 1.0, 0.12), COL.dark, 0, 0.82, 1.32, { nj: true });
+      part(SP(0.17), COL.bone, 0, 1.78, 1.36); part(K(0.06, 0.3, 5), COL.bone, -0.2, 1.9, 1.32, { rz: 1.0 }); part(K(0.06, 0.3, 5), COL.bone, 0.2, 1.9, 1.32, { rz: -1.0 });
+      fire(M, g, 0, 1.78, 1);
+      if (lv >= 2) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const x = a * 1.72, z = b * 1.72; part(C(0.1, 0.13, 1.7, 7), COL.woodD, x, 0.85, z); part(B(0.26, 0.12, 0.26), i % 2 ? COL.red : COL.gold, x, 1.1, z); part(SP(0.14), COL.bone, x, 1.8, z); });
+      if (lv >= 3) { part(K(2.2, 0.35, 18), COL.thatch, 0, 1.95, 0); part(K(0.07, 0.6, 5), COL.bone, -0.22, 3.9, 0, { rz: 0.7 }); part(K(0.07, 0.6, 5), COL.bone, 0.22, 3.9, 0, { rz: -0.7 }); part(SP(0.12), COL.gold, 0, 4.4, 0); }
+    },
+    meat(M, g, lv) {
+      const { part, C, B, K, SP, DO } = M;
+      part(C(1.0, 1.0, 0.06, 16), COL.dirt, 0, 0.03, 0);
+      const rows = lv >= 2 ? [-0.5, 0.0, 0.5] : [-0.4, 0.4];
+      [-0.8, 0.8].forEach((x) => rows.forEach((z) => part(C(0.045, 0.055, 1.35, 6), COL.wood, x, 0.68, z)));
+      rows.forEach((z) => { part(C(0.035, 0.035, 1.7, 6), COL.woodL, 0, 1.3, z, { rz: Math.PI / 2 }); for (let i = 0; i < 4; i++) { const x = -0.55 + i * 0.37; part(SP(0.13), i % 2 ? COL.meat : COL.meatD, x, 0.98, z, { s: [0.9, 1.9, 0.7] }); part(C(0.01, 0.01, 0.2, 4), COL.woodD, x, 1.22, z); } });
+      fire(M, g, 0, 0.75, 0.9);
+      part(B(0.75, 0.03, 0.5), COL.hide, -0.55, 0.04, 0.7, { ry: 0.3 }); for (let i = 0; i < 3; i++) part(C(0.035, 0.035, 0.3, 5), COL.bone, 0.65 + i * 0.05, 0.05 + i * 0.04, 0.55 - i * 0.1, { rz: Math.PI / 2, ry: i });
+      part(SP(0.12), COL.bone, 0.8, 0.12, 0.75);
+      if (lv >= 3) { part(K(0.8, 0.8, 6), COL.hide, -0.55, 0.4, -0.7); part(B(0.3, 0.45, 0.05), COL.dark, -0.55, 0.22, -0.28, { nj: true }); }
+    },
+    wood(M, g, lv) {
+      const { part, C, B, K } = M;
+      part(C(1.0, 1.0, 0.06, 16), COL.dirt, 0, 0.03, 0);
+      [3, 2, 1].forEach((n, r) => { for (let i = 0; i < n; i++) part(C(0.17, 0.17, 1.3, 8), COL.wood, (i - (n - 1) / 2) * 0.35, 0.18 + r * 0.31, 0.55, { rz: Math.PI / 2 }); });
+      [-0.65, 0.65].forEach((x) => part(B(0.06, 0.55, 0.06), COL.woodD, x, 0.3, 0.55));
+      part(C(0.3, 0.33, 0.42, 10), COL.woodL, -0.55, 0.21, -0.35); part(C(0.03, 0.03, 0.75, 5), COL.woodD, -0.55, 0.75, -0.35, { rz: 0.45 }); part(B(0.22, 0.15, 0.05), COL.stone, -0.7, 1.05, -0.35, { rz: 0.45 });
+      [-0.15, 0.15].forEach((z) => part(B(0.06, 0.6, 0.06), COL.woodD, 0.1, 0.3, -0.5 + z, { rz: z > 0 ? 0.4 : -0.4 })); part(C(0.12, 0.12, 1.0, 8), COL.wood, 0.1, 0.62, -0.5, { rz: Math.PI / 2 });
+      for (let i = 0; i < 6; i++) part(B(0.8, 0.05, 0.28), COL.woodL, 0.55, 0.05 + i * 0.055, -0.45, { ry: i * 0.05 - 0.1 });
+      for (let i = 0; i < 6; i++) part(B(0.1, 0.02, 0.05), COL.woodL, -0.1 + rnd() * 1.0, 0.04, -0.1 + rnd() * 0.5, { ry: rnd() * 3, nj: true });
+      if (lv >= 2) { [[-0.9, -0.9], [0.9, -0.9], [0.9, 0.0], [-0.9, 0.0]].forEach(([x, z]) => part(C(0.05, 0.06, 1.5, 6), COL.woodD, x, 0.75, z)); part(K(1.5, 0.6, 4), COL.thatch, 0, 1.75, -0.45, { ry: Math.PI / 4, s: [1, 1, 0.65] }); }
+    },
+    stone(M, g, lv) {
+      const { part, C, B, K, DO } = M;
+      part(C(1.0, 1.0, 0.05, 14), 0x6f6a60, 0, 0.025, 0);
+      part(DO(0.75), 0x8b9197, -0.35, 0.55, -0.25, { s: [1.0, 0.95, 0.9] }); part(DO(0.55), 0x757b81, 0.25, 0.4, -0.55); part(DO(0.45), 0x9aa0a6, -0.75, 0.3, 0.2); part(K(0.45, 0.9, 5), 0x7d838a, 0.3, 0.55, -0.1);
+      for (let i = 0; i < 4; i++) part(B(0.5, 0.12, 0.35), i % 2 ? 0x9ea4a9 : 0x8b9197, 0.65, 0.08 + i * 0.12, 0.55, { ry: i * 0.2 });
+      part(C(0.03, 0.03, 0.8, 5), COL.woodD, -0.2, 0.4, 0.75, { rz: 0.5 }); part(B(0.34, 0.06, 0.05), COL.stoneD, -0.38, 0.72, 0.75, { rz: 0.5 });
+      part(B(0.6, 0.28, 0.4), COL.wood, 0.1, 0.3, 0.7); [-0.2, 0.2].forEach((x) => part(C(0.12, 0.12, 0.06, 10), COL.woodD, 0.1 + x * 1.2, 0.14, 0.9, { rx: Math.PI / 2 }));
+      for (let i = 0; i < 3; i++) part(DO(0.11), 0x9aa0a6, 0.0 + i * 0.12, 0.5, 0.68);
+      if (lv >= 2) { part(B(0.8, 0.8, 0.12), COL.dark, 0.7, 0.45, -0.85, { nj: true }); part(B(0.1, 0.9, 0.12), COL.woodD, 0.3, 0.45, -0.85); part(B(0.1, 0.9, 0.12), COL.woodD, 1.1, 0.45, -0.85); part(B(1.0, 0.1, 0.14), COL.woodD, 0.7, 0.9, -0.85); }
+      if (lv >= 3) { part(B(0.6, 0.28, 0.4), COL.wood, -0.6, 0.3, 0.85); for (let i = 0; i < 3; i++) part(DO(0.11), 0x9aa0a6, -0.6 + (i - 1) * 0.12, 0.5, 0.85); }
+    },
+    store(M, g, lv) {
+      const { part, C, B, K, SP, TOR } = M;
+      part(B(2.4, 0.1, 2.4), COL.stoneD, 0, 0.05, 0);
+      [-0.85, 0, 0.85].forEach((x) => [-0.85, 0.85].forEach((z) => part(C(0.1, 0.12, 0.75, 7), COL.woodD, x, 0.43, z))); [-0.85, 0.85].forEach((x) => part(C(0.1, 0.12, 0.75, 7), COL.woodD, x, 0.43, 0));
+      part(B(2.1, 0.12, 2.1), COL.woodL, 0, 0.84, 0); part(B(1.9, 0.95, 1.9), COL.wood, 0, 1.38, 0);
+      for (let i = 0; i < 7; i++) part(B(0.1, 0.95, 0.04), i % 2 ? COL.woodL : COL.wood, -0.8 + i * 0.27, 1.38, 0.97);
+      part(B(0.55, 0.75, 0.06), COL.dark, 0, 1.3, 1.0, { nj: true }); part(B(0.7, 0.1, 0.08), COL.woodD, 0, 1.7, 1.0);
+      part(K(1.75, 1.1, 4), COL.thatch, 0, 2.4, 0, { ry: Math.PI / 4 }); part(K(1.75, 0.2, 4), COL.thatchD, 0, 1.92, 0, { ry: Math.PI / 4, s: [1.12, 1, 1.12] });
+      [[-1.15, 1.2], [-0.8, 1.35], [-1.2, 0.8]].forEach(([x, z]) => part(SP(0.3), COL.hide, x, 0.22, z, { s: [1, 0.85, 1] }));
+      part(C(0.24, 0.21, 0.45, 10), COL.wood, 1.1, 0.25, 1.2); part(TOR(0.225, 0.025), COL.woodD, 1.1, 0.14, 1.2, { rx: Math.PI / 2, nj: true }); part(TOR(0.225, 0.025), COL.woodD, 1.1, 0.36, 1.2, { rx: Math.PI / 2, nj: true });
+      [-0.1, 0.1].forEach((x) => part(B(0.04, 1.0, 0.04), COL.woodD, 0.75 + x, 0.5, 1.0, { rx: -0.35 })); for (let i = 0; i < 4; i++) part(B(0.2, 0.03, 0.04), COL.woodD, 0.75, 0.2 + i * 0.2, 1.1 - i * 0.07);
+      if (lv >= 2) { part(C(0.24, 0.21, 0.45, 10), COL.wood, 1.35, 0.25, 0.8); part(SP(0.3), COL.hide, -0.5, 0.22, 1.45, { s: [1, 0.85, 1] }); }
+      if (lv >= 3) { part(B(2.6, 0.18, 2.6), COL.stone, 0, 0.09, 0); part(SP(0.1), COL.gold, 0, 3.05, 0); }
+    },
+    tower(M, g, lv) {
+      const { part, C, B, K, SP } = M;
+      part(B(1.5, 0.12, 1.5), COL.stoneD, 0, 0.06, 0);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => part(C(0.07, 0.1, 2.5, 6), COL.wood, a * 0.42, 1.35, b * 0.42, { rz: a * 0.06, rx: -b * 0.06 }));
+      [0.7, 1.5].forEach((y, i) => [[0, -1, 0], [0, 1, 0], [-1, 0, 1], [1, 0, 1]].forEach(([a, b, q]) => { part(B(0.85, 0.05, 0.05), COL.woodL, a * 0.38, y, b * 0.38, { ry: q ? Math.PI / 2 : 0 }); part(B(1.0, 0.04, 0.04), COL.woodL, a * 0.38, y + 0.28, b * 0.38, { ry: q ? Math.PI / 2 : 0, rz: q ? 0 : (i ? 0.7 : -0.7), rx: q ? (i ? 0.7 : -0.7) : 0 }); }));
+      part(B(1.25, 0.1, 1.25), COL.woodL, 0, 2.55, 0);
+      [-1, 1].forEach((s) => { part(B(1.25, 0.34, 0.05), COL.wood, 0, 2.77, s * 0.6); part(B(0.05, 0.34, 1.25), COL.wood, s * 0.6, 2.77, 0); });
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => part(C(0.04, 0.04, 0.95, 5), COL.woodD, a * 0.58, 3.05, b * 0.58));
+      part(K(1.0, 0.75, 4), COL.thatch, 0, 3.9, 0, { ry: Math.PI / 4 });
+      part(SP(0.1), 0xe0b48c, 0.1, 2.75, 0.1); part(B(0.16, 0.26, 0.12), COL.hideD, 0.1, 2.57, 0.1);
+      part(C(0.02, 0.02, 0.7, 4), COL.woodD, 0, 4.5, 0); part(B(0.34, 0.2, 0.02), COL.red, 0.18, 4.7, 0, { nj: true });
+      part(C(0.025, 0.025, 1.0, 4), COL.woodD, 0.9, 0.35, 0.9, { rz: 0.5 }); part(SP(0.1), COL.bone, -0.8, 0.12, 0.85);
+      if (lv >= 2) { [-1, 1].forEach((s) => part(B(1.4, 0.4, 0.05), COL.woodL, 0, 2.75, s * 0.66)); part(B(1.9, 0.14, 1.9), COL.stone, 0, 0.07, 0); }
+      if (lv >= 3) { part(B(1.6, 0.1, 1.6), COL.wood, 0, 2.2, 0); part(C(0.025, 0.025, 0.6, 4), COL.woodD, -0.6, 3.75, -0.6); part(B(0.3, 0.18, 0.02), COL.gold, -0.45, 3.95, -0.6, { nj: true }); }
+    },
+    wall(M, g, lv) {
+      const { part, C, B, K } = M, hh = lv >= 2 ? 1.2 : 1.0;
+      if (lv >= 2) part(B(1.02, 0.16, 0.34), COL.stone, 0, 0.08, 0);
+      for (let i = 0; i < 5; i++) { const x = -0.4 + i * 0.2, h = (0.85 + (i % 3) * 0.1) * hh; part(C(0.095, 0.105, h, 7), COL.wood, x, h / 2 + (lv >= 2 ? 0.1 : 0), 0); part(K(0.1, 0.2, 7), lv >= 3 ? COL.stoneD : COL.woodL, x, h + 0.08 + (lv >= 2 ? 0.1 : 0), 0); }
+      [0.32, 0.65].forEach((y) => part(B(1.04, 0.06, 0.06), COL.woodD, 0, y * hh, 0.1));
+    },
+    camp(M, g, lv) {
+      const { part, C, B, K, SP, TOR } = M;
+      part(C(1.35, 1.4, 0.06, 18), COL.dirt, 0, 0.03, 0);
+      part(K(1.3, 2.0, 12), COL.hide, 0, 1.0, 0, { ry: 0.2 }); part(TOR(0.97, 0.04), COL.hideD, 0, 0.65, 0, { rx: Math.PI / 2, nj: true }); part(TOR(0.62, 0.04), COL.hideD, 0, 1.2, 0, { rx: Math.PI / 2, nj: true });
+      [0, 1, 2].forEach((i) => part(C(0.035, 0.04, 1.0, 5), COL.woodD, Math.sin(i * 2.1) * 0.09, 2.3, Math.cos(i * 2.1) * 0.09, { rz: Math.sin(i * 2.1) * 0.18, rx: -Math.cos(i * 2.1) * 0.18 }));
+      part(B(0.52, 0.95, 0.05), COL.dark, 0, 0.47, 1.0, { nj: true, rx: -0.3 });
+      part(SP(0.14), COL.bone, 0, 1.6, 0.58); part(K(0.05, 0.22, 5), COL.bone, -0.15, 1.7, 0.55, { rz: 1.0 }); part(K(0.05, 0.22, 5), COL.bone, 0.15, 1.7, 0.55, { rz: -1.0 });
+      for (let i = 0; i < 3; i++) { part(C(0.018, 0.018, 1.3, 4), COL.woodD, 1.15 + i * 0.1, 0.65, 0.85, { rz: 0.15 - i * 0.12 }); part(K(0.04, 0.16, 4), COL.bone, 1.15 + i * 0.1 - (0.15 - i * 0.12) * 0.65, 1.37, 0.85, { rz: 0.15 - i * 0.12 }); }
+      part(C(0.09, 0.11, 1.2, 7), COL.wood, -1.15, 0.6, 0.85); part(B(0.8, 0.12, 0.12), COL.wood, -1.15, 0.95, 0.85); part(SP(0.2), COL.hide, -1.15, 1.35, 0.85); part(B(0.3, 0.4, 0.15), COL.hideD, -1.15, 0.7, 0.85);
+      fire(M, g, 1.05, -1.0, 0.9);
+      if (lv >= 2) { part(K(0.7, 1.1, 8), COL.hideD, -0.95, 0.55, -0.9); part(B(0.28, 0.5, 0.04), COL.dark, -0.95, 0.25, -0.5, { nj: true }); }
+      if (lv >= 3) { part(C(0.03, 0.03, 1.6, 4), COL.woodD, 0, 3.05, 0); part(B(0.4, 0.26, 0.02), COL.gold, 0.22, 3.55, 0, { nj: true }); }
+    },
+    trap(M, g, lv) {
+      const { part, C, B, K, TOR } = M;
+      part(C(0.46, 0.46, 0.05, 14), 0x241810, 0, 0.03, 0, { nj: true }); part(TOR(0.46, 0.06), COL.stoneD, 0, 0.05, 0, { rx: Math.PI / 2, nj: true });
+      for (let i = 0; i < 6; i++) { const a = i * 1.05; part(K(0.045, 0.38 + (i % 2) * 0.08, 5), COL.bone, Math.sin(a) * 0.16, 0.2, Math.cos(a) * 0.16, { rz: Math.sin(a) * 0.15, rx: -Math.cos(a) * 0.15 }); }
+      part(B(0.5, 0.025, 0.3), COL.leaf, 0.12, 0.07, 0.22, { ry: 0.5 }); part(B(0.3, 0.02, 0.2), 0x5f8f4a, -0.2, 0.08, -0.15, { ry: -0.3 });
+      if (lv >= 2) part(K(0.04, 0.45, 5), COL.bone, 0, 0.25, 0);
+    },
+  };
+  function model(type, lv, r) {
+    const T = S.T, M = mk(null), w = new T.Group(), g = new T.Group(), s = cfg.BUILDINGS[type].size;
+    const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
+    seed = 777 + type.length * 31;
+    const MM = mkM(g);
+    if (lv < 1) scaffold(MM, g, s); else BUILD[type](MM, g, lv);
+    if (type === 'wall' && r) g.rotation.y = Math.PI / 2;
+    g.position.set(s / 2, 0, s / 2); w.add(g); return w;
   }
 
   // ---------- adegan ----------
@@ -45,52 +166,85 @@ const BaseView = (() => {
     try {
       const T = S.T = THREE, st = $('bvStage');
       S.cv = document.createElement('canvas'); S.cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none'; st.appendChild(S.cv);
-      S.r = new T.WebGLRenderer({ canvas: S.cv, antialias: true }); S.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); S.r.setClearColor(0x16301f);
+      S.r = new T.WebGLRenderer({ canvas: S.cv, antialias: true }); S.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); S.r.setClearColor(0x2f5a33);
+      try { S.r.shadowMap.enabled = true; S.r.shadowMap.type = T.PCFSoftShadowMap; } catch (e) { /* abaikan */ }
       S.scene = new T.Scene(); S.cam = new T.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
-      S.scene.add(new T.AmbientLight(0xffffff, 0.68)); const dl = new T.DirectionalLight(0xfff2d0, 0.75); dl.position.set(-8, 20, 6); S.scene.add(dl);
+      S.scene.add(new T.HemisphereLight(0xdff3ff, 0x4d6b3a, 0.75));
+      const dl = new T.DirectionalLight(0xfff0cf, 0.85); dl.position.set(-2, 26, 22); dl.target.position.set(10, 0, 10); dl.castShadow = true; dl.shadow.mapSize.set(1024, 1024);
+      const sc = dl.shadow.camera; sc.left = -17; sc.right = 17; sc.top = 17; sc.bottom = -17; sc.near = 1; sc.far = 80; dl.shadow.bias = -0.0006; S.scene.add(dl); S.scene.add(dl.target);
       const W = cfg.GRID.w, H = cfg.GRID.h;
       const cvs = document.createElement('canvas'); cvs.width = cvs.height = 512; const g = cvs.getContext('2d');
-      for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { g.fillStyle = (i + j) % 2 ? '#6fae5a' : '#79ba63'; g.fillRect(i * 512 / W, j * 512 / H, 512 / W, 512 / H); }
-      g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let i = 0; i <= W; i++) { g.beginPath(); g.moveTo(i * 512 / W, 0); g.lineTo(i * 512 / W, 512); g.stroke(); g.beginPath(); g.moveTo(0, i * 512 / H); g.lineTo(512, i * 512 / H); g.stroke(); }
-      const tex = new T.CanvasTexture(cvs), ground = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, 0, H / 2); S.scene.add(ground);
-      const edge = new T.Mesh(new T.PlaneGeometry(W + 12, H + 12), new T.MeshLambertMaterial({ color: 0x3f6b3a })); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.05, H / 2); S.scene.add(edge);
+      g.fillStyle = '#6aa557'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 420; i++) { const x = rnd() * 512, y = rnd() * 512, r = 6 + rnd() * 22; g.fillStyle = ['rgba(90,150,70,.35)', 'rgba(125,180,90,.3)', 'rgba(70,125,60,.3)', 'rgba(150,170,90,.22)'][i % 4]; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); }
+      for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(40,90,40,.25)'; g.fillRect(rnd() * 512, rnd() * 512, 1.5, 3); }
+      const tex = new T.CanvasTexture(cvs), ground = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true; S.scene.add(ground);
+      const edge = new T.Mesh(new T.PlaneGeometry(W + 40, H + 40), new T.MeshLambertMaterial({ color: 0x4c7d43 })); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.04, H / 2); edge.receiveShadow = true; S.scene.add(edge);
+      const gl = document.createElement('canvas'); gl.width = gl.height = 512; const gg = gl.getContext('2d'); gg.strokeStyle = 'rgba(255,255,255,.35)'; gg.lineWidth = 1.5;
+      for (let i = 0; i <= W; i++) { gg.beginPath(); gg.moveTo(i * 512 / W, 0); gg.lineTo(i * 512 / W, 512); gg.stroke(); gg.beginPath(); gg.moveTo(0, i * 512 / H); gg.lineTo(512, i * 512 / H); gg.stroke(); }
+      S.gridG = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: new T.CanvasTexture(gl), transparent: true, depthWrite: false })); S.gridG.rotation.x = -Math.PI / 2; S.gridG.position.set(W / 2, 0.02, H / 2); S.gridG.visible = false; S.scene.add(S.gridG);
+      decor();
       S.world = new T.Group(); S.scene.add(S.world);
-      S.selG = new T.Mesh(new T.BoxGeometry(1, 0.12, 1), new T.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.55, depthWrite: false })); S.selG.visible = false; S.scene.add(S.selG);
+      S.selG = new T.Mesh(new T.BoxGeometry(1, 0.1, 1), new T.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.5, depthWrite: false })); S.selG.visible = false; S.scene.add(S.selG);
       return true;
     } catch (e) { S.fail = true; S.r = null; try { $('bvHint').textContent = tr('bv_no3d'); } catch (x) { /* abaikan */ } return false; }
   }
+  function decor() {                                               // pohon, semak, batu di sekeliling lahan (hiasan, tidak bisa disentuh)
+    const T = S.T, M = mk(null), W = cfg.GRID.w, H = cfg.GRID.h; seed = 4242;
+    const grp = new T.Group(); const P = (geo, c, x, y, z, o) => { const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); if (o && o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); m.castShadow = true; m.receiveShadow = true; grp.add(m); return m; };
+    for (let i = 0; i < 70; i++) {
+      const side = i % 4, d = 1.2 + rnd() * 7, u = rnd() * (side % 2 ? H : W) + (rnd() - 0.5) * 4;
+      const x = side === 0 ? u : side === 1 ? W + d : side === 2 ? u : -d, z = side === 0 ? -d : side === 1 ? u : side === 2 ? H + d : u, k = 0.8 + rnd() * 0.8;
+      if (i % 7 === 6) { P(M.DO(0.5 * k), jc(0x8a9096, 0.2), x, 0.3 * k, z, { s: [1, 0.7, 0.9] }); continue; }
+      if (i % 7 === 5) { P(M.SP(0.45 * k), jc(0x5a8f48, 0.3), x, 0.3 * k, z, { s: [1, 0.7, 1] }); continue; }
+      P(M.C(0.14 * k, 0.2 * k, 1.1 * k, 7), COL.woodD, x, 0.55 * k, z); P(M.K(0.95 * k, 1.6 * k, 8), jc(0x3f7a3a, 0.25), x, 1.7 * k, z); P(M.K(0.7 * k, 1.2 * k, 8), jc(0x4d8f45, 0.25), x, 2.4 * k, z);
+    }
+    S.scene.add(grp);
+  }
   function disposeGroup(g) { g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   function rebuild() {
-    if (!S.world) return;
+    if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    S.items.forEach((it) => { const m = model(it.type); m.position.set(it.x, 0, it.y); S.world.add(m); });
-    placeSel();
+    S.marks = [];
+    S.b.items.forEach((it) => {
+      const m = model(it.type, it.lv, it.r); m.position.set(it.x, 0, it.y); S.world.add(m);
+      const B = cfg.BUILDINGS[it.type]; if (B.kind === 'prod') {
+        const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
+      }
+    });
+    placeSel(); markers();
   }
+  function markers() { S.marks.forEach((m) => { const it = S.b.items.find((i) => i.id === m.id); const L = it && it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null; m.k.visible = !!(L && L.buf && it.buf >= Math.max(15, L.buf * 0.2)); }); }
   function placeSel() {
     if (!S.selG) return;
-    const it = S.items[S.sel]; if (!it || S.held) { S.selG.visible = false; return; }
-    const s = cfg.BUILDINGS[it.type].size + 0.3; S.selG.scale.set(s, 1, s); S.selG.position.set(it.x + cfg.BUILDINGS[it.type].size / 2, 0.08, it.y + cfg.BUILDINGS[it.type].size / 2); S.selG.visible = true;
+    const it = S.b && S.b.items[S.sel]; if (!it || S.held) { S.selG.visible = false; return; }
+    const sz = cfg.BUILDINGS[it.type].size, s = sz + 0.3; S.selG.scale.set(s, 1, s); S.selG.position.set(it.x + sz / 2, 0.08, it.y + sz / 2); S.selG.visible = true;
   }
   function clearGhost() { if (S.ghostG) { S.scene.remove(S.ghostG); disposeGroup(S.ghostG); S.ghostG = null; } S.ghost = null; }
+  function probe(act) { const t = clone(S.b); const r = logic.apply(t, act, now()); return r.ok ? null : r.error; }
   function setGhost(x, y) {
-    const type = S.held.type, why = logic.whyNot(S.items, type, x, y, 1, S.held.idx);
-    if (!S.ghostG || S.ghostG.userData.type !== type) {
-      clearGhost(); const g = new S.T.Group(), m = model(type); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 0.7; } }); g.add(m);
-      const sz = cfg.BUILDINGS[type].size, pl = new S.T.Mesh(new S.T.BoxGeometry(sz, 0.1, sz), new S.T.MeshBasicMaterial({ color: 0x66bb6a, transparent: true, opacity: 0.6, depthWrite: false })); pl.position.set(sz / 2, 0.06, sz / 2); g.add(pl); g.userData = { type, plate: pl }; S.scene.add(g); S.ghostG = g;
+    const h = S.held, sz = cfg.BUILDINGS[h.type].size;
+    const err = probe(h.idx >= 0 ? { a: 'move', id: S.b.items[h.idx].id, x, y, r: h.r } : { a: 'build', type: h.type, x, y, r: h.r });
+    const key = h.type + ':' + (h.r || 0);
+    if (!S.ghostG || S.ghostG.userData.key !== key) {
+      clearGhost(); const g = new S.T.Group(), m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, h.r); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 0.72; } }); g.add(m);
+      const pl = new S.T.Mesh(new S.T.BoxGeometry(sz, 0.1, sz), new S.T.MeshBasicMaterial({ color: 0x66bb6a, transparent: true, opacity: 0.55, depthWrite: false })); pl.position.set(sz / 2, 0.06, sz / 2); g.add(pl); g.userData = { key, plate: pl }; S.scene.add(g); S.ghostG = g;
     }
-    S.ghostG.position.set(x, 0, y); S.ghostG.userData.plate.material.color.setHex(why ? 0xe53935 : 0x66bb6a);
-    S.ghost = { x, y, ok: !why, why }; ui();
+    S.ghostG.position.set(x, 0, y); S.ghostG.userData.plate.material.color.setHex(err ? 0xe53935 : 0x66bb6a);
+    S.ghost = { x, y, ok: !err, why: err }; ui();
   }
 
   // ---------- kamera & gambar ----------
-  function frame() {
+  function frame(ts) {
     S.raf = 0; if (!S.on) return;
+    const dt = Math.min(0.1, (ts - (S.last || ts)) / 1000); S.last = ts; S.clock += dt;
     if (ensure3d()) {
       const st = $('bvStage'), r = st.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
       const asp = w / h, HH = 12.5, cx = cfg.GRID.w / 2, cz = cfg.GRID.h / 2, a = Math.PI / 4 + S.rot * Math.PI / 2;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
       S.cam.position.set(cx + Math.cos(a) * 34, 28, cz + Math.sin(a) * 34); S.cam.lookAt(cx, 0.5, cz);
+      S.marks.forEach((m) => { if (m.k.visible) m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; });
+      if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }
     S.raf = requestAnimationFrame(frame);
@@ -101,86 +255,131 @@ const BaseView = (() => {
     const p = new T.Vector3(); if (!rc.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), p)) return null;
     const cx = Math.floor(p.x), cy = Math.floor(p.z); return cx < 0 || cy < 0 || cx >= cfg.GRID.w || cy >= cfg.GRID.h ? null : { x: cx, y: cy };
   }
-  const itemAt = (cx, cy) => S.items.findIndex((it) => { const s = cfg.BUILDINGS[it.type].size; return cx >= it.x && cx < it.x + s && cy >= it.y && cy < it.y + s; });
+  const itemAt = (cx, cy) => S.b.items.findIndex((it) => { const s = cfg.BUILDINGS[it.type].size; return cx >= it.x && cx < it.x + s && cy >= it.y && cy < it.y + s; });
+
+  // ---------- aksi (instan di klien, lalu dikirim ke server) ----------
+  function say(k, p) { S.msg = tr(k, p); S.msgT = performance.now() + 2800; ui(); }
+  function dispatch(act) {
+    if (!S.online) { say('bv_need_online'); return false; }
+    const t = clone(S.b), r = logic.apply(t, act, now());
+    if (!r.ok) { say('bv_err_' + r.error); return false; }
+    S.b = t; if (r.got) say('bv_got', { n: r.got });
+    S.q.push(act); S.status = 'saving'; rebuild(); ui(); pump(); return true;
+  }
+  async function pump() {
+    if (S.inflight || !S.q.length) return; S.inflight = true; const act = S.q[0];
+    try {
+      const r = await fetch('/api/base/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: devId(), act }) });
+      if (r.status === 429) { S.inflight = false; setTimeout(pump, 200); return; }
+      const j = await r.json(); S.q.shift();
+      if (j && j.base) { S.off = j.now - Date.now(); let nb = j.base; for (const a of S.q) { const t = clone(nb); if (logic.apply(t, a, now()).ok) nb = t; } S.b = nb; keep(); if (S.sel >= S.b.items.length) S.sel = -1; rebuild(); }
+      if (j && !j.ok && j.error) say('bv_err_' + j.error);
+      S.status = S.q.length ? 'saving' : 'saved';
+    } catch (e) { S.q = []; S.online = false; S.status = 'offline'; say('bv_need_online'); }
+    S.inflight = false; ui(); if (S.q.length) pump();
+  }
+  function keep() { try { localStorage.setItem(LS, JSON.stringify({ b: S.b, at: Date.now() + S.off })); } catch (e) { /* abaikan */ } }
 
   // ---------- sentuhan ----------
   function tap(ev) {
-    if (!S.cv) return; const c = cellAt(ev); if (!c) return;
+    if (!S.cv || !S.b) return; const c = cellAt(ev); if (!c) return;
     if (S.held) {
       const s = cfg.BUILDINGS[S.held.type].size, x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2)));
       if (S.ghost && S.ghost.ok && S.ghost.x === x && S.ghost.y === y) confirm(); else setGhost(x, y);
-    } else { const i = itemAt(c.x, c.y); S.sel = i; placeSel(); ui(); }
+    } else { S.sel = itemAt(c.x, c.y); placeSel(); ui(); }
   }
   function confirm() {
     if (!S.held || !S.ghost || !S.ghost.ok) return;
     const g = S.ghost, h = S.held;
-    if (h.idx >= 0) { S.items[h.idx].x = g.x; S.items[h.idx].y = g.y; S.sel = h.idx; S.held = null; }
-    else { S.items.push({ type: h.type, lv: 1, x: g.x, y: g.y }); S.sel = -1; if (logic.whyNot(S.items, h.type, 0, 0, 1) === 'limit') S.held = null; }
-    clearGhost(); rebuild(); save(); ui();
+    if (h.idx >= 0) { const id = S.b.items[h.idx].id; clearGhost(); S.held = null; S.sel = h.idx; dispatch({ a: 'move', id, x: g.x, y: g.y, r: h.r }); }
+    else {
+      clearGhost(); const ok = dispatch({ a: 'build', type: h.type, x: g.x, y: g.y, r: h.r }); S.sel = -1;
+      if (ok) { S.lastR = h.r || 0; const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') S.held = null; } else S.held = null;
+    }
+    placeSel(); ui();
   }
   function cancel() { S.held = null; clearGhost(); placeSel(); ui(); }
-  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); S.sel = -1; S.held = { type, idx: -1 }; placeSel(); ui(); }
-  function move() { const it = S.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel }; placeSel(); setGhost(it.x, it.y); }
-  function del() { const it = S.items[S.sel]; if (!it || it.type === 'hall') return; S.items.splice(S.sel, 1); S.sel = -1; rebuild(); save(); ui(); }
+  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
+  function move() { const it = S.b.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel, r: it.r || 0 }; placeSel(); setGhost(it.x, it.y); }
+  function del() { const it = S.b.items[S.sel]; if (!it || it.type === 'hall') return; const id = it.id; S.sel = -1; dispatch({ a: 'remove', id }); placeSel(); ui(); }
+  function upgrade() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'upgrade', id: it.id }); }
+  function collect() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'collect', id: it.id }); }
+  function collectAll() { dispatch({ a: 'collectAll' }); }
+  function rotItem() {
+    if (S.held && S.held.type === 'wall') { S.held.r = S.held.r ? 0 : 1; const g = S.ghost; clearGhost(); if (g) setGhost(g.x, g.y); else ui(); return; }
+    const it = S.b.items[S.sel]; if (it && it.type === 'wall') dispatch({ a: 'rot', id: it.id });
+  }
   function rotate() { S.rot = (S.rot + 1) % 4; }
 
   // ---------- panel ----------
   function ui() {
-    const bar = $('bvBar'); if (!bar) return;
+    const bar = $('bvBar'); if (!bar || !S.b) return;
+    const b = S.b, hLv = logic.hallLv(b), cap = logic.capOf(b);
     if (!bar.firstChild) {
-      ORDER.forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'bvB'; b.dataset.t = t; b.innerHTML = '<i>' + ICON[t] + '</i><span class="n"></span><em></em>'; b.addEventListener('click', () => { if (!b.classList.contains('lock')) arm(t); }); bar.appendChild(b); });
+      ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + ICON[t] + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (!x.classList.contains('lock')) arm(t); }); bar.appendChild(x); });
     }
-    [...bar.children].forEach((b) => {
-      const t = b.dataset.t, lim = cfg.limitFor(t, 1), n = S.items.filter((i) => i.type === t).length;
-      b.querySelector('.n').textContent = tr('bd_' + t); b.querySelector('em').textContent = lim ? n + '/' + lim : '🔒';
-      b.classList.toggle('lock', !lim); b.classList.toggle('full', !!lim && n >= lim); b.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
+    [...bar.children].forEach((x) => {
+      const t = x.dataset.t, lim = cfg.limitFor(t, hLv), n = b.items.filter((i) => i.type === t).length, L = cfg.levelOf(t, 1), poor = !cfg.canAfford(b.res, L.cost);
+      x.querySelector('.n').textContent = tr('bd_' + t); x.querySelector('em').textContent = lim ? n + '/' + lim : '🔒'; x.querySelector('u').textContent = costStr(L.cost);
+      x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
-    const sel = $('bvSel'), it = S.items[S.sel], held = S.held;
-    sel.classList.toggle('hidden', !held && !it);
+    ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { e.textContent = RICON[k] + ' ' + Math.floor(b.res[k]) + '/' + cap; e.classList.toggle('full', b.res[k] >= cap); } });
+    $('bvBuilders').textContent = '🔨 ' + (cfg.BUILDERS - logic.busy(b)) + '/' + cfg.BUILDERS;
+    const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
+    const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
+    sel.classList.toggle('hidden', !held && !it); $('bvHint').classList.toggle('hidden', !!held || !!it);
+    let info = '';
     if (held) {
-      const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ' + tr('bv_why_' + gi.why) : '');
-      $('bvOk').classList.remove('hidden'); $('bvOk').disabled = !(gi && gi.ok); $('bvCancel').classList.remove('hidden'); $('bvMove').classList.add('hidden'); $('bvDel').classList.add('hidden');
+      const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
+      info = tr(gi ? 'bv_hint_ghost' : 'bv_hint_place');
+      hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
     } else if (it) {
-      $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + it.lv;
-      $('bvOk').classList.add('hidden'); $('bvCancel').classList.add('hidden'); $('bvMove').classList.remove('hidden'); $('bvDel').classList.toggle('hidden', it.type === 'hall');
+      const B = cfg.BUILDINGS[it.type], L = it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null;
+      $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv);
+      if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
+      else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
+      else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
+      hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
+      const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
+      hide('bvUp', !next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type)));
+      if (next) { $('bvUp').textContent = '⬆ ' + tr('bv_up') + ' ' + costStr(next.cost) + (next.time ? ' ⏱' + fmtT(next.time * 1000) : ''); $('bvUp').classList.toggle('poor', !cfg.canAfford(b.res, next.cost) || next.need > hLv); }
+      else if (it.lv > 0 && !it.up) { $('bvUp').textContent = '★ ' + tr('bv_max'); $('bvUp').classList.add('poor'); }
+      hide('bvCollect', !(L && L.rate && it.buf >= 1)); if (L && L.rate) $('bvCollect').textContent = '🧺 ' + tr('bv_collect', { n: Math.floor(it.buf) });
     }
-    $('bvHint').textContent = held ? tr(S.ghost ? 'bv_hint_ghost' : 'bv_hint_place') : tr('bv_hint');
-    $('bvStat').textContent = tr('bv_st_' + S.status);
-    $('bvStat').className = 'st_' + S.status;
+    $('bvInfo').textContent = info;
+    $('bvHint').textContent = performance.now() < S.msgT ? S.msg : tr('bv_hint');
+    if (performance.now() < S.msgT && (held || it)) $('bvInfo').textContent = S.msg;
+    $('bvStat').textContent = tr('bv_st_' + S.status); $('bvStat').className = 'st_' + S.status;
+  }
+  function slow() {
+    if (!S.on || !S.b) return;
+    if (logic.tick(S.b, now())) rebuild();
+    markers(); ui();
   }
 
-  // ---------- simpan / muat ----------
-  const payload = () => ({ did: devId(), items: S.items.map((i) => ({ type: i.type, x: i.x, y: i.y })) });
-  function local(write) { try { if (write) localStorage.setItem(LS, JSON.stringify(write)); else return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } return null; }
-  function save() { local({ items: S.items }); S.status = 'saving'; clearTimeout(S.saveT); S.saveT = setTimeout(push, 800); ui(); }
-  async function push() {
-    try {
-      const r = await fetch('/api/base/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) }), j = await r.json();
-      if (j && j.ok) S.status = 'saved'; else if (r.status === 429) { S.saveT = setTimeout(push, 1000); return; } else S.status = 'offline';
-    } catch (e) { S.status = 'offline'; }
-    ui();
-  }
+  // ---------- muat ----------
   async function load() {
-    S.status = 'loading'; ui();
-    let base = null, ok = false;
-    try { const r = await fetch('/api/base?did=' + devId(), { cache: 'no-store' }), j = await r.json(); if (j && j.ok) { ok = true; base = j.base; } } catch (e) { /* offline: pakai cadangan */ }
-    if (!base) { const l = local(); if (l && l.items) { const v = logic.validate(l); if (v.ok) base = v.base; } }
-    if (!base) base = logic.defaultBase();
-    S.items = base.items.map((i) => ({ type: i.type, lv: i.lv || 1, x: i.x, y: i.y })); S.sel = -1; S.held = null; clearGhost();
-    S.status = ok ? 'saved' : 'offline'; rebuild(); ui();
+    S.status = 'loading'; S.b = null;
+    let j = null;
+    try { const r = await fetch('/api/base?did=' + devId(), { cache: 'no-store' }); j = await r.json(); } catch (e) { j = null; }
+    if (j && j.ok && j.base) { S.online = true; S.off = j.now - Date.now(); S.b = j.base; S.status = 'saved'; keep(); }
+    else {
+      S.online = false; S.status = 'offline'; let l = null; try { l = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { l = null; }
+      S.off = 0; S.b = l && l.b ? logic.normalize(l.b, Date.now()) : logic.newBase(Date.now());
+    }
+    logic.tick(S.b, now()); S.sel = -1; S.held = null; clearGhost(); S.q = []; rebuild(); ui();
   }
-
   let wired = false;
   function wire() {
     if (wired) return; wired = true; const st = $('bvStage');
     st.addEventListener('pointerdown', (e) => { S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    $('bvOk').addEventListener('click', confirm); $('bvCancel').addEventListener('click', cancel); $('bvMove').addEventListener('click', move); $('bvDel').addEventListener('click', del); $('bvRot').addEventListener('click', rotate);
+    [['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
-    S.on = true; wire(); ensure3d(); load(); if (!S.raf) S.raf = requestAnimationFrame(frame);
+    S.on = true; wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
-  function close() { S.on = false; cancel && S.held && cancel(); clearTimeout(S.saveT); if (S.status === 'saving') push(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
+  function close() { S.on = false; clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   return { open, close, _S: S };
 })();

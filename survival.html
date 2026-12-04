@@ -640,14 +640,22 @@
     .bvTitle small { font-size: clamp(9px, 2.6vh, 12px); letter-spacing: 2px; text-transform: uppercase; color: #ffe9a8; font-weight: 700; }
     #bvStat { margin-left: auto; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 10px; background: rgba(0,0,0,.55); color: #fff; pointer-events: none !important; }
     #bvStat.st_saved { color: #a5d6a7; } #bvStat.st_offline { color: #ffcc80; } #bvStat.st_saving, #bvStat.st_loading { color: #b0bec5; }
-    #bvHint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb, 0px) + 62px); max-width: 80vw; padding: 3px 12px; border-radius: 12px; background: rgba(0,0,0,.5); color: #eceff1; font-size: clamp(10px, 2.8vh, 13px); text-align: center; pointer-events: none; }
-    #bvSel { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--st, 0px) + 46px); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 16px; background: rgba(15,25,20,.82); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: clamp(11px, 3vh, 14px); font-weight: 700; max-width: 96vw; }
+    #bvRes { position: absolute; left: calc(var(--sl, 0px) + 8px); right: calc(var(--sr, 0px) + 8px); top: calc(var(--st, 0px) + 46px); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+    #bvRes > * { pointer-events: auto; }
+    .bvChip { padding: 3px 9px; border-radius: 12px; background: rgba(0,0,0,.58); color: #fff; font-size: clamp(10px, 2.9vh, 13px); font-weight: 800; }
+    .bvChip.full { color: #ffcc80; }
+    #bvAll { border: 0; border-radius: 12px; padding: 4px 11px; background: #fb8c00; color: #fff; font-weight: 800; font-size: clamp(10px, 2.9vh, 13px); cursor: pointer; font-family: inherit; }
+    #bvHint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb, 0px) + 70px); max-width: 84vw; padding: 3px 12px; border-radius: 12px; background: rgba(0,0,0,.55); color: #eceff1; font-size: clamp(10px, 2.8vh, 13px); text-align: center; pointer-events: none; }
+    #bvSel { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb, 0px) + 70px); display: flex; flex-direction: column; gap: 5px; padding: 6px 9px; border-radius: 16px; background: rgba(15,25,20,.88); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: clamp(11px, 3vh, 14px); max-width: 96vw; }
+    #bvSel .bvRow { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+    #bvSel #bvInfo { color: #ffe9a8; font-weight: 700; }
     #bvSel button { border: 0; border-radius: 12px; padding: 7px 11px; font-weight: 800; font-size: clamp(11px, 3vh, 14px); cursor: pointer; background: rgba(255,255,255,.2); color: #fff; font-family: inherit; }
-    #bvSel #bvOk { background: #43a047; } #bvSel #bvOk:disabled { opacity: .4; } #bvSel #bvDel { background: #c62828; }
+    #bvSel button.hidden { display: none; }
+    #bvSel #bvOk { background: #43a047; } #bvSel #bvOk:disabled { opacity: .4; } #bvSel #bvDel { background: #c62828; } #bvSel #bvCollect { background: #fb8c00; } #bvSel #bvUp { background: #1e88e5; } #bvSel #bvUp.poor { background: #546e7a; opacity: .85; }
     #bvBar { position: absolute; left: calc(var(--sl, 0px) + 6px); right: calc(var(--sr, 0px) + 6px); bottom: calc(var(--sb, 0px) + 6px); display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px; justify-content: center; }
-    .bvB { flex: 0 0 auto; min-width: 64px; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border: 2px solid rgba(255,255,255,.3); border-radius: 12px; background: rgba(15,25,20,.82); color: #fff; font-family: inherit; cursor: pointer; line-height: 1.1; }
-    .bvB i { font-style: normal; font-size: clamp(16px, 5vh, 24px); } .bvB .n { font-size: 10px; font-weight: 700; } .bvB em { font-style: normal; font-size: 10px; color: #ffe9a8; }
-    .bvB.on { border-color: #ffd54f; background: rgba(110,80,20,.9); } .bvB.full { opacity: .55; } .bvB.lock { opacity: .4; }
+    .bvB { flex: 0 0 auto; min-width: 66px; display: flex; flex-direction: column; align-items: center; padding: 3px 8px; border: 2px solid rgba(255,255,255,.3); border-radius: 12px; background: rgba(15,25,20,.85); color: #fff; font-family: inherit; cursor: pointer; line-height: 1.1; }
+    .bvB i { font-style: normal; font-size: clamp(15px, 4.6vh, 22px); } .bvB .n { font-size: 10px; font-weight: 700; } .bvB em { font-style: normal; font-size: 10px; color: #ffe9a8; } .bvB u { text-decoration: none; font-size: 9px; color: #b2dfdb; }
+    .bvB.on { border-color: #ffd54f; background: rgba(110,80,20,.92); } .bvB.full { opacity: .55; } .bvB.lock { opacity: .4; } .bvB.poor u { color: #ff8a80; }
     #welcome { position: fixed; inset: 0; z-index: 45; display: none; flex-direction: column; align-items: center; justify-content: center; background: #0e1f1b; pointer-events: none; color: #ffe9a8; text-align: center; }
     #welcome.on { display: flex; animation: splashBg 3.2s ease-in forwards; }
     #welcome img { width: min(34vh, 40vw); height: auto; border-radius: 50%; animation: splashLogo 3.2s ease-in-out forwards; }
@@ -902,8 +910,9 @@
       <span id="bvStat" class="st_loading"></span>
       <button id="bvRot" class="bpBack" type="button" aria-label="Rotate">⟳</button>
     </div>
+    <div id="bvRes"><span id="bvR_meat" class="bvChip"></span><span id="bvR_wood" class="bvChip"></span><span id="bvR_stone" class="bvChip"></span><span id="bvBuilders" class="bvChip"></span><button id="bvAll" type="button" class="hidden" data-i18n="bv_all">🧺 Ambil semua</button></div>
     <div id="bvHint"></div>
-    <div id="bvSel" class="hidden"><span id="bvSelName"></span><button id="bvOk" type="button" data-i18n="bv_ok">✔ Pasang</button><button id="bvMove" type="button" data-i18n="bv_move">↔ Pindah</button><button id="bvDel" type="button" data-i18n="bv_del">🗑 Hapus</button><button id="bvCancel" type="button" data-i18n="bv_cancel">✖ Batal</button></div>
+    <div id="bvSel" class="hidden"><div class="bvRow"><b id="bvSelName"></b><span id="bvInfo"></span></div><div class="bvRow"><button id="bvOk" type="button" data-i18n="bv_ok">✔ Pasang</button><button id="bvCollect" type="button"></button><button id="bvUp" type="button"></button><button id="bvMove" type="button" data-i18n="bv_move">↔ Pindah</button><button id="bvRotB" type="button" data-i18n="bv_rotb">⟳ Putar</button><button id="bvDel" type="button" data-i18n="bv_del">🗑 Hapus</button><button id="bvCancel" type="button" data-i18n="bv_cancel">✖ Batal</button></div></div>
     <div id="bvBar"></div>
   </div>
 
@@ -1008,12 +1017,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261203e"></script>
-  <script src="audio.js?v=20261203e"></script>
-  <script src="wallet.js?v=20261203e"></script>
-  <script src="arena-client.js?v=20261203e"></script>
-  <script src="base.js?v=20261203e"></script>
-  <script src="survival.js?v=20261203e"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261203e</div>
+  <script src="lang.js?v=20261203f"></script>
+  <script src="audio.js?v=20261203f"></script>
+  <script src="wallet.js?v=20261203f"></script>
+  <script src="arena-client.js?v=20261203f"></script>
+  <script src="base.js?v=20261203f"></script>
+  <script src="survival.js?v=20261203f"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261203f</div>
 </body>
 </html>

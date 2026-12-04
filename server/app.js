@@ -25,7 +25,7 @@ const SCHEMA = [
 ];
 
 import { signTicket } from './ticket.js';
-import { validate as validateBase } from '../base-logic.js';
+import { normalize as normalizeBase, tick as tickBase, apply as applyBase } from '../base-logic.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {
@@ -593,25 +593,25 @@ export function createApp(deps) {
     return J({ ok: true, n: Math.max(1, (r && r.n) || 1) });
   }
 
-  // ---- Vosil Base (Fase 1): basis pribadi, terikat ke ID perangkat anonim (dihubungkan ke dompet belakangan) ----
+  // ---- Vosil Base (Fase 1-2): basis pribadi + ekonomi, terikat ke ID perangkat anonim (dihubungkan ke dompet belakangan). Server otoritatif: klien hanya mengirim AKSI. ----
   const cleanDid = (v) => String(v || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32);
+  const loadBase = async (env, did, t) => { const r = await first(env, 'SELECT data, rev, updated FROM bases WHERE did = ?', did); let raw = null; if (r) { try { raw = JSON.parse(r.data); } catch (e) { raw = null; } } return { row: r, base: normalizeBase(raw, t) }; };
   async function routeBaseGet(env, req) {
     const did = cleanDid(new URL(req.url).searchParams.get('did'));
     if (did.length < 16) throw new HttpError(400, 'bad_request');
-    const r = await first(env, 'SELECT data, rev FROM bases WHERE did = ?', did);
-    let base = null; if (r) { try { base = JSON.parse(r.data); } catch (e) { base = null; } }
-    return J({ ok: true, base, rev: r ? r.rev : 0 });
+    const t = nowFn(), { row, base } = await loadBase(env, did, t); tickBase(base, t);
+    return J({ ok: true, base, rev: row ? row.rev : 0, now: t, fresh: !row });
   }
-  async function routeBaseSave(env, req) {
+  async function routeBaseAct(env, req) {
     const b = await readBody(req), did = cleanDid(b.did);
-    if (did.length < 16) throw new HttpError(400, 'bad_request');
-    const v = validateBase(b);
-    if (!v.ok) throw new HttpError(400, v.error);
-    const t = nowFn(), cur = await first(env, 'SELECT rev, updated FROM bases WHERE did = ?', did);
-    if (cur && t - cur.updated < 400) throw new HttpError(429, 'slow_down');                       // batas tulis: maks ~2,5 kali per detik per perangkat
-    const data = JSON.stringify(v.base), rev = (cur ? cur.rev : 0) + 1;
-    await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, data, rev, t, t);
-    return J({ ok: true, rev });
+    if (did.length < 16 || !b.act || typeof b.act !== 'object') throw new HttpError(400, 'bad_request');
+    const t = nowFn(), { row, base } = await loadBase(env, did, t);
+    if (row && t - row.updated < 120) throw new HttpError(429, 'slow_down');                       // batas tulis ~8 aksi per detik per perangkat
+    const res = applyBase(base, b.act, t);
+    if (!res.ok) return J({ ok: false, error: res.error, base, now: t }, 200);                       // aksi ditolak: kirim keadaan benar supaya klien menyelaraskan diri
+    const rev = (row ? row.rev : 0) + 1;
+    await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
+    return J({ ok: true, base, rev, now: t, got: res.got || 0 });
   }
 
   async function fetchHandler(request, env) {
@@ -640,7 +640,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/link/poll') return await routeLinkPoll(env, request);
       if (m === 'POST' && path === '/api/presence') return await routePresence(env, request);
       if (m === 'GET' && path === '/api/base') return await routeBaseGet(env, request);
-      if (m === 'POST' && path === '/api/base/save') return await routeBaseSave(env, request);
+      if (m === 'POST' && path === '/api/base/act') return await routeBaseAct(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);
       if (m === 'POST' && path === '/api/redeem') return await routeRedeem(env, request);

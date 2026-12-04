@@ -3,6 +3,7 @@
 export const RES = ['meat', 'wood', 'stone'];                    // Daging, Kayu, Batu
 export const START_RES = { meat: 500, wood: 500, stone: 0 };
 export const GRID = { w: 20, h: 20 };                            // ukuran tanah basis (petak)
+export const BUILDERS = 2;                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 
 // jumlah maksimal tiap bangunan menurut level Pondok Utama (hall level 1..3)

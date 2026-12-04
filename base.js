@@ -12,7 +12,7 @@ const BaseView = (() => {
   const LS = 'vosil_base_v2';
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
-  let cfg = null, logic = null, loading = null;
+  let cfg = null, logic = null, battle = null, loading = null;
   const S = { ext: { n: 1, dx: 1, dy: 0 }, padMode: 'add', pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
   const now = () => Date.now() + S.off;
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -21,7 +21,7 @@ const BaseView = (() => {
 
   function init() {
     if (loading) return loading;
-    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V)]).then(([c, l]) => { cfg = c; logic = l; });
+    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V), import('./battle.js?v=' + V)]).then(([c, l, bt]) => { cfg = c; logic = l; battle = bt; });
     loading.catch(() => { loading = null; });
     return loading;
   }
@@ -335,6 +335,74 @@ const BaseView = (() => {
   }
   const BaseView_vUpdate = (v, dt) => vUpdate(v, dt);
 
+  // ---------- serang basis NPC: pilih lawan, lalu putar ulang pertempuran (simulasi sama dengan server) ----------
+  function openWar(v) { if (S.held) cancel(); S.sel = -1; S.armyOpen = false; S.warOpen = v !== false; placeSel(); ui(); }
+  function sideFacing() {                                           // sisi lahan yang menghadap layar (putar ⟳ untuk mengganti)
+    const a = Math.PI / 4 + S.rot * Math.PI / 2, cx = Math.cos(a), cz = Math.sin(a), n = [[0, -1], [1, 0], [0, 1], [-1, 0]]; let best = 2, bd = -9;
+    n.forEach(([x, z], i) => { const d = x * cx + z * cz; if (d > bd) { bd = d; best = i; } }); return best;
+  }
+  function renderWar() {
+    const root = $('bvWarList'), army = logic.armyCount(S.b); $('bvWarArmy').textContent = tr('bv_war_army', { n: army });
+    if (!root.firstChild) cfg.NPC_BASES.forEach((n) => {
+      const r = document.createElement('div'); r.className = 'bvTr bvNpc'; r.dataset.k = n.id; r.innerHTML = '<i>🏚️</i><span class="nm"></span><span class="ds"></span><button type="button">⚔</button>';
+      r.querySelector('button').addEventListener('click', () => startBattle(n.id)); root.appendChild(r);
+    });
+    [...root.children].forEach((r) => {
+      const n = cfg.NPC_BASES.find((x) => x.id === r.dataset.k), cd = ((S.b.nl || {})[n.id] || 0) - now();
+      r.querySelector('.nm').textContent = n.name + ' · Lv ' + n.hall; r.querySelector('.ds').textContent = (cd > 0 ? '⏳ ' + fmtT(cd) + ' · ' : '') + tr('bv_loot') + ' ' + costStr(n.loot);
+      r.querySelector('button').disabled = cd > 0 || army < 1 || !S.online;
+    });
+  }
+  function startBattle(id) {
+    if (!S.online) { say('bv_need_online'); return; } if (logic.armyCount(S.b) < 1) { say('bv_err_no_army'); return; }
+    const side = sideFacing(), seed = Math.floor(Math.random() * 2147483647), sim = battle.simulate(S.b.army, id, side, seed);
+    if (!sim || !dispatch({ a: 'attack', npc: id, side, seed })) return;
+    S.warOpen = false; enterBattle(sim);
+  }
+  function mkBar(w) { const T = S.T, m = new T.Mesh(new T.BoxGeometry(1, 0.09, 0.03), new T.MeshBasicMaterial({ color: 0x66bb6a })); m.userData.w = w; m.visible = false; return m; }
+  function enterBattle(sim) {
+    const T = S.T, g = new T.Group(), bt = { sim, t: 0, i: 0, done: false, g, bld: [], un: [] };
+    S.world.visible = false; if (S.vg) S.vg.visible = false; if (S.tg) S.tg.visible = false; if (S.selG) S.selG.visible = false; S.bt = bt;
+    const wc = new Set(); sim.buildings.forEach((q) => { if (q.type === 'wall') wc.add(q.x + ',' + q.y); });
+    sim.buildings.forEach((q) => {
+      const cn = q.type === 'wall' ? { e: wc.has((q.x + 1) + ',' + q.y), w: wc.has((q.x - 1) + ',' + q.y), s: wc.has(q.x + ',' + (q.y + 1)), n: wc.has(q.x + ',' + (q.y - 1)) } : null;
+      const m = model(q.type, q.lv, 0, cn); m.position.set(q.x, 0, q.y); g.add(m); const bar = mkBar(q.s); bar.position.set(q.x + q.s / 2, 2.6, q.y + q.s / 2); g.add(bar); bt.bld.push({ m, bar, q });
+    });
+    sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null }); });
+    S.scene.add(g); $('basePage').classList.add('bt'); $('bvBtRes').classList.add('hidden'); ui();
+  }
+  function showResult() {
+    const r = S.bt.sim.result, lost = Object.keys(r.lost).map((k) => cfg.TROOPS[k].icon + '×' + r.lost[k]).join(' ') || '—';
+    $('bvBtTitle').textContent = tr(r.stars > 0 ? 'bv_bt_win' : 'bv_bt_lose'); $('bvBtStarsBig').textContent = '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+    $('bvBtLoot').textContent = tr('bv_loot') + ' ' + costStr(r.loot) + ' · ' + Math.round(r.pct * 100) + '%'; $('bvBtLost').textContent = tr('bv_bt_lost') + ': ' + lost; $('bvBtRes').classList.remove('hidden');
+  }
+  function exitBattle(rb) {
+    const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
+    $('basePage').classList.remove('bt'); if (rb !== false) { rebuild(); ui(); }
+  }
+  const lerpAng = (a, b, k) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
+  function btUpdate(dt) {
+    const bt = S.bt, F = bt.sim.frames, end = F[F.length - 1].t; if (!bt.done) bt.t += dt;
+    if (bt.t >= end) { bt.t = end; if (!bt.done) { bt.done = true; showResult(); } }
+    let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
+    const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
+    bt.un.forEach((o, j) => {
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] || (ua[4] && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002;
+      g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
+      g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? ua[5] : lerpAng(o.yaw, ua[5], Math.min(1, dt * 10)); g.rotation.y = o.yaw; o.lx = x; o.lz = z; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
+      const v = o.tp.v; if (v) { const s = mv ? Math.sin(o.ph) * 0.7 : 0; v.legL.rotation.x = s; v.legR.rotation.x = -s; v.armL.rotation.x = -s * 0.8; v.armR.rotation.x = ua[6] ? -1.2 + Math.sin(o.ph * 1.4) * 0.5 : s * 0.8; }
+      else { o.tp.body.position.y = mv ? Math.abs(Math.sin(o.ph)) * 0.07 : 0; o.tp.body.rotation.x = ua[6] ? 0.12 + Math.sin(o.ph * 1.6) * 0.1 : 0; o.tp.head.rotation.x = ua[6] ? Math.sin(o.ph * 1.6) * 0.25 : 0; }
+      const f = Math.max(0, ua[3]) / o.u.max; o.bar.position.set(x, 1.7, z); o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
+    });
+    let dead = 0, tot = 0, hall = false;
+    bt.bld.forEach((o, j) => {
+      const hp = a.b[j] + (c.b[j] - a.b[j]) * k, f = hp / o.q.max, counted = o.q.type !== 'wall' && o.q.type !== 'trap'; if (counted) { tot++; if (hp <= 0) { dead++; if (o.q.type === 'hall') hall = true; } }
+      o.m.scale.y = hp <= 0 ? 0.12 : 1; o.bar.visible = hp > 0 && f < 1 && counted; o.bar.scale.x = o.q.s * 0.9 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
+    });
+    const pct = tot ? dead / tot : 0, stars = (pct >= 0.5 ? 1 : 0) + (hall ? 1 : 0) + (pct >= 1 ? 1 : 0);
+    $('bvBtTime').textContent = '⏱ ' + fmtT(Math.max(0, cfg.BATTLE.maxSec - bt.t) * 1000); $('bvBtStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + Math.round(pct * 100) + '%';
+  }
+
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
@@ -419,11 +487,12 @@ const BaseView = (() => {
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
       const asp = w / h, HH = 12.5, cx = cfg.GRID.w / 2, cz = cfg.GRID.h / 2, a = Math.PI / 4 + S.rot * Math.PI / 2;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
-      const want = (S.held || S.armyOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
+      const want = (S.held || S.armyOpen || S.warOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
       try { troopsUpdate(dt); } catch (e) { /* abaikan */ }
+      if (S.bt) { try { btUpdate(dt); } catch (e) { S.btErr = String(e && e.stack || e); } }
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }
@@ -504,7 +573,7 @@ const BaseView = (() => {
     if (S.held && S.held.type === 'wall') { S.held.r = S.held.r ? 0 : 1; const g = S.ghost; clearGhost(); if (g) setGhost(g.x, g.y); else ui(); return; }
     const it = S.b.items[S.sel]; if (it && it.type === 'wall') dispatch({ a: 'rot', id: it.id });
   }
-  function openArmy(v) { if (S.held) cancel(); S.sel = -1; S.armyOpen = v !== false; placeSel(); ui(); }
+  function openArmy(v) { if (S.held) cancel(); S.sel = -1; S.warOpen = false; S.armyOpen = v !== false; placeSel(); ui(); }
   function trainTroop(type, n) { dispatch({ a: 'train', type, n }); }
   function renderArmy() {
     const b = S.b, root = $('bvTroops'), cl = logic.campLv(b), used = logic.armyUsed(b), cap = logic.armyCap(b);
@@ -549,6 +618,7 @@ const BaseView = (() => {
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
+    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn);
     let info = '';
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
@@ -615,13 +685,13 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => openArmy(!S.armyOpen)], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; openArmy(!S.armyOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvWarX', () => openWar(false)], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
     S.on = true; try { GameAudio.loop('vosilbase', true); } catch (e) { /* abaikan */ } wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
-  function close() { S.on = false; try { GameAudio.loop('vosilbase', false); } catch (e) { /* abaikan */ } clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
+  function close() { try { exitBattle(false); } catch (e) { /* abaikan */ } S.on = false; try { GameAudio.loop('vosilbase', false); } catch (e) { /* abaikan */ } clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D
   async function peek() {
     const el = document.getElementById('msBaseBadge'); if (!el) return 0;
@@ -638,5 +708,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt) };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt) };
 })();

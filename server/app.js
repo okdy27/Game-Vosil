@@ -614,7 +614,7 @@ export function createApp(deps) {
     if (!res.ok) return J({ ok: false, error: res.error, base, now: t }, 200);                       // aksi ditolak: kirim keadaan benar supaya klien menyelaraskan diri
     const rev = (row ? row.rev : 0) + 1;
     await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
-    return J({ ok: true, base, rev, now: t, got: res.got || 0 });
+    return J({ ok: true, base, rev, now: t, got: res.got || 0, result: res.result });
   }
 
   // jembatan Survival -> Basis: klien melaporkan ringkasan run (kumulatif); server menghitung bahan, menolak hitungan ganda, dan membatasi per hari

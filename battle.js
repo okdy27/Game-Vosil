@@ -1,0 +1,54 @@
+// Vosil Base - simulasi pertempuran (Fase 5). Fungsi MURNI & deterministik: klien (untuk animasi) dan server (hasil resmi) menjalankan kode yang sama.
+// Masukan: pasukan penyerang, id basis NPC, sisi masuk (0 utara, 1 timur, 2 selatan, 3 barat), seed. Keluaran: { result, frames }.
+import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf } from './base-config.js';
+
+const rng = (s) => () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const npcById = (id) => NPC_BASES.find((n) => n.id === id) || null;
+export const COUNTED = (type) => type !== 'wall' && type !== 'trap';            // bangunan yang dihitung untuk persen kehancuran
+
+export function simulate(army, npcId, side, seed) {
+  const npc = npcById(npcId); if (!npc) return null;
+  const R = rng(seed >>> 0), dt = BATTLE.dt;
+  const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, stun: L.stun || 0 }; });
+  const U = []; let id = 0;
+  const order = ['rex', 'trike', 'raptor', 'hunter'].filter((k) => TROOPS[k]);
+  const list = []; order.forEach((k) => { for (let i = 0; i < Math.max(0, Math.floor((army && army[k]) || 0)); i++) list.push(k); });
+  const n = list.length, edge = [[0, -1.5, 1, 0], [21.5, 0, 0, 1], [0, 21.5, 1, 0], [-1.5, 0, 0, 1]][side & 3];
+  list.forEach((k, i) => {
+    const T = TROOPS[k], off = (i - (n - 1) / 2) * Math.min(0.9, 14 / Math.max(1, n)), j = (R() - 0.5) * 0.3, sp = 10 + off + j;
+    U.push({ id: id++, t: k, x: edge[0] + edge[2] * sp, z: edge[1] + edge[3] * sp, hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
+  });
+  const total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false;
+  const edgeDist = (u, b) => Math.max(0, Math.hypot(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
+  const wallAt = (x, z) => B.find((b) => b.alive && b.type === 'wall' && x >= b.x && x < b.x + 1 && z >= b.y && z < b.y + 1);
+  const pick = (u) => {                                                                     // sasaran: bangunan terdekat; pagar yang menghalangi garis lurus ikut diserang
+    let best = null, bd = 1e9; for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = Math.hypot(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
+    if (!best) return -1; const dx = best.cx - u.x, dz = best.cz - u.z, len = Math.hypot(dx, dz), steps = Math.floor(len / 0.4);
+    for (let s = 1; s < steps; s++) { const px = u.x + dx * s / steps, pz = u.z + dz * s / steps; if (u.range > 1.5 && Math.hypot(px - u.x, pz - u.z) > 0) { /* penyerang jarak jauh menembak melewati pagar */ break; } const w = wallAt(px, pz); if (w) return w.i; }
+    return best.i;
+  };
+  const snap = () => frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0]), b: B.map((b) => Math.max(0, Math.round(b.hp))) });
+  snap();
+  while (t < BATTLE.maxSec) {
+    const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
+    for (const u of alive) {
+      u.atk = false; if (u.stun > 0) { u.stun -= dt; continue; }
+      u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
+      const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
+      const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
+      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true; u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; if (b.type === 'hall') hallDown = true; } }
+      else { const dx = b.cx - u.x, dz = b.cz - u.z, l = Math.hypot(dx, dz) || 1, st = Math.min(u.speed * dt, d); u.x += dx / l * st; u.z += dz / l * st; u.yaw = Math.atan2(dx, dz); }
+    }
+    for (const b of B) {
+      if (!b.alive) continue;
+      if (b.type === 'tower') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; if (tg.hp <= 0) tg.alive = false; } }
+      else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < 1.0); if (hit.length) { b.alive = false; for (const u of U) if (u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < 2.0) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
+    }
+    t += dt; tick++; if (tick % BATTLE.frameEvery === 0) snap();
+  }
+  snap();
+  const dead = B.filter((b) => COUNTED(b.type) && !b.alive).length, pct = total ? dead / total : 0, stars = (pct >= 0.5 ? 1 : 0) + (hallDown ? 1 : 0) + (pct >= 1 ? 1 : 0);
+  const lost = {}; for (const u of U) if (!u.alive) lost[u.t] = (lost[u.t] || 0) + 1;
+  const loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.floor((npc.loot[k] || 0) * pct * BATTLE.loot);
+  return { result: { npc: npcId, stars, pct: +pct.toFixed(3), hall: hallDown, lost, loot, sec: +t.toFixed(1), n }, frames, buildings: B.map((b) => ({ type: b.type, lv: b.lv, x: b.x, y: b.y, s: b.s, max: b.max })), units: U.map((u) => ({ id: u.id, t: u.t, max: u.max })) };
+}

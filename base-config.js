@@ -102,3 +102,32 @@ export const TROOPS = {
 };
 export const TROOP_ORDER = ['raptor', 'hunter', 'trike', 'rex'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk
+
+// ---- Serang basis NPC (Fase 5) ----
+export const BATTLE = { maxSec: 90, dt: 0.1, frameEvery: 5, loot: 1, cooldownSec: 1200 };
+export const TROOP_SPEED = { raptor: 3.2, hunter: 2.4, trike: 2.0, rex: 2.1 };
+// pagar persegi mengelilingi area [x0..x1] x [y0..y1], dengan celah (gap) berupa daftar "x,y"
+const ring = (x0, y0, x1, y1, lv = 1, gap = []) => { const o = []; for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) o.push([x, y]); for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) o.push([x, y]); return o.filter(([x, y]) => !gap.includes(x + ',' + y)).map(([x, y]) => ({ type: 'wall', lv, x, y })); };
+export const NPC_BASES = [
+  { id: 'n1', hpMul: 1.5, dpsMul: 1, name: 'Gua Pemburu', hall: 1, loot: { meat: 120, wood: 120, stone: 0 }, items: [
+    { type: 'hall', lv: 1, x: 8, y: 8 }, { type: 'meat', lv: 1, x: 4, y: 5 }, { type: 'wood', lv: 1, x: 14, y: 5 }, { type: 'tower', lv: 1, x: 9, y: 14 },
+  ] },
+  { id: 'n2', hpMul: 2.0, dpsMul: 1.3, name: 'Perkemahan Liar', hall: 1, loot: { meat: 220, wood: 220, stone: 30 }, items: [
+    { type: 'hall', lv: 1, x: 8, y: 8 }, { type: 'meat', lv: 1, x: 3, y: 3 }, { type: 'wood', lv: 1, x: 15, y: 3 }, { type: 'store', lv: 1, x: 3, y: 13 },
+    { type: 'tower', lv: 1, x: 6, y: 14 }, { type: 'tower', lv: 1, x: 12, y: 14 }, ...ring(6, 6, 13, 13, 1, ['9,13', '10,13']),
+  ] },
+  { id: 'n3', hpMul: 2.2, dpsMul: 1.5, name: 'Benteng Batu', hall: 2, loot: { meat: 380, wood: 380, stone: 110 }, items: [
+    { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 3, y: 2 }, { type: 'wood', lv: 2, x: 15, y: 2 }, { type: 'stone', lv: 1, x: 3, y: 15 }, { type: 'store', lv: 1, x: 15, y: 14 },
+    { type: 'tower', lv: 2, x: 6, y: 6 }, { type: 'tower', lv: 2, x: 12, y: 6 }, { type: 'tower', lv: 1, x: 9, y: 15 }, { type: 'trap', lv: 1, x: 10, y: 6 }, ...ring(5, 5, 14, 14, 2, ['9,14', '10,14']),
+  ] },
+  { id: 'n4', hpMul: 2.8, dpsMul: 1.8, name: 'Sarang Raja Hutan', hall: 2, loot: { meat: 650, wood: 650, stone: 220 }, items: [
+    { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 2, y: 2 }, { type: 'wood', lv: 2, x: 16, y: 2 }, { type: 'stone', lv: 2, x: 2, y: 16 }, { type: 'store', lv: 2, x: 16, y: 16 }, { type: 'camp', lv: 1, x: 1, y: 9 },
+    { type: 'tower', lv: 2, x: 5, y: 5 }, { type: 'tower', lv: 2, x: 13, y: 5 }, { type: 'tower', lv: 2, x: 5, y: 13 }, { type: 'tower', lv: 2, x: 13, y: 13 },
+    { type: 'trap', lv: 2, x: 9, y: 4 }, { type: 'trap', lv: 2, x: 9, y: 14 }, ...ring(4, 4, 15, 15, 2, ['9,15', '10,15', '9,4']),
+  ] },
+  { id: 'n5', hpMul: 3, dpsMul: 2, name: 'Gunung Tengkorak', hall: 3, loot: { meat: 1100, wood: 1100, stone: 420 }, items: [
+    { type: 'hall', lv: 3, x: 8, y: 8 }, { type: 'meat', lv: 3, x: 2, y: 2 }, { type: 'wood', lv: 3, x: 16, y: 2 }, { type: 'stone', lv: 3, x: 2, y: 16 }, { type: 'store', lv: 3, x: 16, y: 16 }, { type: 'camp', lv: 2, x: 1, y: 9 },
+    { type: 'tower', lv: 3, x: 5, y: 5 }, { type: 'tower', lv: 3, x: 13, y: 5 }, { type: 'tower', lv: 3, x: 5, y: 13 }, { type: 'tower', lv: 3, x: 13, y: 13 }, { type: 'tower', lv: 3, x: 9, y: 1 },
+    { type: 'trap', lv: 3, x: 9, y: 5 }, { type: 'trap', lv: 3, x: 9, y: 14 }, { type: 'trap', lv: 3, x: 6, y: 9 }, ...ring(4, 4, 15, 15, 3, ['9,15', '10,15']),
+  ] },
+];

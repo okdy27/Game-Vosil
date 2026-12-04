@@ -1,6 +1,7 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
-import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN } from './base-config.js';
+import { simulate, npcById } from './battle.js';
+import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
 export const MAX_ITEMS = 90;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
@@ -153,6 +154,16 @@ export function apply(b, a, t) {
       const i = intOf(a.i); if (!(i >= 0 && i < b.tq.length)) return { ok: false, error: 'bad_item' };
       const T = TROOPS[b.tq[i].t]; if (T) for (const k in T.cost) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + T.cost[k]);
       b.tq.splice(i, 1); if (i === 0) b.tqs = t; if (!b.tq.length) b.tqs = 0; return { ok: true };
+    }
+    case 'attack': {                                                      // serang basis NPC: hasil dihitung simulasi deterministik (sama di klien & server)
+      const npc = npcById(String(a.npc)), side = intOf(a.side), seed = intOf(a.seed); if (!npc) return { ok: false, error: 'bad_npc' };
+      if (!(side >= 0 && side <= 3) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
+      if (armyCount(b) < 1) return { ok: false, error: 'no_army' };
+      if (!b.nl) b.nl = {}; if ((b.nl[npc.id] || 0) > t) return { ok: false, error: 'cooldown' };
+      const sim = simulate(b.army, npc.id, side, seed), r = sim.result;
+      for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
+      const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
+      return { ok: true, result: Object.assign({}, r, { got }) };
     }
     default: return { ok: false, error: 'bad_action' };
   }

@@ -1,10 +1,10 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
-import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford } from './base-config.js';
+import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN } from './base-config.js';
 
 export const MAX_ITEMS = 90;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
-export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
+export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };
 export const capOf = (b) => storageCap(hallLv(b), b.items.filter((i) => i.type === 'store' && i.lv > 0).map((i) => i.lv));
 export const busy = (b) => b.items.filter((i) => i.up).length;
@@ -13,10 +13,10 @@ const rateOf = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; r
 // basis lama (Fase 1: hanya tata letak) -> format baru
 export function normalize(raw, t) {
   if (!raw || !Array.isArray(raw.items) || !raw.items.length) return newBase(t);
-  if (raw.v === 2) return raw;
+  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; return raw; }
   let id = 1; const items = raw.items.filter((i) => i && BUILDINGS[i.type]).map((i) => ({ id: id++, type: i.type, lv: 1, x: i.x | 0, y: i.y | 0, r: 0, up: 0, col: t, buf: 0 }));
   if (!items.some((i) => i.type === 'hall')) return newBase(t);
-  return { v: 2, res: Object.assign({}, START_RES), seq: id, items };
+  return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, seq: id, items };
 }
 // produksi menumpuk di bangunan sampai buffer penuh; dihitung dari waktu terakhir (col)
 function settle(it, t) {
@@ -25,8 +25,19 @@ function settle(it, t) {
   it.buf = Math.min(L.buf, (it.buf || 0) + L.rate * h); it.col = t;
 }
 // majukan waktu: selesaikan bangunan/upgrade yang timer-nya habis, lalu hitung produksi. Mengembalikan true jika ada level yang berubah.
+export const campLv = (b) => b.items.reduce((a, i) => (i.type === 'camp' && i.lv > 0 ? Math.max(a, i.lv) : a), 0);
+export const armyCap = (b) => b.items.reduce((a, i) => (i.type === 'camp' && i.lv > 0 ? a + levelOf('camp', i.lv).troops : a), 0);
+export const armyCount = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (TROOPS[k] ? b.army[k] : 0), 0);
+export const armyUsed = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (TROOPS[k] ? TROOPS[k].space * b.army[k] : 0), 0) + (b.tq || []).reduce((a, q) => a + (TROOPS[q.t] ? TROOPS[q.t].space : 0), 0);
 export function tick(b, t) {
   let changed = false;
+  if (!b.army) b.army = {}; if (!b.tq) b.tq = [];
+  while (b.tq.length) {                                                   // antrean latihan: satu per satu, berurutan (dihitung dari jam server, jalan juga saat offline)
+    const q = b.tq[0], T = TROOPS[q.t]; if (!T) { b.tq.shift(); continue; }
+    if (!b.tqs) b.tqs = t; const d = T.time * 1000; if (b.tqs + d > t) break;
+    b.army[q.t] = (b.army[q.t] || 0) + 1; b.tqs += d; b.tq.shift(); changed = true;
+  }
+  if (!b.tq.length) b.tqs = 0;
   for (const it of b.items) {
     if (it.up && it.up.at <= t) { settle(it, it.up.at); it.lv = it.up.to; it.up = 0; changed = true; }
     settle(it, t);
@@ -106,6 +117,7 @@ export function apply(b, a, t) {
     case 'rot': { if (!it || it.type !== 'wall') return { ok: false, error: 'bad_item' }; it.r = it.r ? 0 : 1; return { ok: true }; }
     case 'remove': {
       if (!it || it.type === 'hall') return { ok: false, error: 'bad_item' };
+      if (it.type === 'camp' && it.lv > 0 && armyUsed(b) > armyCap(b) - levelOf('camp', it.lv).troops) return { ok: false, error: 'bad_army' };     // pasukan masih butuh Kamp ini
       if (it.lv === 0 && it.up) { const c = levelOf(it.type, 1).cost; for (const k in c) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + c[k]); }     // batal membangun: bahan kembali penuh
       b.items.splice(idx, 1); return { ok: true };
     }
@@ -128,6 +140,19 @@ export function apply(b, a, t) {
         b.res[BUILDINGS[p.type].res] += take; p.buf -= take; got += take;
       }
       return got > 0 ? { ok: true, got } : { ok: false, error: full ? 'storage_full' : 'nothing' };
+    }
+    case 'train': {
+      const T = TROOPS[a.type], n = intOf(a.n); if (!T || !(n >= 1 && n <= MAX_TRAIN)) return { ok: false, error: 'bad_troop' };
+      const cl = campLv(b); if (cl < 1) return { ok: false, error: 'no_camp' }; if (T.camp > cl) return { ok: false, error: 'bad_camp_lvl' };
+      if (armyUsed(b) + T.space * n > armyCap(b)) return { ok: false, error: 'army_full' };
+      const cost = {}; for (const k in T.cost) cost[k] = T.cost[k] * n; if (!canAfford(b.res, cost)) return { ok: false, error: 'no_res' };
+      pay(b.res, cost); if (!b.tq.length) b.tqs = t; for (let i = 0; i < n; i++) b.tq.push({ t: String(a.type) });
+      return { ok: true };
+    }
+    case 'untrain': {                                                     // batalkan satu pasukan di antrean: bahan kembali penuh
+      const i = intOf(a.i); if (!(i >= 0 && i < b.tq.length)) return { ok: false, error: 'bad_item' };
+      const T = TROOPS[b.tq[i].t]; if (T) for (const k in T.cost) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + T.cost[k]);
+      b.tq.splice(i, 1); if (i === 0) b.tqs = t; if (!b.tq.length) b.tqs = 0; return { ok: true };
     }
     default: return { ok: false, error: 'bad_action' };
   }

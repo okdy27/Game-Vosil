@@ -92,3 +92,13 @@ export function bridgeYield(run) {
   const kills = Math.min(n(run.kills, 500), Math.ceil(sec / 60 * BRIDGE.maxKillsPerMin)), coins = Math.min(n(run.coins, 1e7), sec * BRIDGE.maxCoinsPerSec);
   return { meat: Math.min(BRIDGE.meatCap, kills * BRIDGE.meatPerKill), wood: Math.min(BRIDGE.woodCap, Math.floor(sec / 60 * BRIDGE.woodPerMin)), stone: Math.min(BRIDGE.stoneCap, Math.floor(coins * BRIDGE.stonePerCoin)) };
 }
+
+// Pasukan (Fase 4): dilatih di Kamp Latihan dari Daging/Kayu/Batu. space = ruang di kapasitas pasukan Kamp; camp = level Kamp minimum.
+export const TROOPS = {
+  raptor: { icon: '🦎', space: 1, cost: { meat: 25 }, time: 15, camp: 1, hp: 55, dmg: 10, range: 1 },
+  hunter: { icon: '🏹', space: 1, cost: { meat: 20, wood: 15 }, time: 20, camp: 1, hp: 45, dmg: 9, range: 4 },
+  trike:  { icon: '🦏', space: 3, cost: { meat: 90, wood: 30 }, time: 50, camp: 2, hp: 260, dmg: 18, range: 1 },
+  rex:    { icon: '🦖', space: 6, cost: { meat: 220, wood: 60, stone: 60 }, time: 120, camp: 3, hp: 520, dmg: 48, range: 1 },
+};
+export const TROOP_ORDER = ['raptor', 'hunter', 'trike', 'rex'];
+export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk

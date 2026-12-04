@@ -286,6 +286,55 @@ const BaseView = (() => {
     v.g.position.set(v.x, 0, v.z); v.g.rotation.y = v.yaw;
   }
 
+  // ---------- pasukan di sekitar Kamp (tampilan; animasi ringan) ----------
+  function mkTroop(type) {
+    const T = S.T;
+    if (type === 'hunter') { const v = mkVillager(); v.mode = 'idle'; v.wait = 1e9; return { g: v.g, v, ph: vr() * 6 }; }
+    const root = new T.Group(), body = new T.Group(); root.add(body);
+    const sph = new T.SphereGeometry(0.5, 10, 8), box = new T.BoxGeometry(1, 1, 1), cone = new T.ConeGeometry(0.5, 1, 6);
+    const add = (geo, c, x, y, z, par, sc, rot) => { const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); if (sc) m.scale.set(sc[0], sc[1], sc[2]); if (rot) m.rotation.set(rot[0], rot[1], rot[2]); m.castShadow = true; (par || body).add(m); return m; };
+    const head = new T.Group(); body.add(head);
+    if (type === 'raptor') {
+      add(sph, 0x66bb6a, 0, 0.38, 0, 0, [0.62, 0.5, 1.15]); add(cone, 0x558b2f, 0, 0.4, -0.62, 0, [0.2, 0.7, 0.2], [-Math.PI / 2, 0, 0]);
+      head.position.set(0, 0.62, 0.34); add(sph, 0x66bb6a, 0, 0, 0.04, head, [0.36, 0.32, 0.55]); add(box, 0x558b2f, 0, -0.03, 0.2, head, [0.14, 0.1, 0.2]);
+      add(sph, 0x111111, -0.09, 0.06, 0.1, head, [0.07, 0.07, 0.07]); add(sph, 0x111111, 0.09, 0.06, 0.1, head, [0.07, 0.07, 0.07]);
+      [-0.12, 0.12].forEach((x) => add(box, 0x558b2f, x, 0.15, 0.05, 0, [0.08, 0.3, 0.1])); add(cone, 0xffffff, 0, 0.14, 0.12, 0, [0.04, 0.12, 0.04], [Math.PI, 0, 0]);
+    } else if (type === 'trike') {
+      add(sph, 0xa1887f, 0, 0.5, 0, 0, [1.0, 0.85, 1.7]);
+      head.position.set(0, 0.52, 0.82); add(sph, 0xa1887f, 0, 0, 0.05, head, [0.55, 0.5, 0.7]); add(new T.CylinderGeometry(0.42, 0.42, 0.06, 12), 0xd84315, 0, 0.12, -0.2, head, null, [Math.PI / 2 - 0.35, 0, 0]);
+      add(cone, 0xf5f5dc, 0, 0.08, 0.42, head, [0.1, 0.4, 0.1], [Math.PI / 2, 0, 0]); [-0.15, 0.15].forEach((x) => add(cone, 0xf5f5dc, x, 0.2, 0.32, head, [0.08, 0.34, 0.08], [Math.PI / 2 - 0.3, 0, 0]));
+      add(sph, 0x111111, -0.18, 0.1, 0.25, head, [0.07, 0.07, 0.07]); add(sph, 0x111111, 0.18, 0.1, 0.25, head, [0.07, 0.07, 0.07]);
+      [[-0.28, 0.5], [0.28, 0.5], [-0.28, -0.5], [0.28, -0.5]].forEach(([x, z]) => add(box, 0x8d6e63, x, 0.17, z, 0, [0.2, 0.34, 0.2]));
+    } else {                                                           // rex
+      add(sph, 0x8d4a32, 0, 0.95, 0, 0, [1.1, 1.2, 2.0]); add(cone, 0x6d3b27, 0, 0.95, -1.15, 0, [0.5, 1.5, 0.5], [-Math.PI / 2, 0, 0]);
+      head.position.set(0, 1.45, 0.85); add(box, 0x8d4a32, 0, 0, 0.18, head, [0.5, 0.45, 0.8]); add(box, 0x6d3b27, 0, -0.2, 0.2, head, [0.4, 0.14, 0.7]);
+      add(sph, 0xffeb3b, -0.26, 0.1, 0.2, head, [0.09, 0.09, 0.09]); add(sph, 0xffeb3b, 0.26, 0.1, 0.2, head, [0.09, 0.09, 0.09]);
+      [-0.22, 0.22].forEach((x) => { add(box, 0x6d3b27, x, 0.7, 0.05, 0, [0.22, 0.8, 0.3]); add(box, 0x8d4a32, x * 1.5, 0.95, 0.9, 0, [0.07, 0.07, 0.3]); });
+    }
+    return { g: root, body, head, ph: vr() * 6, t: 0 };
+  }
+  function syncTroops() {
+    if (!S.T || !S.scene || !S.b || !S.occ) return;
+    if (!S.tg) { S.tg = new S.T.Group(); S.scene.add(S.tg); } while (S.tg.children.length) { const c = S.tg.children[0]; S.tg.remove(c); disposeGroup(c); } S.troops = [];
+    const camp = S.b.items.find((i) => i.type === 'camp' && i.lv > 0); if (!camp) return;
+    const sz = cfg.BUILDINGS.camp.size, cx = camp.x + sz / 2, cz = camp.y + sz / 2, W = cfg.GRID.w, cells = [];
+    for (let y = 0; y < cfg.GRID.h; y++) for (let x = 0; x < W; x++) { if (S.occ[y * W + x]) continue; const dz = Math.max(camp.y - y, y - (camp.y + sz - 1), 0), dx2 = Math.max(camp.x - x, x - (camp.x + sz - 1), 0), d = Math.hypot(dx2, dz); if (d >= 1 && d <= 5) cells.push({ x, y, d: d + Math.atan2(y + 0.5 - cz, x + 0.5 - cx) * 0.01 }); }
+    cells.sort((a, b) => a.d - b.d);
+    const list = []; ['rex', 'trike', 'raptor', 'hunter'].forEach((k) => { for (let i = 0; i < (S.b.army[k] || 0); i++) list.push(k); });
+    list.slice(0, Math.min(14, cells.length)).forEach((k, i) => {
+      const u = mkTroop(k), c = cells[i]; u.x = c.x + 0.5 + (vr() - 0.5) * 0.2; u.z = c.y + 0.5 + (vr() - 0.5) * 0.2; u.yaw = Math.atan2(cx - u.x, cz - u.z) + (vr() - 0.5) * 0.9;
+      if (u.v) { u.v.x = u.x; u.v.z = u.z; u.v.yaw = u.yaw; } else { u.g.position.set(u.x, 0, u.z); u.g.rotation.y = u.yaw; }
+      S.tg.add(u.g); S.troops.push(u);
+    });
+  }
+  function troopsUpdate(dt) {
+    (S.troops || []).forEach((u) => {
+      u.ph += dt * 2; if (u.v) { BaseView_vUpdate(u.v, dt); return; }
+      u.t += dt; u.body.position.y = Math.sin(u.ph) * 0.015; u.head.rotation.y = Math.sin(u.t * 0.7 + u.ph) * 0.45; u.head.rotation.x = Math.sin(u.t * 1.3 + u.ph) * 0.06;
+    });
+  }
+  const BaseView_vUpdate = (v, dt) => vUpdate(v, dt);
+
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
@@ -298,7 +347,7 @@ const BaseView = (() => {
         const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
       }
     });
-    placeSel(); markers(); try { syncVil(); } catch (e) { S.vErr = String(e && e.stack || e); }
+    placeSel(); markers(); try { syncVil(); syncTroops(); } catch (e) { S.vErr = String(e && e.stack || e); }
   }
   function markers() {
     const rdy = [];
@@ -370,10 +419,11 @@ const BaseView = (() => {
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
       const asp = w / h, HH = 12.5, cx = cfg.GRID.w / 2, cz = cfg.GRID.h / 2, a = Math.PI / 4 + S.rot * Math.PI / 2;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
-      const want = (S.held || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
+      const want = (S.held || S.armyOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
+      try { troopsUpdate(dt); } catch (e) { /* abaikan */ }
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }
@@ -454,6 +504,30 @@ const BaseView = (() => {
     if (S.held && S.held.type === 'wall') { S.held.r = S.held.r ? 0 : 1; const g = S.ghost; clearGhost(); if (g) setGhost(g.x, g.y); else ui(); return; }
     const it = S.b.items[S.sel]; if (it && it.type === 'wall') dispatch({ a: 'rot', id: it.id });
   }
+  function openArmy(v) { if (S.held) cancel(); S.sel = -1; S.armyOpen = v !== false; placeSel(); ui(); }
+  function trainTroop(type, n) { dispatch({ a: 'train', type, n }); }
+  function renderArmy() {
+    const b = S.b, root = $('bvTroops'), cl = logic.campLv(b), used = logic.armyUsed(b), cap = logic.armyCap(b);
+    $('bvArmyCap').textContent = tr('bv_army_cap', { a: used, b: cap });
+    if (!root.firstChild) cfg.TROOP_ORDER.forEach((k) => {
+      const r = document.createElement('div'); r.className = 'bvTr'; r.dataset.k = k; r.innerHTML = '<i>' + cfg.TROOPS[k].icon + '</i><span class="nm"></span><span class="ds"></span><button type="button" data-n="1">+1</button><button type="button" data-n="5">+5</button>';
+      r.querySelectorAll('button').forEach((x) => x.addEventListener('click', () => trainTroop(k, +x.dataset.n))); root.appendChild(r);
+    });
+    [...root.children].forEach((r) => {
+      const k = r.dataset.k, T = cfg.TROOPS[k], lock = T.camp > cl;
+      r.querySelector('.nm').textContent = tr('tp_' + k) + ' ×' + (b.army[k] || 0);
+      r.querySelector('.ds').textContent = lock ? '🔒 ' + tr('bv_camp_lv', { n: T.camp }) : costStr(T.cost) + ' · ⏱' + fmtT(T.time * 1000) + ' · ' + tr('bv_space', { n: T.space });
+      r.querySelectorAll('button').forEach((x) => { const n = +x.dataset.n, c = {}; for (const q in T.cost) c[q] = T.cost[q] * n; x.disabled = lock || used + T.space * n > cap || !cfg.canAfford(b.res, c); });
+      r.classList.toggle('lock', lock);
+    });
+    const q = $('bvQueue'); q.innerHTML = ''; const runs = [];
+    b.tq.forEach((e, i) => { const l = runs[runs.length - 1]; if (l && l.t === e.t) { l.n++; l.last = i; } else runs.push({ t: e.t, n: 1, last: i, first: i }); });
+    if (!runs.length) { q.textContent = tr('bv_q_empty'); return; }
+    runs.forEach((r, ri) => {
+      const d = document.createElement('div'); d.className = 'bvQ'; const left = ri === 0 ? ' ⏳ ' + fmtT(b.tqs + cfg.TROOPS[r.t].time * 1000 - now()) : '';
+      d.innerHTML = '<span>' + cfg.TROOPS[r.t].icon + ' ×' + r.n + left + '</span>'; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✖'; x.addEventListener('click', () => dispatch({ a: 'untrain', i: r.last })); d.appendChild(x); q.appendChild(d);
+    });
+  }
   function rotate() { S.rot = (S.rot + 1) % 4; }
 
   // ---------- panel ----------
@@ -473,19 +547,21 @@ const BaseView = (() => {
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
+    const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
+    const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     let info = '';
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
       info = !gi ? tr('bv_hint_place') : gi.n > 1 ? tr(gi.lead < gi.n ? 'bv_line_part' : 'bv_line_ok', { n: gi.n, k: gi.lead }) : tr('bv_hint_ghost');
       hide('bvPad', !gi); hide('bvModes', held.idx >= 0); hide('bvFill', held.idx >= 0 || S.padMode !== 'add'); padLabels(held.idx < 0 && S.padMode === 'add', gi);
-      hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
+      hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect', 'bvTrain'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
     } else if (it) {
       const B = cfg.BUILDINGS[it.type], L = it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null;
       $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv);
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
-      hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
+      hide('bvTrain', !(it.type === 'camp' && it.lv > 0)); hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
       hide('bvUp', !next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type)));
       if (next) { $('bvUp').textContent = '⬆ ' + tr('bv_up') + ' ' + costStr(next.cost) + (next.time ? ' ⏱' + fmtT(next.time * 1000) : ''); $('bvUp').classList.toggle('poor', !cfg.canAfford(b.res, next.cost) || next.need > hLv); }
@@ -507,7 +583,7 @@ const BaseView = (() => {
   }
   function slow() {
     if (!S.on || !S.b) return;
-    if (logic.tick(S.b, now())) rebuild();
+    const a0 = logic.armyCount(S.b); if (logic.tick(S.b, now())) rebuild(); const a1 = logic.armyCount(S.b); if (a1 > a0) say('bv_troop_done', { n: a1 - a0 });
     markers(); ui();
   }
 
@@ -539,7 +615,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => openArmy(!S.armyOpen)], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
@@ -562,5 +638,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt) };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt) };
 })();

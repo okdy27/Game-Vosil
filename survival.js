@@ -5117,7 +5117,7 @@
     try { closeBag(); closeShop(); } catch (e) { /* abaikan */ }
     showModeSel();
   }
-  ['homeBtn', 'homeOverBtn'].forEach((id) => { const b = $(id); if (b) b.addEventListener('click', goHome); });
+  ['homeBtn', 'homeOverBtn', 'dexBack'].forEach((id) => { const b = $(id); if (b) b.addEventListener('click', goHome); });
   if (homeAsk) {
     $('homeNo').addEventListener('click', () => homeAsk.classList.remove('on'));
     $('homeYes').addEventListener('click', () => { homeAsk.classList.remove('on'); try { quitToMenu(); closeShop(); } catch (e) { /* abaikan */ } showModeSel(); });

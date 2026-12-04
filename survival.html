@@ -681,7 +681,13 @@
     #bvBtHud { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--st, 0px) + 8px); display: flex; gap: 10px; align-items: center; padding: 5px 12px; border-radius: 14px; background: rgba(0,0,0,.6); color: #fff; font-weight: 800; font-size: clamp(11px, 3.2vh, 15px); pointer-events: auto; }
     #bvBtHud button, #bvBtRes button { border: 0; border-radius: 12px; padding: 6px 12px; background: #ffb300; color: #3e2723; font-weight: 800; cursor: pointer; font-family: inherit; }
     #bvBtRes { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: min(300px, 80vw); text-align: center; padding: 14px 18px; border-radius: 18px; background: rgba(15,25,20,.94); border: 2px solid #ffd54f; color: #fff; pointer-events: auto; display: flex; flex-direction: column; gap: 6px; } #bvBtRes.hidden { display: none; } #bvBtRes h3 { margin: 0; color: #ffd54f; } #bvBtStarsBig { font-size: 28px; }
-    #basePage.bt #bvRes, #basePage.bt #bvBar, #basePage.bt #bvSel, #basePage.bt #bvArmy, #basePage.bt #bvWar, #basePage.bt #bvHint, #basePage.bt #bvRot, #basePage.bt #bvQuick, #basePage.bt #bvWarBtn { display: none !important; } #bvWarBtn.on { background: #ffb300; color: #3e2723; }
+    #basePage.bt #bvRes, #basePage.bt #bvBar, #basePage.bt #bvSel, #basePage.bt #bvArmy, #basePage.bt #bvWar, #basePage.bt #bvHint, #basePage.bt #bvRot, #basePage.bt #bvQuick, #basePage.bt #bvWarBtn, #basePage.bt #bvGuideBtn, #basePage.bt #bvGuide { display: none !important; } #bvWarBtn.on { background: #ffb300; color: #3e2723; }
+    #bvGuide { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 8px; } #bvGuide.hidden { display: none; }
+    .gdBox { width: min(560px, 96vw); max-height: 92%; display: flex; flex-direction: column; border-radius: 18px; background: #1b2b25; border: 2px solid rgba(255,255,255,.25); color: #eceff1; overflow: hidden; }
+    .gdHead { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: rgba(0,0,0,.35); font-size: clamp(13px, 3.6vh, 17px); } .gdHead button { border: 0; border-radius: 10px; background: rgba(255,255,255,.2); color: #fff; padding: 3px 10px; font-weight: 800; cursor: pointer; }
+    #bvGuideBody { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px 14px; font-size: clamp(11px, 3vh, 14px); line-height: 1.45; } #bvGuideBody h4 { margin: 12px 0 4px; color: #ffd54f; font-size: 1.1em; } #bvGuideBody p { margin: 4px 0; } #bvGuideBody ol { margin: 4px 0; padding-left: 20px; } #bvGuideBody li { margin: 3px 0; }
+    .gdTab { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; } .gdRow { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0 8px; padding: 4px 8px; border-radius: 9px; background: rgba(255,255,255,.07); } .gdRow.lk { background: rgba(255,179,0,.14); } .gdRow em { grid-column: 1 / 3; font-style: normal; opacity: .8; font-size: .9em; }
+    #basePage.prep #bvBtRes, #basePage.bt #bvBtRes.hidden { display: none; }
     #bvBar.hidden { display: none; } #bvQuick.on { background: #ffb300; color: #3e2723; }
     .bvB { flex: 0 0 auto; min-width: 66px; display: flex; flex-direction: column; align-items: center; padding: 3px 8px; border: 2px solid rgba(255,255,255,.3); border-radius: 12px; background: rgba(15,25,20,.85); color: #fff; font-family: inherit; cursor: pointer; line-height: 1.1; }
     .bvB i { font-style: normal; font-size: clamp(15px, 4.6vh, 22px); } .bvB .n { font-size: 10px; font-weight: 700; } .bvB em { font-style: normal; font-size: 10px; color: #ffe9a8; } .bvB u { text-decoration: none; font-size: 9px; color: #b2dfdb; }
@@ -939,11 +945,13 @@
       <button id="bpBack" class="bpBack" type="button" data-i18n="bs_back">⇦ Kembali</button>
       <div class="bvTitle"><b>Vosil Base</b><small>Base of Clans</small></div>
       <span id="bvStat" class="st_loading"></span>
+      <button id="bvGuideBtn" class="bpBack" type="button" aria-label="Guide">📖</button>
       <button id="bvWarBtn" class="bpBack" type="button" aria-label="Attack">⚔️</button>
       <button id="bvQuick" class="bpBack" type="button" aria-label="Quick build">⚡</button>
       <button id="bvRot" class="bpBack" type="button" aria-label="Rotate">⟳</button>
     </div>
     <div id="bvRes"><span id="bvR_meat" class="bvChip"></span><span id="bvR_wood" class="bvChip"></span><span id="bvR_stone" class="bvChip"></span><span id="bvBuilders" class="bvChip"></span><button id="bvAll" type="button" class="hidden" data-i18n="bv_all">🧺 Ambil semua</button><button id="bvArmyChip" type="button" class="bvChip hidden"></button><span id="bvShield" class="bvChip hidden"></span></div>
+    <div id="bvGuide" class="hidden"><div class="gdBox"><div class="gdHead"><b data-i18n="gd_title">📖 Panduan Vosil Base</b><button id="bvGuideX" type="button">✕</button></div><div id="bvGuideBody"></div></div></div>
     <div id="bvWar" class="hidden"><div class="bvRow"><b data-i18n="bv_war">⚔️ Serang basis</b><span id="bvWarArmy"></span><button id="bvWarX" type="button">✕</button></div><div id="bvPvp" class="bvTr bvNpc"><i>🧑‍🤝‍🧑</i><span class="nm"></span><span class="ds"></span><button id="bvScoutBtn" type="button">🔍</button><button id="bvPvpGo" type="button" class="hidden">⚔</button></div><div class="bvNote" data-i18n="bv_war_note">Pasukan masuk dari sisi yang menghadap layar (putar ⟳ untuk memilih)</div><div id="bvWarList"></div></div>
     <div id="bvBattle"><div id="bvPrep"><span id="bvPrepTxt"></span><div class="bvPrepB"><button id="bvPrepGo" type="button" data-i18n="bv_prep_go">▶ Mulai serangan</button><button id="bvPrepReset" type="button" data-i18n="bv_prep_reset">↺ Atur ulang</button><button id="bvPrepX" type="button" data-i18n="bv_prep_x">✖ Batal</button></div></div><div id="bvBtHud"><span id="bvBtTime"></span><span id="bvBtStars"></span><button id="bvBtSkip" type="button" data-i18n="bv_bt_skip">⏩ Lewati</button></div><div id="bvBtRes" class="hidden"><h3 id="bvBtTitle"></h3><div id="bvBtStarsBig"></div><div id="bvBtLoot"></div><div id="bvBtLost"></div><button id="bvBtDone" type="button" data-i18n="bv_bt_done">Kembali ke basis</button></div></div>
     <div id="bvArmy" class="hidden"><div class="bvRow"><b data-i18n="bv_army">🪖 Pasukan</b><span id="bvArmyCap"></span><button id="bvArmyX" type="button">✕</button></div><div id="bvTroops"></div><div id="bvQueue"></div></div>
@@ -1056,12 +1064,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261205a"></script>
-  <script src="audio.js?v=20261205a"></script>
-  <script src="wallet.js?v=20261205a"></script>
-  <script src="arena-client.js?v=20261205a"></script>
-  <script src="base.js?v=20261205a"></script>
-  <script src="survival.js?v=20261205a"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205a</div>
+  <script src="lang.js?v=20261205b"></script>
+  <script src="audio.js?v=20261205b"></script>
+  <script src="wallet.js?v=20261205b"></script>
+  <script src="arena-client.js?v=20261205b"></script>
+  <script src="base.js?v=20261205b"></script>
+  <script src="survival.js?v=20261205b"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205b</div>
 </body>
 </html>

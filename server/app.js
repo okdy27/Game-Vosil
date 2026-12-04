@@ -21,11 +21,14 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS players_pts ON players (pts DESC)`,
   `CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
+  `CREATE TABLE IF NOT EXISTS bridge_runs (did TEXT NOT NULL, rk TEXT NOT NULL, day TEXT NOT NULL, meat INTEGER NOT NULL DEFAULT 0, wood INTEGER NOT NULL DEFAULT 0, stone INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (did, rk))`,
+  `CREATE INDEX IF NOT EXISTS bridge_day ON bridge_runs (did, day)`,
   `CREATE TABLE IF NOT EXISTS bases (did TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
 ];
 
 import { signTicket } from './ticket.js';
-import { normalize as normalizeBase, tick as tickBase, apply as applyBase } from '../base-logic.js';
+import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase } from '../base-logic.js';
+import { BRIDGE, bridgeYield } from '../base-config.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {
@@ -614,6 +617,29 @@ export function createApp(deps) {
     return J({ ok: true, base, rev, now: t, got: res.got || 0 });
   }
 
+  // jembatan Survival -> Basis: klien melaporkan ringkasan run (kumulatif); server menghitung bahan, menolak hitungan ganda, dan membatasi per hari
+  async function routeBaseBridge(env, req) {
+    const b = await readBody(req), did = cleanDid(b.did), rk = String(b.rk || '').replace(/[^a-zA-Z0-9:._-]/g, '').slice(0, 40);
+    if (did.length < 16 || rk.length < 4 || !b.run || typeof b.run !== 'object') throw new HttpError(400, 'bad_request');
+    const t = nowFn(), day = dayKey(env, t), y = bridgeYield(b.run);
+    const prev = await first(env, 'SELECT meat, wood, stone FROM bridge_runs WHERE did = ? AND rk = ?', did, rk) || { meat: 0, wood: 0, stone: 0 };
+    const today = await first(env, 'SELECT COALESCE(SUM(meat),0) AS meat, COALESCE(SUM(wood),0) AS wood, COALESCE(SUM(stone),0) AS stone FROM bridge_runs WHERE did = ? AND day = ?', did, day) || { meat: 0, wood: 0, stone: 0 };
+    const want = {}, dayCapped = {}; let any = false;
+    for (const k of ['meat', 'wood', 'stone']) {
+      const delta = Math.max(0, y[k] - prev[k]), left = Math.max(0, BRIDGE.dayCap[k] - today[k]);
+      want[k] = Math.min(delta, left); if (want[k] < delta) dayCapped[k] = true; if (want[k] > 0) any = true;
+    }
+    const { row, base } = await loadBase(env, did, t); tickBase(base, t);
+    const got = any ? depositBase(base, want) : { meat: 0, wood: 0, stone: 0 };
+    const rev = (row ? row.rev : 0) + (any ? 1 : 0);
+    if (any) {
+      await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
+      // dicatat sebagai bahan yang DIJATAHKAN (bukan hanya yang muat), supaya pemain tidak bisa mengulang untuk mengisi ulang gudang
+      await run(env, `INSERT INTO bridge_runs (did, rk, day, meat, wood, stone, at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(did, rk) DO UPDATE SET meat = meat + excluded.meat, wood = wood + excluded.wood, stone = stone + excluded.stone, at = excluded.at`, did, rk, day, want.meat, want.wood, want.stone, t);
+    }
+    return J({ ok: true, got, lost: { meat: want.meat - got.meat, wood: want.wood - got.wood, stone: want.stone - got.stone }, capped: Object.keys(dayCapped).length > 0, base: any ? base : undefined, now: t });
+  }
+
   async function fetchHandler(request, env) {
     const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '');
     try {
@@ -641,6 +667,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/presence') return await routePresence(env, request);
       if (m === 'GET' && path === '/api/base') return await routeBaseGet(env, request);
       if (m === 'POST' && path === '/api/base/act') return await routeBaseAct(env, request);
+      if (m === 'POST' && path === '/api/base/bridge') return await routeBaseBridge(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);
       if (m === 'POST' && path === '/api/redeem') return await routeRedeem(env, request);

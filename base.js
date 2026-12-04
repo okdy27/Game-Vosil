@@ -213,7 +213,13 @@ const BaseView = (() => {
     });
     placeSel(); markers();
   }
-  function markers() { S.marks.forEach((m) => { const it = S.b.items.find((i) => i.id === m.id); const L = it && it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null; m.k.visible = !!(L && L.buf && it.buf >= Math.max(15, L.buf * 0.2)); }); }
+  function markers() {
+    const rdy = [];
+    S.marks.forEach((m) => { const it = S.b.items.find((i) => i.id === m.id); const on = !!(it && logic.isReady(it)); m.full = !!(it && logic.isFull(it)); m.k.visible = on; if (on) rdy.push(it.id); });
+    // toast bila ada produsen yang BARU siap dipanen (bukan saat pertama memuat)
+    if (S.rdy) { const fresh = rdy.filter((id) => !S.rdy.has(id)); if (fresh.length && !S.held) say('bv_ready_n', { n: rdy.length }); }
+    S.rdy = new Set(rdy); S.nReady = rdy.length;
+  }
   function placeSel() {
     if (!S.selG) return;
     const it = S.b && S.b.items[S.sel]; if (!it || S.held) { S.selG.visible = false; return; }
@@ -274,7 +280,7 @@ const BaseView = (() => {
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
       const want = (S.held || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
-      S.marks.forEach((m) => { if (m.k.visible) m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; });
+      S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }
@@ -410,7 +416,7 @@ const BaseView = (() => {
       S.online = false; S.status = 'offline'; let l = null; try { l = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { l = null; }
       S.off = 0; S.b = l && l.b ? logic.normalize(l.b, Date.now()) : logic.newBase(Date.now());
     }
-    logic.tick(S.b, now()); S.sel = -1; S.held = null; clearGhost(); S.q = []; rebuild(); ui();
+    logic.tick(S.b, now()); S.sel = -1; S.held = null; clearGhost(); S.q = []; S.rdy = null; rebuild(); if (S.nReady) say('bv_ready_n', { n: S.nReady }); ui();
   }
   let wired = false;
   function wire() {
@@ -424,5 +430,21 @@ const BaseView = (() => {
     S.on = true; wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
   function close() { S.on = false; clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
-  return { open, close, _S: S };
+  // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D
+  async function peek() {
+    const el = document.getElementById('msBaseBadge'); if (!el) return 0;
+    try {
+      await init(); const r = await fetch('/api/base?did=' + devId(), { cache: 'no-store' }), j = await r.json(); if (!j || !j.ok) throw 0;
+      const b = j.base; logic.tick(b, j.now); const n = b.items.filter((i) => logic.isReady(i)).length;
+      el.textContent = n ? tr('bv_badge_n', { n }) : ''; el.hidden = !n; return n;
+    } catch (e) { return 0; }
+  }
+  // Jembatan Survival -> Basis: kirim ringkasan run; server yang menghitung. Mengembalikan {got,lost,capped} atau null.
+  async function bridge(run, rk) {
+    try {
+      const r = await fetch('/api/base/bridge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: devId(), rk: 'r' + rk, run }) });
+      const j = await r.json(); return j && j.ok ? j : null;
+    } catch (e) { return null; }
+  }
+  return { open, close, peek, bridge, _S: S };
 })();

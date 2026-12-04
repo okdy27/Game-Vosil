@@ -50,6 +50,14 @@ const intOf = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : NaN);
 const rot = (v) => (Number(v) === 1 ? 1 : 0);
 
 export const MAX_LINE = 20;
+// siap dipanen: bangunan penghasil sudah menumpuk cukup banyak (>= 25% buffer, minimal 10) / penuh
+export const isReady = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; return !!(L && L.rate && it.buf >= Math.max(10, L.buf * 0.25)); };
+export const isFull = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; return !!(L && L.rate && it.buf >= L.buf - 0.5); };
+// masukkan bahan dari luar (jembatan Survival) ke simpanan, dibatasi kapasitas. Mengembalikan jumlah yang benar-benar masuk.
+export function deposit(b, gain) {
+  const cap = capOf(b), got = {}; for (const k of ['meat', 'wood', 'stone']) { const room = Math.max(0, cap - (b.res[k] || 0)), g = Math.min(room, Math.max(0, Math.floor(gain[k] || 0))); b.res[k] = (b.res[k] || 0) + g; got[k] = g; }
+  return got;
+}
 // satu bangunan baru (dipakai build & buildLine)
 function buildOne(b, type, x, y, r, t) {
   if (!BUILDINGS[type] || type === 'hall') return { ok: false, error: 'bad_type' };

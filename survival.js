@@ -4402,8 +4402,16 @@
 
     // Titik sambung ke backend / smart contract
     window.dispatchEvent(new CustomEvent('run:end', {
-      detail: { coins: runCoins, days, kills, level: player.level, duration: Math.round(performance.now() - startPerf) }
+      detail: { coins: runCoins, days, kills, level: player.level, duration: Math.round(performance.now() - startPerf), rk: Math.round(startPerf) }
     }));
+    // Jembatan ke Vosil Base: hasil run jadi bahan basis (dihitung server)
+    try {
+      const ob = $('overBridge'); if (ob) ob.hidden = true;
+      if (typeof BaseView !== 'undefined' && BaseView.bridge) BaseView.bridge({ sec: Math.round((performance.now() - startPerf) / 1000), days, kills, coins: runCoins }, Math.round(startPerf)).then((r) => {
+        if (!r || !ob) return; const g = r.got || {}; if (!(g.meat || g.wood || g.stone)) return;
+        ob.textContent = (typeof L !== 'undefined' && L.t ? L.t('bridge_got') : 'Vosil Base') + ': 🍖+' + (g.meat || 0) + ' 🪵+' + (g.wood || 0) + ' 🪨+' + (g.stone || 0) + (r.capped ? ' · ' + (typeof L !== 'undefined' && L.t ? L.t('bridge_cap') : '') : ''); ob.hidden = false;
+      });
+    } catch (e) { /* abaikan */ }
   }
 
   // ---------- Input ----------
@@ -4699,7 +4707,7 @@
   // ---------- Pilih mode: Survival (game sekarang) | Vosil Base - Base of Clans (dibangun bertahap, lihat road map) ----------
   const modeSelEl = $('modeSel'), basePageEl = $('basePage');
   let modeChosen = false;
-  function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
+  function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.peek(); } catch (e) { /* abaikan */ } try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
   function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); }
   function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { BaseView.open(); } catch (e) { /* abaikan */ } }
   $('msSurv').addEventListener('click', chooseSurvival);

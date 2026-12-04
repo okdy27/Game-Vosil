@@ -905,7 +905,7 @@
     <p class="msPick" data-i18n="ms_pick">Pilih mode permainan</p>
     <div class="msRow">
       <button id="msSurv" class="msCard" type="button"><span class="msIco">🦖</span><span class="msT">Vosil Survival</span><span class="msD" data-i18n="ms_surv_d">Bertahan hidup</span></button>
-      <button id="msBase" class="msCard base" type="button"><span class="msTag" data-i18n="ms_soon">SEGERA</span><span class="msIco">🏕️</span><span class="msT">Vosil Base</span><span class="msS">Base of Clans</span><span class="msD" data-i18n="ms_base_d">Bangun basis</span></button>
+      <button id="msBase" class="msCard base" type="button"><span class="msTag" id="msBaseBadge" hidden></span><span class="msIco">🏕️</span><span class="msT">Vosil Base</span><span class="msS">Base of Clans</span><span class="msD" data-i18n="ms_base_d">Bangun basis</span></button>
     </div>
   </div>
   <div id="basePage">
@@ -954,6 +954,7 @@
     <p class="big" id="overReason"></p>
     <p class="big"><span data-i18n="survived">Bertahan</span>: <b id="overDays">0</b> <span data-i18n="days_unit">hari</span> &nbsp;·&nbsp; <span data-i18n="predators">Predator</span>: <b id="overKills">0</b> &nbsp;·&nbsp; <span data-i18n="level">Level</span>: <b id="overLevel">1</b></p>
     <p class="big gold"><span data-i18n="coins_earned">Koin didapat</span>: +<b id="overCoins">0</b></p>
+    <p class="stat" id="overBridge" hidden></p>
     <p class="stat" id="overBest"></p>
     <p class="stat"><span data-i18n="total_coins">Total koin</span>: <b id="overTotal">0</b></p>
     <button id="againBtn" type="button" data-i18n="cta_again">▶ Main lagi gratis (mulai dari awal)</button>
@@ -1023,12 +1024,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261204b"></script>
-  <script src="audio.js?v=20261204b"></script>
-  <script src="wallet.js?v=20261204b"></script>
-  <script src="arena-client.js?v=20261204b"></script>
-  <script src="base.js?v=20261204b"></script>
-  <script src="survival.js?v=20261204b"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204b</div>
+  <script src="lang.js?v=20261204c"></script>
+  <script src="audio.js?v=20261204c"></script>
+  <script src="wallet.js?v=20261204c"></script>
+  <script src="arena-client.js?v=20261204c"></script>
+  <script src="base.js?v=20261204c"></script>
+  <script src="survival.js?v=20261204c"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204c</div>
 </body>
 </html>

@@ -75,3 +75,20 @@ export function produced(type, lv, sinceMs) {
   return Math.min(L.buf, Math.floor(L.rate * h));
 }
 export const canAfford = (res, cost) => Object.keys(cost).every((k) => (res[k] || 0) >= cost[k]);
+
+// Jembatan Survival -> Basis (Fase 3): hasil satu run Survival diubah jadi bahan Vosil Base. Dihitung SERVER dari ringkasan run (dibatasi agar tidak bisa dibesar-besarkan).
+export const BRIDGE = {
+  minSec: 30,                                   // run kurang dari 30 detik tidak dihitung
+  meatPerKill: 20, meatCap: 300,                // predator dikalahkan -> Daging
+  woodPerMin: 15, woodCap: 200,                 // lama bertahan hidup -> Kayu
+  stonePerCoin: 0.25, stoneCap: 100,            // koin dikumpulkan -> Batu
+  dayCap: { meat: 900, wood: 600, stone: 300 }, // batas bahan dari Survival per hari per perangkat
+  maxKillsPerMin: 12, maxCoinsPerSec: 6,        // batas kewajaran data run
+};
+// hasil (kumulatif) satu run -> bahan. Naik terus mengikuti angka run (monoton), sehingga run yang dilanjutkan setelah bangkit tidak dihitung dua kali.
+export function bridgeYield(run) {
+  const n = (v, m) => Math.max(0, Math.min(m, Math.floor(Number(v)) || 0));
+  const sec = n(run && run.sec, 7200); if (sec < BRIDGE.minSec) return { meat: 0, wood: 0, stone: 0 };
+  const kills = Math.min(n(run.kills, 500), Math.ceil(sec / 60 * BRIDGE.maxKillsPerMin)), coins = Math.min(n(run.coins, 1e7), sec * BRIDGE.maxCoinsPerSec);
+  return { meat: Math.min(BRIDGE.meatCap, kills * BRIDGE.meatPerKill), wood: Math.min(BRIDGE.woodCap, Math.floor(sec / 60 * BRIDGE.woodPerMin)), stone: Math.min(BRIDGE.stoneCap, Math.floor(coins * BRIDGE.stonePerCoin)) };
+}

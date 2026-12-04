@@ -23,11 +23,13 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)`,
   `CREATE TABLE IF NOT EXISTS bridge_runs (did TEXT NOT NULL, rk TEXT NOT NULL, day TEXT NOT NULL, meat INTEGER NOT NULL DEFAULT 0, wood INTEGER NOT NULL DEFAULT 0, stone INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (did, rk))`,
   `CREATE INDEX IF NOT EXISTS bridge_day ON bridge_runs (did, day)`,
+  `CREATE TABLE IF NOT EXISTS scouts (did TEXT PRIMARY KEY, target TEXT NOT NULL, tk TEXT NOT NULL, exp INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS bases (did TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
 ];
 
 import { signTicket } from './ticket.js';
-import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase } from '../base-logic.js';
+import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase, hallLv as hallLvBase, armyCount as armyCountBase } from '../base-logic.js';
+import { COUNTED as COUNTED_B } from '../battle.js';
 import { BRIDGE, bridgeYield } from '../base-config.js';
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
@@ -610,11 +612,55 @@ export function createApp(deps) {
     if (did.length < 16 || !b.act || typeof b.act !== 'object') throw new HttpError(400, 'bad_request');
     const t = nowFn(), { row, base } = await loadBase(env, did, t);
     if (row && t - row.updated < 120) throw new HttpError(429, 'slow_down');                       // batas tulis ~8 aksi per detik per perangkat
+    let def = null;
+    if (b.act.a === 'attackP') {                                                                   // serang pemain: lawan diambil dari hasil pencarian yang disimpan SERVER (id perangkat lawan tidak pernah dikirim ke klien)
+      const sr = await first(env, 'SELECT target, tk FROM scouts WHERE did = ?', did);
+      if (!sr || !base.sc || base.sc.tk !== sr.tk) return J({ ok: false, error: 'no_scout', base, now: t }, 200);
+      const d = await loadBase(env, sr.target, t); if (!d.row) return J({ ok: false, error: 'no_scout', base, now: t }, 200);
+      tickBase(d.base, t); def = { id: sr.target, base: d.base };
+      for (const k of ['meat', 'wood', 'stone']) base.sc.loot[k] = Math.max(0, Math.min(base.sc.loot[k] || 0, Math.floor(def.base.res[k] || 0)));   // jarahan tidak boleh melebihi isi gudang lawan SAAT INI
+    }
     const res = applyBase(base, b.act, t);
     if (!res.ok) return J({ ok: false, error: res.error, base, now: t }, 200);                       // aksi ditolak: kirim keadaan benar supaya klien menyelaraskan diri
     const rev = (row ? row.rev : 0) + 1;
     await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
+    if (def && res.result) {                                                                       // lawan kehilangan jarahan yang benar-benar diterima penyerang, dapat perisai 8 jam, dan mencatat serangan
+      const got = res.result.got, d = def.base; for (const k of ['meat', 'wood', 'stone']) d.res[k] = Math.max(0, (d.res[k] || 0) - (got[k] || 0));
+      if (res.result.stars > 0) d.sh = t + 8 * 3600e3; d.log.unshift({ t, stars: res.result.stars, loot: got, who: 'Suku ' + (await tkOf(env, did)).slice(0, 4).toUpperCase() }); d.log.length = Math.min(d.log.length, 8);
+      await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(d), def.id);                      // 'updated' tidak diubah: serangan bukan aktivitas pemilik
+      await run(env, 'DELETE FROM scouts WHERE did = ?', did);
+    }
     return J({ ok: true, base, rev, now: t, got: res.got || 0, result: res.result });
+  }
+
+  // pengenal publik anonim sebuah basis (hash dari id perangkat; tidak bisa dipakai untuk bertindak atas basis itu)
+  async function tkOf(env, did) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(did + ':' + (env.SESSION_SECRET || 'vosil-base')));
+    return [...new Uint8Array(buf)].slice(0, 6).map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  // cari lawan pemain: server memilih acak dari basis aktif yang tidak berperisai, level Pondok sebanding, punya jarahan; hasilnya disimpan di basis penyerang (tanpa id lawan)
+  async function routeBaseScout(env, req) {
+    const b = await readBody(req), did = cleanDid(b.did); if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const t = nowFn(), { row, base } = await loadBase(env, did, t); tickBase(base, t);
+    if (armyCountBase(base) < 1) return J({ ok: false, error: 'no_army', base, now: t });
+    if (base.scAt && t - base.scAt < 4000) throw new HttpError(429, 'slow_down');
+    const myHall = hallLvBase(base), rows = await all(env, 'SELECT did, data FROM bases WHERE did != ? AND updated > ? ORDER BY RANDOM() LIMIT 25', did, t - 14 * 86400e3);
+    let pick = null;
+    for (const r of rows) {
+      let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } tickBase(d, t);
+      if (d.sh > t) continue; const tk = await tkOf(env, r.did); if ((base.pc || {})[tk] > t) continue;
+      const hl = hallLvBase(d); if (Math.abs(hl - myHall) > 1) continue;
+      const items = d.items.filter((i) => i.lv > 0).map((i) => ({ type: i.type, lv: i.lv, x: i.x, y: i.y })); if (items.filter((i) => COUNTED_B(i.type)).length < 2) continue;
+      const cap = [0, 400, 1000, 2500][Math.min(3, hl)] || 400, loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(cap, Math.floor((d.res[k] || 0) * 0.2));
+      if (loot.meat + loot.wood + loot.stone < 60) continue;
+      pick = { did: r.did, tk, hl, items, loot }; break;
+    }
+    base.scAt = t; base.sc = null;
+    if (!pick) { await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, updated = excluded.updated`, did, JSON.stringify(base), row ? row.rev : 1, t, t); return J({ ok: false, error: 'no_target', base, now: t }); }
+    base.sc = { tk: pick.tk, name: 'Suku ' + pick.tk.slice(0, 4).toUpperCase(), hall: pick.hl, exp: t + 10 * 60e3, loot: pick.loot, items: pick.items };
+    await run(env, 'INSERT INTO scouts (did, target, tk, exp) VALUES (?,?,?,?) ON CONFLICT(did) DO UPDATE SET target = excluded.target, tk = excluded.tk, exp = excluded.exp', did, pick.did, pick.tk, base.sc.exp);
+    const rev = (row ? row.rev : 0) + 1; await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
+    return J({ ok: true, base, rev, now: t });
   }
 
   // jembatan Survival -> Basis: klien melaporkan ringkasan run (kumulatif); server menghitung bahan, menolak hitungan ganda, dan membatasi per hari
@@ -668,6 +714,7 @@ export function createApp(deps) {
       if (m === 'GET' && path === '/api/base') return await routeBaseGet(env, request);
       if (m === 'POST' && path === '/api/base/act') return await routeBaseAct(env, request);
       if (m === 'POST' && path === '/api/base/bridge') return await routeBaseBridge(env, request);
+      if (m === 'POST' && path === '/api/base/scout') return await routeBaseScout(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);
       if (m === 'POST' && path === '/api/redeem') return await routeRedeem(env, request);

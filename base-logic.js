@@ -5,7 +5,7 @@ import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf,
 
 export const MAX_ITEMS = 90;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
-export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
+export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };
 export const capOf = (b) => storageCap(hallLv(b), b.items.filter((i) => i.type === 'store' && i.lv > 0).map((i) => i.lv));
 export const busy = (b) => b.items.filter((i) => i.up).length;
@@ -14,10 +14,10 @@ const rateOf = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; r
 // basis lama (Fase 1: hanya tata letak) -> format baru
 export function normalize(raw, t) {
   if (!raw || !Array.isArray(raw.items) || !raw.items.length) return newBase(t);
-  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; return raw; }
+  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
   let id = 1; const items = raw.items.filter((i) => i && BUILDINGS[i.type]).map((i) => ({ id: id++, type: i.type, lv: 1, x: i.x | 0, y: i.y | 0, r: 0, up: 0, col: t, buf: 0 }));
   if (!items.some((i) => i.type === 'hall')) return newBase(t);
-  return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, seq: id, items };
+  return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: id, items };
 }
 // produksi menumpuk di bangunan sampai buffer penuh; dihitung dari waktu terakhir (col)
 function settle(it, t) {
@@ -32,7 +32,9 @@ export const armyCount = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (
 export const armyUsed = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (TROOPS[k] ? TROOPS[k].space * b.army[k] : 0), 0) + (b.tq || []).reduce((a, q) => a + (TROOPS[q.t] ? TROOPS[q.t].space : 0), 0);
 export function tick(b, t) {
   let changed = false;
-  if (!b.army) b.army = {}; if (!b.tq) b.tq = [];
+  if (!b.army) b.army = {}; if (!b.tq) b.tq = []; if (!b.pc) b.pc = {}; if (!b.log) b.log = [];
+  for (const k in b.pc) if (b.pc[k] <= t) delete b.pc[k];
+  if (b.sc && b.sc.exp <= t) b.sc = null;
   while (b.tq.length) {                                                   // antrean latihan: satu per satu, berurutan (dihitung dari jam server, jalan juga saat offline)
     const q = b.tq[0], T = TROOPS[q.t]; if (!T) { b.tq.shift(); continue; }
     if (!b.tqs) b.tqs = t; const d = T.time * 1000; if (b.tqs + d > t) break;
@@ -167,6 +169,15 @@ export function apply(b, a, t) {
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
       return { ok: true, result: Object.assign({}, r, { got }) };
+    }
+    case 'attackP': {                                                     // serang basis pemain lain (async): lawan = hasil pencarian di b.sc; basis lawan tidak berubah bentuknya
+      const sc = b.sc, seed = intOf(a.seed); if (!sc || !(sc.exp > t)) return { ok: false, error: 'no_scout' };
+      if (!Array.isArray(a.pts) || a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
+      if (armyCount(b) < 1) return { ok: false, error: 'no_army' };
+      const sim = simulate(b.army, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
+      for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
+      const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
+      return { ok: true, result: Object.assign({}, r, { got, name: sc.name, tk: sc.tk }) };
     }
     default: return { ok: false, error: 'bad_action' };
   }

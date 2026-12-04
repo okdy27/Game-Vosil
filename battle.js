@@ -14,8 +14,8 @@ export function edgePoint(x, z) {
   if (m === 0) return { x, z: EDGE.lo, tx: 1, tz: 0 }; if (m === 2) return { x, z: EDGE.hi, tx: 1, tz: 0 }; if (m === 1) return { x: EDGE.hi, z, tx: 0, tz: 1 }; return { x: EDGE.lo, z, tx: 0, tz: 1 };
 }
 export const sideToPts = (side) => [[[10, EDGE.lo], [EDGE.hi, 10], [10, EDGE.hi], [EDGE.lo, 10]][side & 3]];
-export function simulate(army, npcId, deploy, seed) {
-  const npc = npcById(npcId); if (!npc) return null;
+export function simulate(army, target, deploy, seed) {
+  const npc = typeof target === 'string' ? npcById(target) : target; if (!npc) return null; const npcId = npc.id;
   const R = rng(seed >>> 0), dt = BATTLE.dt;
   const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, stun: L.stun || 0 }; });
   const U = []; let id = 0;

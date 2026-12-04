@@ -211,7 +211,25 @@ const GameAudio = (() => {
   const sfxOk = () => !!(actx && sfxBus && noiseBuf && prefs.sfx);
   let coinCombo = 0, lastCoinAt = 0;
 
+  let warN = 0, warWin = 0; const warAt = {};
   const sfx = {
+    // efek suara pertempuran Vosil Base (sintesis, tanpa file): hit | arrow | land | die | collapse | blast | horn | win | lose
+    war(kind, vol, pan) {
+      if (!sfxOk()) return;
+      const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.08, land: 0.05, die: 0.1, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
+      if (gap == null || (warAt[kind] && t - warAt[kind] < gap)) return; warAt[kind] = t;
+      if (t - warWin > 0.12) { warWin = t; warN = 0; } if (++warN > 7) return;                       // maks 7 suara per 120 ms (pertempuran ramai tidak menumpuk)
+      const v = Math.min(1, vol == null ? 1 : vol); if (v < 0.04) return; const bus = skillBus(v, pan);
+      if (kind === 'hit') { noise(bus, t, 0.07, 0.5, 'bandpass', 1400); tone(bus, 170, t, 0.09, 'triangle', 0.35, 80); }
+      else if (kind === 'arrow') sweepNoise(bus, t, 0.16, 0.35, 2600, 900, 'bandpass', 2);
+      else if (kind === 'land') { tone(bus, 900, t, 0.04, 'square', 0.1, 500); noise(bus, t, 0.04, 0.2, 'highpass', 3000); }
+      else if (kind === 'die') tone(bus, 320, t, 0.22, 'sawtooth', 0.16, 90);
+      else if (kind === 'collapse') { noise(bus, t, 0.6, 0.6, 'lowpass', 420); tone(bus, 90, t, 0.5, 'sine', 0.5, 40); }
+      else if (kind === 'blast') { noise(bus, t, 0.45, 0.7, 'lowpass', 900); tone(bus, 120, t, 0.4, 'sine', 0.6, 35); }
+      else if (kind === 'horn') { tone(bus, 196, t, 0.5, 'sawtooth', 0.2); tone(bus, 294, t, 0.5, 'sawtooth', 0.12); tone(bus, 196, t + 0.55, 0.75, 'sawtooth', 0.24); tone(bus, 392, t + 0.55, 0.75, 'sawtooth', 0.14); }
+      else if (kind === 'win') [60, 64, 67, 72, 76].forEach((n, i) => tone(bus, midiHz(n), t + i * 0.11, 0.22, 'square', 0.14));
+      else if (kind === 'lose') [64, 60, 57, 52].forEach((n, i) => tone(bus, midiHz(n), t + i * 0.2, 0.3, 'triangle', 0.22));
+    },
     start() {
       if (!sfxOk()) return;
       const t = actx.currentTime;
@@ -829,7 +847,7 @@ const GameAudio = (() => {
     let burstAt = 0, burstN = 0;
     const lastAt = {};
     Object.keys(sfx).forEach((k) => {
-      if (k === 'dino' || k === 'foot' || typeof sfx[k] !== 'function') return;
+      if (k === 'dino' || k === 'foot' || k === 'war' || typeof sfx[k] !== 'function') return;
       const fn = sfx[k];
       sfx[k] = function () {
         const now = actx ? actx.currentTime : 0;

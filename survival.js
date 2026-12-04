@@ -4707,9 +4707,9 @@
   // ---------- Pilih mode: Survival (game sekarang) | Vosil Base - Base of Clans (dibangun bertahap, lihat road map) ----------
   const modeSelEl = $('modeSel'), basePageEl = $('basePage');
   let modeChosen = false;
-  function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.peek(); } catch (e) { /* abaikan */ } try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); }
-  function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); }
-  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { BaseView.open(); } catch (e) { /* abaikan */ } }
+  function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.peek(); } catch (e) { /* abaikan */ } try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
+  function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
+  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } try { BaseView.open(); } catch (e) { /* abaikan */ } }
   $('msSurv').addEventListener('click', chooseSurvival);
   $('msBase').addEventListener('click', chooseBase);
   $('bpBack').addEventListener('click', showModeSel);
@@ -4739,7 +4739,7 @@
   function dexPreview(id) { dexId = id; pv.idle = 0; pvBuild(id); renderDex(); const di = $('dexInfo'); if (di) { di.classList.remove('swap'); void di.offsetWidth; di.classList.add('swap'); } }
   function openDex() { dexId = save.char in PLAYABLES ? save.char : 'vosil'; dexTab = 'sk'; pv.yaw = 0.6; pv.idle = 0; dexEl.classList.add('on'); pvBuild(dexId); renderDex(); dexMusic(); }
   function dexMusic() {                                                 // musik latar Pilih Dino: di mana pun halamannya dibuka (awal, atau lewat tas setelah mati)
-    try { GameAudio.loop('loopskil', dexEl.classList.contains('on') && state !== 'playing' && !welcomeOn); } catch (e) { /* abaikan */ }
+    try { GameAudio.loop('loopskil', dexEl.classList.contains('on') && state !== 'playing' && !welcomeOn && modeChosen && !basePageEl.classList.contains('on')); } catch (e) { /* abaikan */ }
   }
   function syncDex() {                                                  // layar Pilih Dino = halaman utama saat state 'menu'
     if (state === 'menu') { if (!dexEl.classList.contains('on') || !dexHome) { dexHome = true; dexEl.classList.add('home'); openDex(); } }

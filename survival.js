@@ -4713,7 +4713,7 @@
   $('msSurv').addEventListener('click', chooseSurvival);
   $('msBase').addEventListener('click', chooseBase);
   $('bpBack').addEventListener('click', showModeSel);
-  $('modeBtn').addEventListener('click', showModeSel);
+  $('modeBtn').addEventListener('click', () => goHome());
   [modeSelEl, basePageEl].forEach((e) => e.addEventListener('pointerdown', (ev) => ev.stopPropagation()));
   showModeSel();
 
@@ -5109,6 +5109,18 @@
       releaseRevive(); state = 'menu'; overAt = 0;
     }
     closeBag(); refreshPanels();
+  }
+  // pintasan ke halaman utama (pilih mode Survival / Base); saat sedang bermain, minta konfirmasi dulu
+  const homeAsk = $('homeAsk');
+  function goHome() {
+    if (state === 'playing') { if (homeAsk) { for (const k in keys) keys[k] = false; input.sprint = false; input.attack = false; input.jump = false; homeAsk.classList.add('on'); } return; }
+    try { closeBag(); closeShop(); } catch (e) { /* abaikan */ }
+    showModeSel();
+  }
+  ['homeBtn', 'homeOverBtn'].forEach((id) => { const b = $(id); if (b) b.addEventListener('click', goHome); });
+  if (homeAsk) {
+    $('homeNo').addEventListener('click', () => homeAsk.classList.remove('on'));
+    $('homeYes').addEventListener('click', () => { homeAsk.classList.remove('on'); try { quitToMenu(); closeShop(); } catch (e) { /* abaikan */ } showModeSel(); });
   }
   const quitBtn = $('quitMenuBtn');
   if (quitBtn) {

@@ -629,7 +629,13 @@
     .msTag { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 10px; background: #ffca28; color: #3e2723; font-size: 10px; font-weight: 900; letter-spacing: .5px; }
     #basePage .bpBack, #modeBtn { border: 0; border-radius: 14px; background: rgba(255,255,255,.18); color: #eceff1; font-weight: 800; font-size: clamp(11px, 3vh, 14px); padding: 8px 16px; cursor: pointer; font-family: inherit; }
     #modeBtn { display: none; position: absolute; right: calc(var(--sr, 0px) + 10px); top: calc(var(--st, 0px) + 6px); z-index: 2; background: rgba(0,0,0,.55); padding: 7px 12px; }
-    #dex.home #modeBtn { display: block; }
+    #dex.on #modeBtn { display: block; }
+    #homeAsk { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.62); padding: 14px; }
+    #homeAsk.on { display: flex; }
+    #homeAsk .box { max-width: min(420px, 90vw); background: #1b2b25; border: 2px solid rgba(255,255,255,.25); border-radius: 18px; padding: 16px 18px; color: #eceff1; text-align: center; font-family: inherit; }
+    #homeAsk h3 { margin: 0 0 6px; font-size: clamp(15px, 4.4vh, 19px); } #homeAsk p { margin: 0 0 12px; font-size: clamp(11px, 3.2vh, 14px); opacity: .9; }
+    #homeAsk button { border: 0; border-radius: 14px; padding: 9px 16px; font-weight: 800; font-size: clamp(12px, 3.4vh, 15px); font-family: inherit; cursor: pointer; margin: 0 4px; color: #fff; }
+    #homeAsk #homeYes { background: #c62828; } #homeAsk #homeNo { background: #43a047; }
     #basePage.on { display: block; padding: 0; background: #16301f; }
     #bvStage { position: absolute; inset: 0; touch-action: none; }
     #bvTop { position: absolute; left: calc(var(--sl, 0px) + 8px); right: calc(var(--sr, 0px) + 8px); top: calc(var(--st, 0px) + 6px); display: flex; align-items: center; gap: 8px; pointer-events: none; }
@@ -876,6 +882,7 @@
   <div id="topBtns">
     <button id="bagTop" class="pillBtn" type="button" data-i18n-aria="top_aria" aria-label="Tukar dan seting" data-i18n="top_btn">⚙ Tukar &amp; Seting</button>
     <button id="shopBtn" class="pillBtn" type="button">🛒 100</button>
+    <button id="homeBtn" class="pillBtn" type="button" data-i18n="home_btn">🏠 Menu</button>
   </div>
   </div>
 
@@ -950,6 +957,7 @@
     <button id="arenaBtn" class="bagOpen hidden" type="button" data-i18n="ar_btn" style="background:#5c6bc0;color:#fff">🌐 Arena online (uji)</button>
   </div>
 
+  <div id="homeAsk"><div class="box"><h3 data-i18n="home_ask_t">Yakin meninggalkan game?</h3><p data-i18n="home_ask_d">Permainan yang sedang berjalan akan diakhiri. Koin dan hasil run tetap tersimpan.</p><button id="homeNo" type="button" data-i18n="home_no">Lanjut main</button><button id="homeYes" type="button" data-i18n="home_yes">Ya, tinggalkan</button></div></div>
   <div id="over" class="panel hidden">
     <h2 data-i18n="over_title">KAMU TUMBANG</h2>
     <p class="big" id="overReason"></p>
@@ -958,6 +966,7 @@
     <p class="stat" id="overBridge" hidden></p>
     <p class="stat" id="overBest"></p>
     <p class="stat"><span data-i18n="total_coins">Total koin</span>: <b id="overTotal">0</b></p>
+    <button id="homeOverBtn" type="button" data-i18n="home_full">🏠 Menu Utama</button>
     <button id="againBtn" type="button" data-i18n="cta_again">▶ Main lagi gratis (mulai dari awal)</button>
     <div id="reviveBox" class="hidden">
       <div id="rvTitle"></div><div id="rvSub"></div>
@@ -1025,12 +1034,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261204d"></script>
-  <script src="audio.js?v=20261204d"></script>
-  <script src="wallet.js?v=20261204d"></script>
-  <script src="arena-client.js?v=20261204d"></script>
-  <script src="base.js?v=20261204d"></script>
-  <script src="survival.js?v=20261204d"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204d</div>
+  <script src="lang.js?v=20261204e"></script>
+  <script src="audio.js?v=20261204e"></script>
+  <script src="wallet.js?v=20261204e"></script>
+  <script src="arena-client.js?v=20261204e"></script>
+  <script src="base.js?v=20261204e"></script>
+  <script src="survival.js?v=20261204e"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204e</div>
 </body>
 </html>

@@ -123,11 +123,23 @@ const BaseView = (() => {
       if (lv >= 2) { [-1, 1].forEach((s) => part(B(1.4, 0.4, 0.05), COL.woodL, 0, 2.75, s * 0.66)); part(B(1.9, 0.14, 1.9), COL.stone, 0, 0.07, 0); }
       if (lv >= 3) { part(B(1.6, 0.1, 1.6), COL.wood, 0, 2.2, 0); part(C(0.025, 0.025, 0.6, 4), COL.woodD, -0.6, 3.75, -0.6); part(B(0.3, 0.18, 0.02), COL.gold, -0.45, 3.95, -0.6, { nj: true }); }
     },
-    wall(M, g, lv) {
-      const { part, C, B, K } = M, hh = lv >= 2 ? 1.2 : 1.0;
-      if (lv >= 2) part(B(1.02, 0.16, 0.34), COL.stone, 0, 0.08, 0);
-      for (let i = 0; i < 5; i++) { const x = -0.4 + i * 0.2, h = (0.85 + (i % 3) * 0.1) * hh; part(C(0.095, 0.105, h, 7), COL.wood, x, h / 2 + (lv >= 2 ? 0.1 : 0), 0); part(K(0.1, 0.2, 7), lv >= 3 ? COL.stoneD : COL.woodL, x, h + 0.08 + (lv >= 2 ? 0.1 : 0), 0); }
-      [0.32, 0.65].forEach((y) => part(B(1.04, 0.06, 0.06), COL.woodD, 0, y * hh, 0.1));
+    wall(M, g, lv, cn, r) {
+      // pagar menyambung otomatis dengan pagar tetangga (lurus, siku, T, persimpangan); tiang tengah menutup sambungan
+      const { part, C, B, K } = M, hh = lv >= 2 ? 1.2 : 1.0, y0 = lv >= 2 ? 0.1 : 0, d = { e: !!cn.e, w: !!cn.w, n: !!cn.n, s: !!cn.s };
+      const ex = d.e || d.w, ez = d.n || d.s;
+      if (!ex && !ez) { if (r) { d.n = true; d.s = true; } else { d.e = true; d.w = true; } } else if (!(ex && ez)) { if (ex) { d.e = true; d.w = true; } else { d.n = true; d.s = true; } }
+      const capC = lv >= 3 ? COL.stoneD : COL.woodL, ph = 1.18 * hh;
+      if (lv >= 2) part(B(0.34, 0.16, 0.34), COL.stone, 0, 0.08, 0);
+      part(C(0.12, 0.14, ph, 8), COL.wood, 0, ph / 2 + y0, 0); part(K(0.13, 0.24, 8), capC, 0, ph + 0.1 + y0, 0);
+      const seg = (ax, s) => {
+        if (lv >= 2) part(ax === 'x' ? B(0.59, 0.16, 0.34) : B(0.34, 0.16, 0.59), COL.stone, ax === 'x' ? s * 0.205 : 0, 0.08, ax === 'x' ? 0 : s * 0.205);
+        [0.22, 0.4].forEach((dist, i) => {
+          const h = (0.82 + ((i + (s > 0 ? 1 : 0)) % 3) * 0.1) * hh, px = ax === 'x' ? s * dist : 0, pz = ax === 'x' ? 0 : s * dist;
+          part(C(0.085, 0.1, h, 7), COL.wood, px, h / 2 + y0, pz); part(K(0.095, 0.2, 7), capC, px, h + 0.08 + y0, pz);
+        });
+        [0.32, 0.65].forEach((yy) => part(ax === 'x' ? B(0.59, 0.06, 0.06) : B(0.06, 0.06, 0.59), COL.woodD, ax === 'x' ? s * 0.205 : 0.1, yy * hh + y0, ax === 'x' ? 0.1 : s * 0.205));
+      };
+      if (d.e) seg('x', 1); if (d.w) seg('x', -1); if (d.s) seg('z', 1); if (d.n) seg('z', -1);
     },
     camp(M, g, lv) {
       const { part, C, B, K, SP, TOR } = M;
@@ -150,13 +162,12 @@ const BaseView = (() => {
       if (lv >= 2) part(K(0.04, 0.45, 5), COL.bone, 0, 0.25, 0);
     },
   };
-  function model(type, lv, r) {
+  function model(type, lv, r, cn) {
     const T = S.T, M = mk(null), w = new T.Group(), g = new T.Group(), s = cfg.BUILDINGS[type].size;
     const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
     seed = 777 + type.length * 31;
     const MM = mkM(g);
-    if (lv < 1) scaffold(MM, g, s); else BUILD[type](MM, g, lv);
-    if (type === 'wall' && r) g.rotation.y = Math.PI / 2;
+    if (lv < 1) scaffold(MM, g, s); else BUILD[type](MM, g, lv, cn || {}, r);
     g.position.set(s / 2, 0, s / 2); w.add(g); return w;
   }
 
@@ -201,17 +212,93 @@ const BaseView = (() => {
     S.scene.add(grp);
   }
   function disposeGroup(g) { g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+
+  // ---------- penduduk suku (animasi ringan: jalan, diam, bekerja di bangunan penghasil) ----------
+  const VC = { skin: [0xe0b48c, 0xc68642, 0xf1c27d, 0x8d5524], tunic: [0x8d6e63, 0xa1887f, 0x6d4c41, 0x9e7b4f, 0x7b8f5e], hair: [0x2b1b10, 0x4e342e, 0x1b1b1b, 0x6d4c41] };
+  let vgeo = null, vseed = 11;
+  const vr = () => { vseed = (vseed * 16807) % 2147483647; return vseed / 2147483647; };
+  const vpick = (a) => a[Math.floor(vr() * a.length) % a.length];
+  function vGeo(T) {
+    return vgeo || (vgeo = { body: new T.CylinderGeometry(0.16, 0.21, 0.42, 8), belt: new T.CylinderGeometry(0.215, 0.215, 0.06, 8), head: new T.SphereGeometry(0.15, 10, 8), hair: new T.SphereGeometry(0.16, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), leg: new T.BoxGeometry(0.1, 0.34, 0.1), arm: new T.BoxGeometry(0.08, 0.32, 0.08), eye: new T.SphereGeometry(0.02, 5, 4), tool: new T.CylinderGeometry(0.025, 0.032, 0.44, 5), head2: new T.SphereGeometry(0.07, 6, 5) });
+  }
+  function mkVillager() {
+    const T = S.T, G = vGeo(T), mat = (c) => new T.MeshLambertMaterial({ color: c }), skin = vpick(VC.skin), tun = vpick(VC.tunic), hair = vpick(VC.hair);
+    const root = new T.Group(), body = new T.Group(); root.add(body);
+    const add = (geo, c, x, y, z, par) => { const m = new T.Mesh(geo, mat(c)); m.position.set(x, y, z); m.castShadow = true; (par || body).add(m); return m; };
+    add(G.body, tun, 0, 0.55, 0); add(G.belt, 0x4e342e, 0, 0.4, 0);
+    const head = new T.Group(); head.position.set(0, 0.9, 0); body.add(head);
+    add(G.head, skin, 0, 0, 0, head); add(G.hair, hair, 0, 0.02, -0.005, head); add(G.eye, 0x111111, -0.055, 0.0, 0.135, head); add(G.eye, 0x111111, 0.055, 0.0, 0.135, head);
+    const band = add(new T.TorusGeometry(0.15, 0.018, 5, 14), 0xb71c1c, 0, 0.04, 0, head); band.rotation.x = Math.PI / 2;
+    const pivot = (x, y) => { const p = new T.Group(); p.position.set(x, y, 0); return p; };
+    const legL = pivot(-0.07, 0.36), legR = pivot(0.07, 0.36), armL = pivot(-0.23, 0.74), armR = pivot(0.23, 0.74);
+    add(G.leg, skin, 0, -0.17, 0, legL); add(G.leg, skin, 0, -0.17, 0, legR); add(G.arm, skin, 0, -0.15, 0, armL); add(G.arm, skin, 0, -0.15, 0, armR);
+    const tool = add(G.tool, 0x5d4037, 0, -0.3, 0.1, armR); tool.rotation.x = Math.PI / 2 - 0.4; add(G.head2, 0x90a4ae, 0, -0.52, 0.1, armR).position.set(0, -0.3, 0.3);
+    [legL, legR, armL, armR].forEach((p) => body.add(p));
+    root.scale.set(1.05, 1.05, 1.05);
+    return { g: root, body, head, legL, legR, armL, armR, x: 0, z: 0, yaw: 0, path: [], mode: 'idle', wait: 0.5 + vr() * 2, ph: vr() * 6, job: null, t: 0 };
+  }
+  const occAt = (x, y) => x < 0 || y < 0 || x >= cfg.GRID.w || y >= cfg.GRID.h || S.occ[y * cfg.GRID.w + x];
+  function reach(sx, sy) {                                           // semua petak kosong yang bisa dicapai dari (sx,sy) + jalur balik
+    const W = cfg.GRID.w, prev = new Int16Array(W * cfg.GRID.h).fill(-2), q = [sy * W + sx]; prev[sy * W + sx] = -1;
+    for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy; if (occAt(nx, ny) || prev[ny * W + nx] !== -2) return; prev[ny * W + nx] = c; q.push(ny * W + nx); }); }
+    return { prev, cells: q, W };
+  }
+  const vpath = (R, goal) => { const p = []; for (let c = goal; R.prev[c] >= 0; c = R.prev[c]) p.push({ x: c % R.W, y: (c / R.W) | 0 }); return p.reverse(); };
+  function vFree(v) {                                                 // pindahkan penduduk yang berdiri di atas bangunan ke petak kosong terdekat
+    const W = cfg.GRID.w; let best = null, bd = 1e9; for (let y = 0; y < cfg.GRID.h; y++) for (let x = 0; x < W; x++) if (!occAt(x, y)) { const d = (x + 0.5 - v.x) ** 2 + (y + 0.5 - v.z) ** 2; if (d < bd) { bd = d; best = { x, y }; } }
+    if (best) { v.x = best.x + 0.5; v.z = best.y + 0.5; v.path = []; v.mode = 'idle'; v.job = null; }
+  }
+  function syncVil() {
+    if (!S.T || !S.scene || !S.b) return; const W = cfg.GRID.w; S.occ = new Uint8Array(W * cfg.GRID.h);
+    S.b.items.forEach((it) => { const s = cfg.BUILDINGS[it.type].size; for (let y = it.y; y < it.y + s; y++) for (let x = it.x; x < it.x + s; x++) if (x >= 0 && y >= 0 && x < W && y < cfg.GRID.h) S.occ[y * W + x] = 1; });
+    if (!S.vg) { S.vg = new S.T.Group(); S.scene.add(S.vg); S.vil = []; }
+    const want = Math.min(6, 2 + S.b.items.filter((i) => cfg.BUILDINGS[i.type].kind === 'prod' && i.lv > 0).length);
+    while (S.vil.length > want) { const v = S.vil.pop(); S.vg.remove(v.g); disposeGroup(v.g); }
+    while (S.vil.length < want) { const v = mkVillager(), hall = S.b.items.find((i) => i.type === 'hall'); v.x = (hall ? hall.x + 2 : 10) + (vr() - 0.5) * 3; v.z = (hall ? hall.y + 5 : 14) + vr() * 1.5; S.vg.add(v.g); S.vil.push(v); v.fresh = true; }
+    S.vil.forEach((v) => { if (v.fresh || occAt(Math.floor(v.x), Math.floor(v.z))) { vFree(v); v.fresh = false; } v.path = []; if (v.mode === 'walk') v.mode = 'idle'; v.job = null; v.g.position.set(v.x, 0, v.z); });
+  }
+  function vThink(v) {
+    const sx = Math.floor(v.x), sy = Math.floor(v.z); if (occAt(sx, sy)) { vFree(v); return; }
+    const R = reach(sx, sy), W = R.W; v.job = null;
+    const prods = S.b.items.filter((i) => cfg.BUILDINGS[i.type].kind === 'prod' && i.lv > 0);
+    if (prods.length && vr() < 0.6) {                                  // pergi bekerja di bangunan penghasil
+      const it = prods[Math.floor(vr() * prods.length) % prods.length], s = cfg.BUILDINGS[it.type].size, goals = [];
+      for (let k = -0; k < s; k++) { goals.push([it.x + k, it.y - 1], [it.x + k, it.y + s], [it.x - 1, it.y + k], [it.x + s, it.y + k]); }
+      const ok = goals.filter(([x, y]) => !occAt(x, y) && R.prev[y * W + x] !== -2);
+      if (ok.length) { const [gx, gy] = ok[Math.floor(vr() * ok.length) % ok.length]; v.path = vpath(R, gy * W + gx); v.job = { cx: it.x + s / 2, cz: it.y + s / 2 }; v.mode = v.path.length ? 'walk' : 'work'; v.wait = 3 + vr() * 3; return; }
+    }
+    const c = R.cells[Math.floor(vr() * R.cells.length) % R.cells.length]; v.path = vpath(R, c); v.mode = v.path.length ? 'walk' : 'idle'; v.wait = 1 + vr() * 2.5;
+  }
+  function vUpdate(v, dt) {
+    v.t += dt; const lerpA = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * Math.min(1, k); };
+    if (v.mode === 'idle') { v.wait -= dt; if (v.wait <= 0) vThink(v); }
+    else if (v.mode === 'walk') {
+      const n = v.path[0]; if (!n) { v.mode = v.job ? 'work' : 'idle'; v.wait = v.job ? 3 + vr() * 3 : 1.5 + vr() * 3; }
+      else { const tx = n.x + 0.5, tz = n.y + 0.5, dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz), st = 1.15 * dt; if (d <= st) { v.x = tx; v.z = tz; v.path.shift(); } else { v.x += dx / d * st; v.z += dz / d * st; v.yaw = lerpA(v.yaw, Math.atan2(dx, dz), dt * 10); } }
+    } else if (v.mode === 'work') {
+      if (v.job) v.yaw = lerpA(v.yaw, Math.atan2(v.job.cx - v.x, v.job.cz - v.z), dt * 6);
+      v.wait -= dt; if (v.wait <= 0) { v.mode = 'idle'; v.wait = 0.8 + vr() * 2; v.job = null; }
+    }
+    const m = v.mode, k = Math.sin; v.ph += dt * (m === 'walk' ? 9 : m === 'work' ? 7 : 1.8);
+    if (m === 'walk') { v.legL.rotation.x = k(v.ph) * 0.7; v.legR.rotation.x = -k(v.ph) * 0.7; v.armL.rotation.x = -k(v.ph) * 0.6; v.armR.rotation.x = k(v.ph) * 0.6; v.body.position.y = Math.abs(k(v.ph)) * 0.035; v.body.rotation.x = 0.05; v.head.rotation.y = 0; }
+    else if (m === 'work') { const c = k(v.ph) * 0.5 + 0.5; v.legL.rotation.x = v.legR.rotation.x = 0; v.armR.rotation.x = -0.5 - c * 1.5; v.armL.rotation.x = -0.3 - c * 0.5; v.body.rotation.x = 0.06 + c * 0.14; v.body.position.y = 0; v.head.rotation.y = 0; }
+    else { v.legL.rotation.x = v.legR.rotation.x = 0; v.armL.rotation.x = k(v.ph) * 0.05; v.armR.rotation.x = -k(v.ph) * 0.05; v.body.position.y = k(v.ph) * 0.01; v.body.rotation.x = 0; v.head.rotation.y = k(v.t * 0.7 + v.ph) * 0.45; }
+    v.g.position.set(v.x, 0, v.z); v.g.rotation.y = v.yaw;
+  }
+
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
     S.marks = [];
+    const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
-      const m = model(it.type, it.lv, it.r); m.position.set(it.x, 0, it.y); S.world.add(m);
+      const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
+      const m = model(it.type, it.lv, it.r, cn); m.position.set(it.x, 0, it.y); S.world.add(m);
       const B = cfg.BUILDINGS[it.type]; if (B.kind === 'prod') {
         const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
       }
     });
-    placeSel(); markers();
+    placeSel(); markers(); try { syncVil(); } catch (e) { S.vErr = String(e && e.stack || e); }
   }
   function markers() {
     const rdy = [];
@@ -238,12 +325,17 @@ const BaseView = (() => {
     }
     clearGhost(); const g = new T.Group(); const r = h.type === 'wall' ? h.r : 0;
     cells.forEach((c) => {
-      const m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, r); m.position.set(c.x, 0, c.y); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = c.ok ? 0.75 : 0.35; } }); g.add(m);
+      const cn = h.type === 'wall' ? ghostConn(c, cells) : null;
+      const m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, r, cn); m.position.set(c.x, 0, c.y); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = c.ok ? 0.75 : 0.35; } }); g.add(m);
       const pl = new T.Mesh(new T.BoxGeometry(sz, 0.1, sz), new T.MeshBasicMaterial({ color: c.ok ? 0x66bb6a : 0xe53935, transparent: true, opacity: 0.55, depthWrite: false })); pl.position.set(c.x + sz / 2, 0.06, c.y + sz / 2); g.add(pl);
     });
     S.scene.add(g); S.ghostG = g;
     const okN = cells.filter((c) => c.ok).length; let lead = 0; while (lead < cells.length && cells[lead].ok) lead++;
     S.ghost = { x, y, ok: !err, why: err, n: cells.length, lead, okN, cells }; ui();
+  }
+  function ghostConn(c, cells) {                                     // sambungan pratinjau pagar: dengan pagar yang ada + petak lain di deretan
+    const has = (x, y) => S.b.items.some((i, k) => i.type === 'wall' && i.x === x && i.y === y && !(S.held && S.held.idx === k)) || cells.some((q) => q.ok && q.x === x && q.y === y);
+    return { e: has(c.x + 1, c.y), w: has(c.x - 1, c.y), s: has(c.x, c.y + 1), n: has(c.x, c.y - 1) };
   }
   function dirPress(dx, dy) {                                         // tombol arah: tambah / kurangi / belok
     if (!S.held || S.held.idx >= 0 || !S.ghost) return; const e = S.ext;
@@ -281,6 +373,7 @@ const BaseView = (() => {
       const want = (S.held || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
+      if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }
@@ -338,6 +431,18 @@ const BaseView = (() => {
     }
     placeSel(); ui();
   }
+  // mode cepat: ketuk / seret langsung membangun, tanpa bayangan & tombol Pasang
+  function qPlace(c, dir, quiet) {
+    const h = S.held; if (!h || h.idx >= 0) return false; const s = cfg.BUILDINGS[h.type].size;
+    const x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2)));
+    if (h.type === 'wall' && dir) { h.r = dir.dy !== 0 && dir.dx === 0 ? 1 : 0; S.lastR = h.r; }
+    const act = { a: 'build', type: h.type, x, y, r: h.type === 'wall' ? h.r : 0 }, err = probe(act);
+    if (err) { if (!quiet || err === 'bad_limit' || err === 'no_res' || err === 'no_builder') say('bv_err_' + err); if (err === 'bad_limit' || err === 'no_res' || err === 'no_builder') { S.held = null; S.drag = null; ui(); } return false; }
+    dispatch(act);
+    const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') { S.held = null; S.drag = null; say('bv_err_' + nx); }
+    ui(); return true;
+  }
+  function toggleQuick() { S.quick = !S.quick; try { localStorage.setItem('vosil_bv_quick', S.quick ? '1' : '0'); } catch (e) { /* abaikan */ } if (S.held && S.held.idx < 0) { clearGhost(); resetExt(); } say(S.quick ? 'bv_quick_on' : 'bv_quick_off'); }
   function cancel() { S.held = null; clearGhost(); resetExt(); placeSel(); ui(); }
   function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.padMode = 'add'; S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
   function move() { const it = S.b.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel, r: it.r || 0 }; placeSel(); setGhost(it.x, it.y); }
@@ -367,7 +472,7 @@ const BaseView = (() => {
     $('bvBuilders').textContent = '🔨 ' + (cfg.BUILDERS - logic.busy(b)) + '/' + cfg.BUILDERS;
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
-    sel.classList.toggle('hidden', !held && !it); $('bvHint').classList.toggle('hidden', !!held || !!it); bar.classList.toggle('hidden', !!held);
+    const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
     let info = '';
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
@@ -388,7 +493,7 @@ const BaseView = (() => {
       hide('bvCollect', !(L && L.rate && it.buf >= 1)); if (L && L.rate) $('bvCollect').textContent = '🧺 ' + tr('bv_collect', { n: Math.floor(it.buf) });
     }
     $('bvInfo').textContent = info;
-    $('bvHint').textContent = performance.now() < S.msgT ? S.msg : tr('bv_hint');
+    $('bvHint').textContent = performance.now() < S.msgT ? S.msg : tr(qk ? 'bv_quick_hint' : 'bv_hint');
     if (performance.now() < S.msgT && (held || it)) $('bvInfo').textContent = S.msg;
     $('bvStat').textContent = tr('bv_st_' + S.status); $('bvStat').className = 'st_' + S.status;
   }
@@ -421,15 +526,26 @@ const BaseView = (() => {
   let wired = false;
   function wire() {
     if (wired) return; wired = true; const st = $('bvStage');
-    st.addEventListener('pointerdown', (e) => { S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    S.quick = (() => { try { return localStorage.getItem('vosil_bv_quick') === '1'; } catch (x) { return false; } })();
+    st.addEventListener('pointerdown', (e) => {
+      if (S.quick && S.held && S.held.idx < 0) { const c = cellAt(e); if (c) { S.drag = { last: c }; S.tapDown = null; try { st.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ } qPlace(c, null, false); return; } }
+      S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    st.addEventListener('pointermove', (e) => {
+      if (!S.drag) return; if (!S.held || S.held.idx >= 0) { S.drag = null; return; }
+      const c = cellAt(e); if (!c || (c.x === S.drag.last.x && c.y === S.drag.last.y)) return;
+      const a = S.drag.last, n = Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y));
+      for (let i = 1; i <= n && S.held; i++) { const q = { x: Math.round(a.x + (c.x - a.x) * i / n), y: Math.round(a.y + (c.y - a.y) * i / n) }, p = S.drag.last; if (q.x === p.x && q.y === p.y) continue; qPlace(q, { dx: q.x - p.x, dy: q.y - p.y }, true); if (!S.drag) break; S.drag.last = q; }
+    });
+    ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
-    S.on = true; wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
+    S.on = true; try { GameAudio.loop('vosilbase', true); } catch (e) { /* abaikan */ } wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
-  function close() { S.on = false; clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
+  function close() { S.on = false; try { GameAudio.loop('vosilbase', false); } catch (e) { /* abaikan */ } clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D
   async function peek() {
     const el = document.getElementById('msBaseBadge'); if (!el) return 0;
@@ -446,5 +562,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt) };
 })();

@@ -658,7 +658,7 @@
     #bvSel button.hidden { display: none; }
     #bvSel #bvOk { background: #43a047; } #bvSel #bvOk:disabled { opacity: .4; } #bvSel #bvDel { background: #c62828; } #bvSel #bvCollect { background: #fb8c00; } #bvSel #bvUp { background: #1e88e5; } #bvSel #bvUp.poor { background: #546e7a; opacity: .85; }
     #bvBar { position: absolute; left: calc(var(--sl, 0px) + 6px); right: calc(var(--sr, 0px) + 6px); bottom: calc(var(--sb, 0px) + 6px); display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px; justify-content: center; }
-    #bvBar.hidden { display: none; }
+    #bvBar.hidden { display: none; } #bvQuick.on { background: #ffb300; color: #3e2723; }
     .bvB { flex: 0 0 auto; min-width: 66px; display: flex; flex-direction: column; align-items: center; padding: 3px 8px; border: 2px solid rgba(255,255,255,.3); border-radius: 12px; background: rgba(15,25,20,.85); color: #fff; font-family: inherit; cursor: pointer; line-height: 1.1; }
     .bvB i { font-style: normal; font-size: clamp(15px, 4.6vh, 22px); } .bvB .n { font-size: 10px; font-weight: 700; } .bvB em { font-style: normal; font-size: 10px; color: #ffe9a8; } .bvB u { text-decoration: none; font-size: 9px; color: #b2dfdb; }
     .bvB.on { border-color: #ffd54f; background: rgba(110,80,20,.92); } .bvB.full { opacity: .55; } .bvB.lock { opacity: .4; } .bvB.poor u { color: #ff8a80; }
@@ -914,6 +914,7 @@
       <button id="bpBack" class="bpBack" type="button" data-i18n="bs_back">⇦ Kembali</button>
       <div class="bvTitle"><b>Vosil Base</b><small>Base of Clans</small></div>
       <span id="bvStat" class="st_loading"></span>
+      <button id="bvQuick" class="bpBack" type="button" aria-label="Quick build">⚡</button>
       <button id="bvRot" class="bpBack" type="button" aria-label="Rotate">⟳</button>
     </div>
     <div id="bvRes"><span id="bvR_meat" class="bvChip"></span><span id="bvR_wood" class="bvChip"></span><span id="bvR_stone" class="bvChip"></span><span id="bvBuilders" class="bvChip"></span><button id="bvAll" type="button" class="hidden" data-i18n="bv_all">🧺 Ambil semua</button></div>
@@ -1024,12 +1025,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261204c"></script>
-  <script src="audio.js?v=20261204c"></script>
-  <script src="wallet.js?v=20261204c"></script>
-  <script src="arena-client.js?v=20261204c"></script>
-  <script src="base.js?v=20261204c"></script>
-  <script src="survival.js?v=20261204c"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204c</div>
+  <script src="lang.js?v=20261204d"></script>
+  <script src="audio.js?v=20261204d"></script>
+  <script src="wallet.js?v=20261204d"></script>
+  <script src="arena-client.js?v=20261204d"></script>
+  <script src="base.js?v=20261204d"></script>
+  <script src="survival.js?v=20261204d"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261204d</div>
 </body>
 </html>

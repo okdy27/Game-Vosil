@@ -57,9 +57,9 @@ export const BUILDINGS = {
     { cost: { wood: 1500, meat: 800, stone: 400 }, time: 9000, hp: 700, need: 3, troops: 30 },
   ] },
   trap: { name: 'Jebakan Gua', size: 1, kind: 'def', lv: [
-    { cost: { wood: 100, stone: 40 }, time: 60, hp: 1, need: 2, dmg: 25, stun: 1.2 },
-    { cost: { wood: 250, stone: 120 }, time: 600, hp: 1, need: 3, dmg: 40, stun: 1.6 },
-    { cost: { wood: 500, stone: 300 }, time: 3600, hp: 1, need: 3, dmg: 60, stun: 2.0 },
+    { cost: { wood: 100, stone: 40 }, time: 60, hp: 1, need: 2, dmg: 25, stun: 1.2, range: 1.0, area: 2.0 },
+    { cost: { wood: 250, stone: 120 }, time: 600, hp: 1, need: 3, dmg: 40, stun: 1.6, range: 1.1, area: 2.3 },
+    { cost: { wood: 500, stone: 300 }, time: 3600, hp: 1, need: 3, dmg: 60, stun: 2.0, range: 1.2, area: 2.6 },
   ] },
 };
 

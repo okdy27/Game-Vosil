@@ -1,0 +1,57 @@
+# Vosil Base — Catatan Rencana (dibuat 5 Des 2026)
+
+Status: Fase 0–7 selesai (build 20261205g). Catatan di bawah adalah permintaan baru pemilik game, **dicatat dulu, dikerjakan bertahap**.
+
+## Paket A — Jangkauan serang (range) semua bangunan pertahanan
+Tujuan: pemain perlu *skill menyusun bangunan* (menempatkan pertahanan agar saling menutupi).
+- Semua bangunan penahan perampas punya `range` (petak). Saat ini hanya Menara Pemanah (Lv1–3 = 9 / 9.5 / 10 petak). Jebakan memicu saat dilewati.
+- Tampilkan **lingkaran range** saat bangunan dipilih / digeser (mode bangun), supaya pemain bisa menyusun tumpang-tindih.
+- Spek di panel saat bangunan ditekan: Range, Damage/detik, HP, (area, bila ada).
+- Aturan naik level: makin tinggi level, makin jauh range — tambah sedikit demi sedikit (usulan +0,5 petak per level; batas atas dibuat saat tabel level 100 final).
+- Saat memilih posisi serang (war prep) lingkaran range pertahanan musuh bisa ditampilkan (opsional, ikon mata).
+Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.range`), `base.js` (lingkaran + panel spek), `lang.js`.
+
+## Paket B — Karakter baru "Penombak Api" + kerusakan area
+- Pasukan baru (usul id `flame`, ikon 🔥): serangan jarak menengah, **kerusakan area (splash)** pada bangunan sekitar target + animasi api (partikel api, bekas bakar sebentar).
+- Interpretasi yang perlu dikonfirmasi: (1) pasukan penyerang dengan serangan area, dan/atau (2) **bangunan pertahanan** berserangan area (mis. "Menara Api"/ tombak api) untuk bertahan. Rencana awal: kerjakan (1) dulu, lalu (2) memakai mekanik splash yang sama.
+- Syarat usulan: Kamp Lv2, ruang 2 slot, biaya daging+kayu+batu; seimbangkan dengan Trike/Rex.
+- Perlu: model 3D sederhana, animasi api ringan (sprite/partikel murah), suara (lewat pembatas suara 6 voice yang sudah ada), kartu pasukan + gambar wajah, lang 3 bahasa, tes `battle.js` (splash deterministik, server = klien).
+
+## Paket C — Pondok Utama (TH) sampai Level 100
+- Tabel level saat ini 1–3 (+ `LIMITS` hanya sampai indeks hall 3). Perlu **rumus/generator level** (bukan tabel tangan) untuk hall 1–100: HP, kapasitas gudang, jumlah maksimum tiap bangunan, kunci level bangunan.
+- **Waktu upgrade TH**: minimal **1 hari**; di atas **TH 10 = 5 hari** (usulan: TH2–TH10 naik bertahap dari 1 hari, TH11+ tetap 5 hari atau naik pelan). Waktu bangunan lain disusun mengikuti TH.
+- Biaya naik progresif (kurva kubik/eksponensial lembut) agar tidak cepat tamat; ekonomi panen harus diseimbangkan (kapasitas gudang & produksi).
+- Matchmaking PvP sekarang `|selisih TH| ≤ 1` — tetap cocok; NPC perlu level lebih banyak (bisa dibuat generator).
+- Kompatibilitas simpanan: level hanya bertambah, base v2 tetap valid; `normalize` perlu menerima TH > 3.
+- Kerjakan bertahap: tahap 1 = TH sampai 10 (+ rombak waktu), tahap berikutnya 11–30, dst. sampai 100.
+
+## Paket D — Percepat upgrade dengan VOS (opsional, berbayar)
+- Pemain boleh membayar **10.000 VOS** untuk menyelesaikan upgrade seketika (menghambat pemain tidak sabar). Batas: **maks 3 kali** (usul: per hari/per periode — **perlu konfirmasi**: 3× per hari, per minggu, atau seumur hidup?).
+- Verifikasi pembayaran harus **di server** (pola seperti alur revive `/api/pay/*`: transaksi on-chain terverifikasi, tidak bisa dipalsukan klien). Tidak ada kunci privat di repo/chat.
+- **Syarat sebelum dibuat: cek legal/kebijakan** (pembayaran token untuk keuntungan dalam game, hadiah VOS) — ini sama dengan pemeriksaan yang sudah tertunda untuk Fase 8. Jangan dikerjakan sebelum ada keputusan.
+- Pertimbangan ekonomi: 10.000 VOS terhadap harga token perlu ditinjau (bisa jadi terlalu murah/mahal); simpan nilai di konfigurasi server agar mudah diubah.
+
+## Urutan yang disarankan
+1. Paket A (range + lingkaran + spek) — kecil, langsung terasa.
+2. Paket B tahap (1): Penombak Api + splash + animasi api.
+3. Paket C tahap 1: TH 1–10 dengan rumus dan waktu 1 hari+.
+4. Paket B tahap (2): pertahanan berserangan area.
+5. Paket C lanjutan (11–100).
+6. Fase 8 (Musim & VOS) + Paket D, **setelah** cek legal.
+7. Fase 9 (poles & rilis).
+
+## KEPUTUSAN PEMILIK (5 Des 2026, 18:03)
+1. **Serangan area (Penombak Api): untuk keduanya** — pasukan penyerang DAN bangunan pertahanan memiliki serangan area dengan animasi api.
+2. **Biaya percepat upgrade VOS (bertingkat):** percepat ke-1 = **1.000 VOS**, ke-2 = **5.000 VOS**, ke-3 = **10.000 VOS**; maksimal 3 kali (periode hitung masih perlu ditegaskan: per upgrade / per hari / total). Tetap menunggu cek legal.
+3. **Waktu upgrade TH:** TH2–TH10 naik, **waktu upgrade 24 jam**; **TH10 ke atas = 5 hari**. Tampilan: tiap level TH punya sedikit perbedaan visual + animasi berbeda (tanda sudah ter-upgrade); **TH20 ke atas tampilan Epic**.
+
+## STATUS PAKET
+- **Paket A (range): SELESAI build 20261205h** — lingkaran jangkauan, spek di panel, area ledakan jebakan per level.
+- Paket B, C, D: menunggu giliran (lihat urutan di atas).
+
+## Pertanyaan terbuka
+- Batas 3× percepat VOS: dihitung per upgrade yang sedang berjalan, per hari, atau total?
+
+## Terjadi/terbuka lainnya
+- Musik war kadang berhenti di fase memilih posisi serang: penyebab belum pasti, sudah ditambah penjaga (resume otomatis bila audio terputus/berhenti). Perlu info perangkat/peramban dan kapan terjadinya bila masih berulang.
+- Gambar karakter asli di kartu pasukan (saat ini gambar wajah sederhana lewat kode).

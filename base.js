@@ -383,11 +383,11 @@ const BaseView = (() => {
     const wc = new Set(); list.forEach((q) => { if (q.type === 'wall') wc.add(q.x + ',' + q.y); }); const out = [];
     list.forEach((q) => {
       const cn = q.type === 'wall' ? { e: wc.has((q.x + 1) + ',' + q.y), w: wc.has((q.x - 1) + ',' + q.y), s: wc.has(q.x + ',' + (q.y + 1)), n: wc.has(q.x + ',' + (q.y - 1)) } : null;
-      const m = model(q.type, q.lv, 0, cn); m.position.set(q.x, 0, q.y); g.add(m); const bar = mkBar(q.s); bar.position.set(q.x + q.s / 2, 2.6, q.y + q.s / 2); g.add(bar); out.push({ m, bar, q });
+      const m = model(q.type, q.lv, 0, cn); m.position.set(q.x, 0, q.y); g.add(m); const bar = mkBar(q.s); bar.position.set(q.x + q.s / 2, 2.6, q.y + q.s / 2); g.add(bar); let rg = null; const rr = cfg.BUILDINGS[q.type].kind === 'def' ? rangeOf(q.type, q.lv) : 0; if (rr > 0) { rg = mkRing(false); rg.visible = true; rg.position.set(q.x + q.s / 2, 0.09, q.y + q.s / 2); rg.scale.set(rr, 1, rr); g.add(rg); } out.push({ m, bar, q, rg });
     });
     return out;
   }
-  function hideBase() { S.world.visible = false; if (S.vg) S.vg.visible = false; if (S.tg) S.tg.visible = false; if (S.selG) S.selG.visible = false; }
+  function hideBase() { S.world.visible = false; if (S.vg) S.vg.visible = false; if (S.tg) S.tg.visible = false; if (S.selG) S.selG.visible = false; if (S.rg) { S.rg.visible = false; S.rgAll.forEach((q) => { q.visible = false; }); } }
   function prepBattle(id) {
     if (!S.online) { say('bv_need_online'); return; } if (logic.armyCount(S.b) < 1) { say('bv_err_no_army'); return; }
     const T = S.T, sc = id === 'player' ? S.b.sc : null; if (id === 'player' && !(sc && sc.exp > now())) { say('bv_err_no_scout'); return; }
@@ -542,7 +542,7 @@ const BaseView = (() => {
     let dead = 0, tot = 0, hall = false;
     bt.bld.forEach((o, j) => {
       const hp = a.b[j] + (c.b[j] - a.b[j]) * k, f = hp / o.q.max, counted = o.q.type !== 'wall' && o.q.type !== 'trap'; if (counted) { tot++; if (hp <= 0) { dead++; if (o.q.type === 'hall') hall = true; } }
-      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1); for (let q = 0; q < 6; q++) fxAdd('dust', o.q.x + o.q.s * (0.2 + Math.random() * 0.6), 0.3, o.q.y + o.q.s * (0.2 + Math.random() * 0.6)); }
+      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; if (o.rg) o.rg.visible = false; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1); for (let q = 0; q < 6; q++) fxAdd('dust', o.q.x + o.q.s * (0.2 + Math.random() * 0.6), 0.3, o.q.y + o.q.s * (0.2 + Math.random() * 0.6)); }
       o.m.scale.y = hp <= 0 ? Math.max(0.12, 1 - (bt.t - o.dead) / 0.4) : 1; const hit = hp > 0 && a.b[j] > c.b[j]; o.m.position.set(o.q.x + (hit ? Math.sin(bt.t * 70) * 0.03 : 0), 0, o.q.y + (hit ? Math.cos(bt.t * 63) * 0.03 : 0)); o.bar.visible = hp > 0 && f < 1 && counted; o.bar.scale.x = o.q.s * 0.9 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
     const pct = tot ? dead / tot : 0, stars = (pct >= 0.5 ? 1 : 0) + (hall ? 1 : 0) + (pct >= 1 ? 1 : 0);
@@ -585,12 +585,31 @@ const BaseView = (() => {
     if (S.rdy) { const fresh = rdy.filter((id) => !S.rdy.has(id)); if (fresh.length && !S.held) say('bv_ready_n', { n: rdy.length }); }
     S.rdy = new Set(rdy); S.nReady = rdy.length;
   }
+  // lingkaran jangkauan bangunan pertahanan (menara = jarak tembak, jebakan = area ledakan)
+  const rangeOf = (type, lv) => { const L = lv > 0 && cfg.BUILDINGS[type] ? cfg.levelOf(type, lv) : null; return !L ? 0 : (type === 'trap' ? (L.area || 0) : (L.range || 0)); };
+  function mkRing(strong) {
+    const T = S.T, g = new T.Group(), col = strong ? 0xff5252 : 0xffb74d;
+    const d = new T.Mesh(new T.CircleGeometry(1, 40), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: strong ? 0.16 : 0.07, depthWrite: false, side: T.DoubleSide }));
+    const r = new T.Mesh(new T.RingGeometry(0.97, 1, 56), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: strong ? 0.85 : 0.4, depthWrite: false, side: T.DoubleSide }));
+    d.rotation.x = r.rotation.x = -Math.PI / 2; g.add(d); g.add(r); g.visible = false; return g;
+  }
+  function placeRange() {                                           // tampilkan jangkauan bangunan terpilih / yang sedang dipasang; pertahanan lain diberi lingkaran samar sebagai bantuan menyusun
+    if (!S.scene || !S.b) return; const T = S.T;
+    if (!S.rg) { S.rg = mkRing(true); S.scene.add(S.rg); S.rgAll = []; }
+    const it = S.b.items[S.sel], h = S.held; let tp = null, lv = 0, cx = 0, cz = 0, skip = -1;
+    if (h && S.ghost && cfg.BUILDINGS[h.type].kind === 'def') { tp = h.type; lv = h.idx >= 0 ? S.b.items[h.idx].lv : 1; const sz = cfg.BUILDINGS[h.type].size; cx = S.ghost.x + sz / 2; cz = S.ghost.y + sz / 2; skip = h.idx; }
+    else if (!h && it && cfg.BUILDINGS[it.type].kind === 'def' && it.lv > 0) { tp = it.type; lv = it.lv; const sz = cfg.BUILDINGS[it.type].size; cx = it.x + sz / 2; cz = it.y + sz / 2; skip = S.sel; }
+    const r = tp ? rangeOf(tp, lv) : 0; S.rg.visible = r > 0; if (r > 0) { S.rg.position.set(cx, 0.1, cz); S.rg.scale.set(r, 1, r); }
+    let n = 0; if (r > 0) S.b.items.forEach((o, i) => { if (i === skip || o.lv < 1 || cfg.BUILDINGS[o.type].kind !== 'def') return; const rr = rangeOf(o.type, o.lv); if (rr <= 0) return; if (!S.rgAll[n]) { S.rgAll[n] = mkRing(false); S.scene.add(S.rgAll[n]); } const q = S.rgAll[n++], sz = cfg.BUILDINGS[o.type].size; q.position.set(o.x + sz / 2, 0.09, o.y + sz / 2); q.scale.set(rr, 1, rr); q.visible = true; });
+    for (let i = n; i < (S.rgAll || []).length; i++) S.rgAll[i].visible = false;
+  }
   function placeSel() {
+    placeRange();
     if (!S.selG) return;
     const it = S.b && S.b.items[S.sel]; if (!it || S.held) { S.selG.visible = false; return; }
     const sz = cfg.BUILDINGS[it.type].size, s = sz + 0.3; S.selG.scale.set(s, 1, s); S.selG.position.set(it.x + sz / 2, 0.08, it.y + sz / 2); S.selG.visible = true;
   }
-  function clearGhost() { if (S.ghostG) { S.scene.remove(S.ghostG); disposeGroup(S.ghostG); S.ghostG = null; } S.ghost = null; }
+  function clearGhost() { if (S.ghostG) { S.scene.remove(S.ghostG); disposeGroup(S.ghostG); S.ghostG = null; } S.ghost = null; placeRange(); }
   function probe(act) { const t = clone(S.b); const r = logic.apply(t, act, now()); return r.ok ? null : r.error; }
   // bayangan: satu bangunan, atau deretan (n petak ke arah dx,dy) bila membangun baru
   function setGhost(x, y) {
@@ -609,7 +628,7 @@ const BaseView = (() => {
     });
     S.scene.add(g); S.ghostG = g;
     const okN = cells.filter((c) => c.ok).length; let lead = 0; while (lead < cells.length && cells[lead].ok) lead++;
-    S.ghost = { x, y, ok: !err, why: err, n: cells.length, lead, okN, cells }; ui();
+    S.ghost = { x, y, ok: !err, why: err, n: cells.length, lead, okN, cells }; placeRange(); ui();
   }
   function ghostConn(c, cells) {                                     // sambungan pratinjau pagar: dengan pagar yang ada + petak lain di deretan
     const has = (x, y) => S.b.items.some((i, k) => i.type === 'wall' && i.x === x && i.y === y && !(S.held && S.held.idx === k)) || cells.some((q) => q.ok && q.x === x && q.y === y);
@@ -857,6 +876,7 @@ const BaseView = (() => {
       $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv);
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
+      else if (L && B.kind === 'def') { const nx = it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null, f = (v) => String(Math.round(v * 10) / 10); info = it.type === 'trap' ? tr('bv_spec_trap', { a: f(L.area), d: L.dmg, s: f(L.stun), n: nx ? ' → ' + f(nx.area) : '' }) : tr('bv_spec_def', { r: f(L.range), n: nx ? ' → ' + f(nx.range) : '', d: L.dps, h: L.hp }); }
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
       hide('bvTrain', !(it.type === 'camp' && it.lv > 0)); hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
@@ -948,5 +968,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt) };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _ui: () => ui() };
 })();

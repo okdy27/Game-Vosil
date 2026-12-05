@@ -25,10 +25,16 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS bridge_day ON bridge_runs (did, day)`,
   `CREATE TABLE IF NOT EXISTS scouts (did TEXT PRIMARY KEY, target TEXT NOT NULL, tk TEXT NOT NULL, exp INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS bases (did TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS clans (id TEXT PRIMARY KEY, name TEXT NOT NULL, lname TEXT NOT NULL UNIQUE, code TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, log TEXT NOT NULL DEFAULT '[]')`,
+  `CREATE TABLE IF NOT EXISTS clan_members (did TEXT PRIMARY KEY, clan_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, joined INTEGER NOT NULL, last_ask INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS clan_m_c ON clan_members (clan_id)`,
+  `CREATE TABLE IF NOT EXISTS clan_reqs (did TEXT PRIMARY KEY, clan_id TEXT NOT NULL, type TEXT NOT NULL, filled INTEGER NOT NULL DEFAULT 0, donors TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS clan_cd (did TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
 ];
 
 import { signTicket } from './ticket.js';
-import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase, hallLv as hallLvBase, armyCount as armyCountBase } from '../base-logic.js';
+import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase, hallLv as hallLvBase, armyCount as armyCountBase, armyCap as armyCapBase, armyUsed as armyUsedBase } from '../base-logic.js';
+import { TROOPS as TROOPS_B } from '../base-config.js';
 import { COUNTED as COUNTED_B } from '../battle.js';
 import { BRIDGE, bridgeYield } from '../base-config.js';
 
@@ -633,6 +639,104 @@ export function createApp(deps) {
     return J({ ok: true, base, rev, now: t, got: res.got || 0, result: res.result });
   }
 
+  // ---- Suku (Fase 7): maks 10 anggota, gabung lewat daftar terbuka / kode undangan, donasi pasukan antar anggota. Semua aturan dijalankan SERVER. ----
+  const CLAN_MAX = 10, CLAN_REQ_SPACE = 8, CLAN_REQ_TTL = 12 * 3600e3, CLAN_ASK_GAP = 4 * 3600e3, CLAN_GIVE_MAX = 3;
+  const clanName = (v) => String(v || '').replace(/[\u0000-\u001f<>&"'`\\%_]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  const rndHex = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); };
+  const rndCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const a = new Uint8Array(6); crypto.getRandomValues(a); return [...a].map((x) => A[x % A.length]).join(''); };
+  const jparse = (v, d) => { try { const r = JSON.parse(v); return r == null ? d : r; } catch (e) { return d; } };
+  async function clanLog(env, id, ev, t) { const c = await first(env, 'SELECT log FROM clans WHERE id = ?', id); if (!c) return; const l = jparse(c.log, []); l.unshift(Object.assign({ t }, ev)); l.length = Math.min(l.length, 12); await run(env, 'UPDATE clans SET log = ? WHERE id = ?', JSON.stringify(l), id); }
+  async function clanView(env, did, t) {
+    const m = await first(env, 'SELECT clan_id, role, last_ask FROM clan_members WHERE did = ?', did); if (!m) return null;
+    const c = await first(env, 'SELECT id, name, code, open, log FROM clans WHERE id = ?', m.clan_id); if (!c) { await run(env, 'DELETE FROM clan_members WHERE did = ?', did); return null; }
+    const rows = await all(env, 'SELECT cm.did, cm.role, COALESCE(p.name, cm.name) AS name FROM clan_members cm LEFT JOIN players p ON p.did = cm.did WHERE cm.clan_id = ? ORDER BY cm.joined', c.id);
+    const reqs = await all(env, 'SELECT did, type, filled, donors, created FROM clan_reqs WHERE clan_id = ?', c.id), myTk = await tkOf(env, did), members = [];
+    for (const r of rows) {
+      const tk = await tkOf(env, r.did), q = reqs.find((x) => x.did === r.did); let req = null;
+      if (q && TROOPS_B[q.type]) { const sp = TROOPS_B[q.type].space, slots = Math.floor(CLAN_REQ_SPACE / sp), left = Math.max(0, slots - q.filled), live = t < q.created + CLAN_REQ_TTL; req = { type: q.type, slots, filled: q.filled, left: live ? left : 0, exp: q.created + CLAN_REQ_TTL, gave: jparse(q.donors, []).includes(myTk) }; }
+      members.push({ tk, name: r.name, role: r.role, me: r.did === did, req });
+    }
+    return { id: c.id, name: c.name, code: c.code, open: !!c.open, max: CLAN_MAX, role: m.role, askIn: Math.max(0, m.last_ask + CLAN_ASK_GAP - t), members, log: jparse(c.log, []) };
+  }
+  async function clanLeave(env, did, t, why) {                                                     // keluar / dikeluarkan: pasukan donasi yang belum diambil dikembalikan ke basis pemilik
+    const m = await first(env, 'SELECT clan_id, role, name FROM clan_members WHERE did = ?', did); if (!m) return;
+    const q = await first(env, 'SELECT type, filled FROM clan_reqs WHERE did = ?', did);
+    if (q && q.filled > 0 && TROOPS_B[q.type]) { const r = await loadBase(env, did, t); tickBase(r.base, t); r.base.army[q.type] = (r.base.army[q.type] || 0) + q.filled; await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(r.base), did); }
+    await run(env, 'DELETE FROM clan_reqs WHERE did = ?', did); await run(env, 'DELETE FROM clan_members WHERE did = ?', did);
+    const rest = await all(env, 'SELECT did, role FROM clan_members WHERE clan_id = ? ORDER BY joined', m.clan_id);
+    if (!rest.length) { await run(env, 'DELETE FROM clans WHERE id = ?', m.clan_id); return; }
+    if (m.role === 'leader' && !rest.some((r) => r.role === 'leader')) await run(env, "UPDATE clan_members SET role = 'leader' WHERE did = ?", rest[0].did);
+    await clanLog(env, m.clan_id, { k: why, a: m.name }, t);
+  }
+  async function routeClan(env, req) {
+    const b = await readBody(req), did = cleanDid(b.did), a = String(b.a || ''); if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const t = nowFn(), fail = async (error) => J({ ok: false, error, clan: await clanView(env, did, t) }, 200), done = async (extra) => J(Object.assign({ ok: true, clan: await clanView(env, did, t), now: t }, extra || {}));
+    const mine = await first(env, 'SELECT clan_id, role, name, last_ask FROM clan_members WHERE did = ?', did);
+    const cd = async () => { const c = await first(env, 'SELECT ts FROM clan_cd WHERE did = ?', did); if (c && t - c.ts < 30e3) return true; await run(env, 'INSERT INTO clan_cd (did, ts) VALUES (?,?) ON CONFLICT(did) DO UPDATE SET ts = excluded.ts', did, t); return false; };
+    const myName = async () => { const p = await first(env, 'SELECT name FROM players WHERE did = ?', did); return (p && p.name) || 'Dino'; };
+    if (a === 'me') return await done();
+    if (a === 'list') {
+      if (mine) return await done({ list: [] });
+      const q = clanName(b.q).toLowerCase(), rows = await all(env, `SELECT c.id, c.name, (SELECT COUNT(*) FROM clan_members m WHERE m.clan_id = c.id) AS n FROM clans c WHERE c.open = 1 AND (? = '' OR c.lname LIKE ?) ORDER BY n DESC, c.created DESC LIMIT 30`, q, '%' + q + '%');
+      return J({ ok: true, clan: null, list: rows.filter((r) => r.n < CLAN_MAX).slice(0, 20).map((r) => ({ id: r.id, name: r.name, n: r.n, max: CLAN_MAX })) });
+    }
+    const hasBase = async () => !!(await first(env, 'SELECT did FROM bases WHERE did = ?', did));
+    if (a === 'create') {
+      if (mine) return await fail('in_clan'); const name = clanName(b.name); if (name.length < 3) return await fail('bad_name');
+      if (!(await hasBase())) return await fail('no_base'); if (await cd()) return await fail('slow_down');
+      if (await first(env, 'SELECT id FROM clans WHERE lname = ?', name.toLowerCase())) return await fail('name_taken');
+      const id = rndHex(4), nm = await myName();
+      await run(env, 'INSERT INTO clans (id, name, lname, code, open, created) VALUES (?,?,?,?,1,?)', id, name, name.toLowerCase(), rndCode(), t);
+      await run(env, "INSERT INTO clan_members (did, clan_id, role, name, joined) VALUES (?,?,'leader',?,?)", did, id, nm, t); await clanLog(env, id, { k: 'create', a: nm }, t); return await done();
+    }
+    if (a === 'join') {
+      if (mine) return await fail('in_clan'); if (!(await hasBase())) return await fail('no_base'); if (await cd()) return await fail('slow_down');
+      const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 8);
+      const c = code.length === 6 ? await first(env, 'SELECT id, open FROM clans WHERE code = ?', code) : (id ? await first(env, 'SELECT id, open FROM clans WHERE id = ?', id) : null);
+      if (!c) return await fail('no_clan'); if (!c.open && code.length !== 6) return await fail('closed');
+      const n = await first(env, 'SELECT COUNT(*) AS n FROM clan_members WHERE clan_id = ?', c.id); if (n.n >= CLAN_MAX) return await fail('full');
+      const nm = await myName(); await run(env, "INSERT INTO clan_members (did, clan_id, role, name, joined) VALUES (?,?,'member',?,?)", did, c.id, nm, t); await clanLog(env, c.id, { k: 'join', a: nm }, t); return await done();
+    }
+    if (!mine) return await fail('no_clan');
+    if (a === 'leave') { if (await cd()) return await fail('slow_down'); await clanLeave(env, did, t, 'leave'); return J({ ok: true, clan: null, now: t, base: (await loadBase(env, did, t)).base }); }
+    if (a === 'open') { if (mine.role !== 'leader') return await fail('not_leader'); await run(env, 'UPDATE clans SET open = ? WHERE id = ?', b.v ? 1 : 0, mine.clan_id); return await done(); }
+    if (a === 'kick') {
+      if (mine.role !== 'leader') return await fail('not_leader'); const rows = await all(env, 'SELECT did FROM clan_members WHERE clan_id = ?', mine.clan_id); let tg = null;
+      for (const r of rows) if (r.did !== did && (await tkOf(env, r.did)) === String(b.tk || '')) tg = r.did;
+      if (!tg) return await fail('no_member'); await clanLeave(env, tg, t, 'kick'); return await done();
+    }
+    if (a === 'ask') {
+      if (!TROOPS_B[b.type]) return await fail('bad_type');
+      if (await first(env, 'SELECT did FROM clan_reqs WHERE did = ?', did)) return await fail('has_req');
+      if (t < mine.last_ask + CLAN_ASK_GAP) return await fail('wait');
+      const r = await loadBase(env, did, t); tickBase(r.base, t); if (armyCapBase(r.base) < 1) return await fail('no_camp');
+      await run(env, 'INSERT INTO clan_reqs (did, clan_id, type, filled, donors, created) VALUES (?,?,?,0,?,?)', did, mine.clan_id, b.type, '[]', t); await run(env, 'UPDATE clan_members SET last_ask = ? WHERE did = ?', t, did); return await done();
+    }
+    if (a === 'give') {
+      const rows = await all(env, 'SELECT did FROM clan_members WHERE clan_id = ?', mine.clan_id); let tg = null;
+      for (const r of rows) if (r.did !== did && (await tkOf(env, r.did)) === String(b.tk || '')) tg = r.did;
+      if (!tg) return await fail('no_member'); const q = await first(env, 'SELECT type, filled, donors, created FROM clan_reqs WHERE did = ?', tg);
+      if (!q || t >= q.created + CLAN_REQ_TTL || !TROOPS_B[q.type]) return await fail('no_req');
+      const myTk = await tkOf(env, did), donors = jparse(q.donors, []); if (donors.includes(myTk)) return await fail('gave');
+      const left = Math.floor(CLAN_REQ_SPACE / TROOPS_B[q.type].space) - q.filled; if (left < 1) return await fail('req_full');
+      const d = await loadBase(env, did, t); tickBase(d.base, t); const have = d.base.army[q.type] || 0, n = Math.max(1, Math.min(CLAN_GIVE_MAX, left, Math.floor(Number(b.n)) || 1));
+      if (have < n) return await fail('no_troops');
+      d.base.army[q.type] = have - n; if (!d.base.army[q.type]) delete d.base.army[q.type];
+      await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(d.base), did);                         // 'updated' tidak diubah
+      donors.push(myTk); await run(env, 'UPDATE clan_reqs SET filled = filled + ?, donors = ? WHERE did = ?', n, JSON.stringify(donors), tg);
+      await clanLog(env, mine.clan_id, { k: 'give', a: mine.name, ty: q.type, n }, t); return await done({ base: d.base });
+    }
+    if (a === 'claim') {
+      const q = await first(env, 'SELECT type, filled FROM clan_reqs WHERE did = ?', did); if (!q || q.filled < 1 || !TROOPS_B[q.type]) return await fail('nothing');
+      const r = await loadBase(env, did, t); tickBase(r.base, t); const sp = TROOPS_B[q.type].space, take = Math.min(q.filled, Math.floor((armyCapBase(r.base) - armyUsedBase(r.base)) / sp));
+      if (take < 1) return await fail('army_full');
+      r.base.army[q.type] = (r.base.army[q.type] || 0) + take; await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(r.base), did);
+      if (take >= q.filled) await run(env, 'DELETE FROM clan_reqs WHERE did = ?', did); else await run(env, 'UPDATE clan_reqs SET filled = filled - ? WHERE did = ?', take, did);
+      return await done({ base: r.base, took: take });
+    }
+    return await fail('bad_action');
+  }
+
   // pengenal publik anonim sebuah basis (hash dari id perangkat; tidak bisa dipakai untuk bertindak atas basis itu)
   async function tkOf(env, did) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(did + ':' + (env.SESSION_SECRET || 'vosil-base')));
@@ -715,6 +819,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/base/act') return await routeBaseAct(env, request);
       if (m === 'POST' && path === '/api/base/bridge') return await routeBaseBridge(env, request);
       if (m === 'POST' && path === '/api/base/scout') return await routeBaseScout(env, request);
+      if (m === 'POST' && path === '/api/clan') return await routeClan(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);
       if (m === 'POST' && path === '/api/redeem') return await routeRedeem(env, request);

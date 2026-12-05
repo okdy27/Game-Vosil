@@ -13,7 +13,7 @@ const BaseView = (() => {
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
   let cfg = null, logic = null, battle = null, loading = null;
-  const S = { ext: { n: 1, dx: 1, dy: 0 }, padMode: 'add', pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
+  const S = { ext: { n: 1, dx: 1, dy: 0 }, padMode: 'add', pk: 0, on: false, b: null, held: null, ghost: null, sel: -1, rot: 0, vw: { z: 1, yaw: 0, px: 0, pz: 0, tz: 1, tyaw: 0, tpx: 0, tpz: 0 }, ptrs: new Map(), shov: [], lastR: 0, status: 'loading', online: false, off: 0, q: [], inflight: false, msg: '', msgT: 0, r: null, cv: null, scene: null, cam: null, world: null, selG: null, gridG: null, marks: [], raf: 0, w: 0, h: 0, fail: false, tapDown: null, T: null, tm: 0, clock: 0, last: 0, sig: '' };
   const now = () => Date.now() + S.off;
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const fmtT = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
@@ -339,8 +339,9 @@ const BaseView = (() => {
   // musik latar: basis = vosilbase, saat serang (persiapan, pertempuran, hasil) = vosilbase_war
   function bgm(mode) { try { GameAudio.loop('vosilbase', mode === 'base'); GameAudio.loop('vosilbase_war', mode === 'war'); } catch (e) { /* abaikan */ } }
   function openWar(v) { if (S.held) cancel(); S.sel = -1; S.armyOpen = false; S.warOpen = v !== false; placeSel(); ui(); }
+  const qrot = () => S.rot + Math.round(S.vw.tyaw / (Math.PI / 2));                 // putaran kelipatan 90° terdekat (untuk tombol arah & sisi serangan)
   function sideFacing() {                                           // sisi lahan yang menghadap layar (putar ⟳ untuk mengganti)
-    const a = Math.PI / 4 + S.rot * Math.PI / 2, cx = Math.cos(a), cz = Math.sin(a), n = [[0, -1], [1, 0], [0, 1], [-1, 0]]; let best = 2, bd = -9;
+    const a = Math.PI / 4 + qrot() * Math.PI / 2, cx = Math.cos(a), cz = Math.sin(a), n = [[0, -1], [1, 0], [0, 1], [-1, 0]]; let best = 2, bd = -9;
     n.forEach(([x, z], i) => { const d = x * cx + z * cz; if (d > bd) { bd = d; best = i; } }); return best;
   }
   function attackedToast() {                                         // pemain lain menyerang basismu saat kamu pergi
@@ -499,7 +500,7 @@ const BaseView = (() => {
     if (bt.t >= end) { bt.t = end; if (!bt.done) { bt.done = true; showResult(); } }
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
-    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const q = bt.bld[bi] && bt.bld[bi].q, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
+    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
     fxUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
@@ -530,19 +531,34 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    S.marks = [];
+    S.marks = []; S.shov = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
       const m = model(it.type, it.lv, it.r, cn); m.position.set(it.x, 0, it.y); S.world.add(m);
-      const B = cfg.BUILDINGS[it.type]; if (B.kind === 'prod') {
+      const B = cfg.BUILDINGS[it.type], sy = it.type === 'wall' ? 1.9 : 3.6, sk = shovel(); if (sk) { sk.position.set(it.x + B.size / 2, sy, it.y + B.size / 2); sk.visible = false; S.world.add(sk); S.shov.push({ k: sk, id: it.id, base: sy }); }
+      if (B.kind === 'prod') {
         const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
       }
     });
     placeSel(); markers(); try { syncVil(); syncTroops(); } catch (e) { S.vErr = String(e && e.stack || e); }
   }
+  function shovel() {                                               // ikon sekop (sprite menghadap kamera) di atas bangunan yang sedang dibangun / di-upgrade
+    const T = S.T; try {
+      if (!S.shTex) {
+        const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+        x.fillStyle = '#ff8f00'; x.beginPath(); x.arc(32, 32, 29, 0, 7); x.fill(); x.strokeStyle = '#3e2723'; x.lineWidth = 3; x.stroke();
+        x.strokeStyle = '#5d4037'; x.lineWidth = 6; x.beginPath(); x.moveTo(44, 14); x.lineTo(28, 38); x.stroke();
+        x.fillStyle = '#eceff1'; x.beginPath(); x.moveTo(20, 34); x.lineTo(34, 30); x.lineTo(38, 40); x.lineTo(30, 52); x.lineTo(16, 46); x.fill(); x.strokeStyle = '#37474f'; x.lineWidth = 2; x.stroke();
+        x.strokeStyle = '#5d4037'; x.lineWidth = 6; x.beginPath(); x.moveTo(40, 12); x.lineTo(50, 18); x.stroke();
+        S.shTex = new T.CanvasTexture(c);
+      }
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: S.shTex, depthTest: false, transparent: true })); sp.scale.set(1.5, 1.5, 1.5); sp.renderOrder = 10; return sp;
+    } catch (e) { return null; }
+  }
   function markers() {
     const rdy = [];
+    S.shov.forEach((m) => { const it = S.b.items.find((i) => i.id === m.id); m.k.visible = !!(it && it.up); });
     S.marks.forEach((m) => { const it = S.b.items.find((i) => i.id === m.id); const on = !!(it && logic.isReady(it)); m.full = !!(it && logic.isFull(it)); m.k.visible = on; if (on) rdy.push(it.id); });
     // toast bila ada produsen yang BARU siap dipanen (bukan saat pertama memuat)
     if (S.rdy) { const fresh = rdy.filter((id) => !S.rdy.has(id)); if (fresh.length && !S.held) say('bv_ready_n', { n: rdy.length }); }
@@ -609,11 +625,13 @@ const BaseView = (() => {
     if (ensure3d()) {
       const st = $('bvStage'), r = st.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
-      const asp = w / h, HH = 12.5, cx = cfg.GRID.w / 2, cz = cfg.GRID.h / 2, a = Math.PI / 4 + S.rot * Math.PI / 2;
+      const V = S.vw, ek = Math.min(1, dt * 9); V.z += (V.tz - V.z) * ek; V.yaw += (V.tyaw - V.yaw) * ek; V.px += (V.tpx - V.px) * ek; V.pz += (V.tpz - V.pz) * ek;
+      const asp = w / h, HH = 12.5 / V.z, cx = cfg.GRID.w / 2 + V.px, cz = cfg.GRID.h / 2 + V.pz, a = Math.PI / 4 + S.rot * Math.PI / 2 + V.yaw;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
       const want = (S.held || S.armyOpen || S.warOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
+      S.shov.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.abs(Math.sin(S.clock * 4 + m.id)) * 0.3; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
       try { troopsUpdate(dt); } catch (e) { /* abaikan */ }
       if (S.bt) { try { btUpdate(dt); } catch (e) { S.btErr = String(e && e.stack || e); } }
@@ -774,7 +792,7 @@ const BaseView = (() => {
     $('bvStat').textContent = tr('bv_st_' + S.status); $('bvStat').className = 'st_' + S.status;
   }
   function padLabels(add, gi) {                                       // susunan + : tiap tombol bergerak ke sumbu grid yang paling dekat arahnya di layar (kamera isometrik)
-    const a = Math.PI / 4 + S.rot * Math.PI / 2, AR = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+    const a = Math.PI / 4 + qrot() * Math.PI / 2, AR = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
     const ax = [[1, 0], [0, 1], [-1, 0], [0, -1]].map((v) => ({ v, sx: v[0] * Math.sin(a) - v[1] * Math.cos(a), sy: -v[0] * Math.cos(a) - v[1] * Math.sin(a) }));
     const slot = ['bvDR', 'bvDT', 'bvDL', 'bvDB'], pos = {};                               // 4 sumbu terpisah 90 derajat -> tiap sumbu ke posisi + terdekat (selisih kecil dibuat konsisten)
     ax.forEach((q) => { pos[slot[((Math.round((Math.atan2(q.sy, q.sx) - 0.01) / (Math.PI / 2)) % 4) + 4) % 4]] = q; });
@@ -803,7 +821,20 @@ const BaseView = (() => {
   function wire() {
     if (wired) return; wired = true; const st = $('bvStage');
     S.quick = (() => { try { return localStorage.getItem('vosil_bv_quick') === '1'; } catch (x) { return false; } })();
+    const V = S.vw, P = S.ptrs, gest = () => { const p = [...P.values()]; return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, a: Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) }; };
+    const zoomBy = (f) => { V.tz = Math.max(0.6, Math.min(2.6, V.tz * f)); };
+    const panBy = (dx, dy) => { const a = Math.PI / 4 + S.rot * Math.PI / 2 + V.tyaw, hx = -Math.cos(a), hz = -Math.sin(a), upp = (25 / V.tz) / Math.max(100, S.h || 300); const rx = -hz, rz = hx; V.tpx = Math.max(-16, Math.min(16, V.tpx - rx * dx * upp + hx * dy * upp / 0.64)); V.tpz = Math.max(-16, Math.min(16, V.tpz - rz * dx * upp + hz * dy * upp / 0.64)); };
+    S.camReset = () => { V.tz = 1; V.tyaw = 0; V.tpx = 0; V.tpz = 0; S.rot = 0; };
+    st.addEventListener('pointerdown', (e) => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 2) { S.g = gest(); S.tapDown = null; S.drag = null; S.panning = null; } });
+    st.addEventListener('pointermove', (e) => {
+      const q = P.get(e.pointerId); if (!q) return; const ox = q.x, oy = q.y; q.x = e.clientX; q.y = e.clientY;
+      if (P.size >= 2 && S.g) { const g = gest(); zoomBy(g.d / S.g.d); let da = g.a - S.g.a; da = Math.atan2(Math.sin(da), Math.cos(da)); V.tyaw = Math.max(-Math.PI, Math.min(Math.PI, V.tyaw - da)); S.g = g; return; }
+      if (P.size === 1 && S.tapDown && !S.drag) { if (!S.panning && Math.hypot(e.clientX - S.tapDown.x, e.clientY - S.tapDown.y) > 12) S.panning = true; if (S.panning) panBy(e.clientX - ox, e.clientY - oy); }
+    });
+    ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, (e) => { P.delete(e.pointerId); S.g = null; S.panning = null; if (P.size) S.tapDown = null; }));
+    st.addEventListener('wheel', (e) => { try { e.preventDefault(); } catch (x) { /* abaikan */ } zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
     st.addEventListener('pointerdown', (e) => {
+      if (P.size > 1) return;
       if (!S.bt && S.quick && S.held && S.held.idx < 0) { const c = cellAt(e); if (c) { S.drag = { last: c }; S.tapDown = null; try { st.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ } qPlace(c, null, false); return; } }
       S.tapDown = { x: e.clientX, y: e.clientY, t: performance.now() };
     });
@@ -815,11 +846,11 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; openArmy(!S.armyOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvZi', () => zoomBy(1.25)], ['bvZo', () => zoomBy(0.8)], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; openArmy(!S.armyOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
-    S.on = true; bgm('base'); wire(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
+    S.on = true; bgm('base'); wire(); S.camReset(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
   function close() { try { openGuide(false); exitBattle(false); } catch (e) { /* abaikan */ } S.on = false; bgm('off'); clearInterval(S.tm); if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D

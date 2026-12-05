@@ -45,7 +45,7 @@ export function simulate(army, target, deploy, seed) {
       u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
-      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true; u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; if (b.type === 'hall') hallDown = true; } }
+      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true; u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
       else { const dx = b.cx - u.x, dz = b.cz - u.z, l = Math.hypot(dx, dz) || 1, st = Math.min(u.speed * dt, d); u.x += dx / l * st; u.z += dz / l * st; u.yaw = Math.atan2(dx, dz); }
     }
     for (const b of B) {

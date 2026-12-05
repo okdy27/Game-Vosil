@@ -680,6 +680,9 @@
     #bvPrep button { border: 0; border-radius: 12px; padding: 6px 12px; background: rgba(255,255,255,.2); color: #fff; font-weight: 800; cursor: pointer; font-family: inherit; } #bvPrep #bvPrepGo { background: #c62828; }
     #bvBtCards { display: none; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb, 0px) + 8px); gap: 8px; padding: 6px 10px; border-radius: 16px; background: rgba(0,0,0,.62); pointer-events: none; max-width: 96vw; } #basePage.bt:not(.prep) #bvBtCards.on { display: flex; }
     .bvTc { position: relative; display: flex; flex-direction: column; align-items: center; min-width: clamp(44px, 14vh, 64px); padding: 4px 8px; border-radius: 12px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28); color: #fff; font-weight: 800; line-height: 1.1; transition: opacity .3s; } .bvTc i { font-style: normal; font-size: clamp(18px, 6vh, 28px); } .bvTc span { font-size: clamp(8px, 2.4vh, 11px); opacity: .85; } .bvTc b { font-size: clamp(13px, 4.2vh, 19px); color: #ffd54f; transition: transform .2s; } .bvTc b.pop { transform: scale(1.5); color: #ff7043; } .bvTc.zero { opacity: .35; } .bvTc.zero b { color: #ef5350; }
+    .bvTc canvas.bvPort { width: clamp(26px, 9vh, 40px); height: clamp(26px, 9vh, 40px); border-radius: 50%; }
+    #bvBtStarsBig .bvStar { display: inline-block; opacity: .55; } #bvBtStarsBig .bvStar.on { opacity: 0; animation: bvStarIn .7s cubic-bezier(.2,1.3,.4,1) forwards; }
+    @keyframes bvStarIn { 0% { opacity: 0; transform: translate(var(--dx, 0), 2.4em) scale(4) rotate(-220deg); } 30% { opacity: 1; } 100% { opacity: 1; transform: none; } }
     #bvBuilders.busy { background: #ff8f00; color: #3e2723; animation: bvBusy 1.1s ease-in-out infinite; } @keyframes bvBusy { 50% { filter: brightness(1.25); transform: scale(1.06); } }
     #bvBtHud { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--st, 0px) + 8px); display: flex; gap: 10px; align-items: center; padding: 5px 12px; border-radius: 14px; background: rgba(0,0,0,.6); color: #fff; font-weight: 800; font-size: clamp(11px, 3.2vh, 15px); pointer-events: auto; }
     #bvBtHud button, #bvBtRes button { border: 0; border-radius: 12px; padding: 6px 12px; background: #ffb300; color: #3e2723; font-weight: 800; cursor: pointer; font-family: inherit; }
@@ -1068,12 +1071,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261205d"></script>
-  <script src="audio.js?v=20261205d"></script>
-  <script src="wallet.js?v=20261205d"></script>
-  <script src="arena-client.js?v=20261205d"></script>
-  <script src="base.js?v=20261205d"></script>
-  <script src="survival.js?v=20261205d"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205d</div>
+  <script src="lang.js?v=20261205e"></script>
+  <script src="audio.js?v=20261205e"></script>
+  <script src="wallet.js?v=20261205e"></script>
+  <script src="arena-client.js?v=20261205e"></script>
+  <script src="base.js?v=20261205e"></script>
+  <script src="survival.js?v=20261205e"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205e</div>
 </body>
 </html>

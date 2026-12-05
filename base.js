@@ -416,12 +416,24 @@ const BaseView = (() => {
     if (!sim || !dispatch(id === 'player' ? { a: 'attackP', pts, seed } : { a: 'attack', npc: id, pts, seed })) return;
     S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep'); enterBattle(sim);
   }
+  function portrait(t) {                                            // gambar wajah pasukan (canvas kecil, tanpa file gambar)
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); if (!x || !x.arc) return null;
+      const dot = (px, py, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }, poly = (col, pts) => { x.fillStyle = col; x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach((p) => x.lineTo(p[0], p[1])); x.fill(); };
+      dot(32, 32, 31, 'rgba(255,255,255,.16)');
+      if (t === 'raptor') { poly('#558b2f', [[22, 18], [26, 4], [31, 18]]); poly('#558b2f', [[34, 18], [38, 4], [42, 18]]); dot(32, 34, 21, '#66bb6a'); poly('#558b2f', [[16, 38], [48, 38], [44, 52], [20, 52]]); dot(23, 29, 5, '#fff'); dot(41, 29, 5, '#fff'); dot(24, 30, 3, '#111'); dot(40, 30, 3, '#111'); poly('#fff', [[22, 40], [26, 47], [30, 40]]); poly('#fff', [[34, 40], [38, 47], [42, 40]]); }
+      else if (t === 'hunter') { dot(32, 36, 17, '#ffcc80'); poly('#6d4c41', [[10, 26], [54, 26], [46, 22], [38, 8], [26, 8], [18, 22]]); poly('#4e342e', [[14, 27], [50, 27], [50, 31], [14, 31]]); dot(26, 38, 2.5, '#111'); dot(38, 38, 2.5, '#111'); poly('#8d6e63', [[24, 46], [40, 46], [36, 52], [28, 52]]); poly('#5d4037', [[52, 12], [54, 12], [54, 56], [52, 56]]); }
+      else if (t === 'trike') { poly('#d84315', [[8, 30], [20, 6], [32, 2], [44, 6], [56, 30], [50, 50], [14, 50]]); dot(32, 38, 18, '#a1887f'); poly('#fff8e1', [[18, 28], [8, 8], [24, 24]]); poly('#fff8e1', [[46, 28], [56, 8], [40, 24]]); poly('#ffe082', [[28, 28], [32, 18], [36, 28]]); dot(24, 36, 3, '#111'); dot(40, 36, 3, '#111'); poly('#6d4c41', [[22, 48], [42, 48], [38, 54], [26, 54]]); }
+      else { dot(32, 34, 24, '#8d4a32'); poly('#6d3b27', [[8, 40], [56, 40], [52, 58], [12, 58]]); dot(23, 27, 5, '#ffeb3b'); dot(41, 27, 5, '#ffeb3b'); dot(23, 27, 2, '#111'); dot(41, 27, 2, '#111'); for (let i = 0; i < 5; i++) poly('#fff', [[14 + i * 9, 42], [18 + i * 9, 50], [22 + i * 9, 42]]); poly('#4e342e', [[22, 18], [32, 22], [42, 18], [32, 14]]); }
+      return c;
+    } catch (e) { return null; }
+  }
   function mkCards(bt) {                                       // kartu pasukan di bar bawah: jumlah hidup per jenis
     const box = $('bvBtCards'); box.textContent = ''; bt.cards = {};
     cfg.TROOP_ORDER.forEach((t) => {
       const n = bt.sim.units.filter((u) => u.t === t).length; if (!n) return;
       const c = document.createElement('div'), ic = document.createElement('i'), nm = document.createElement('span'), ct = document.createElement('b');
-      c.className = 'bvTc'; ic.textContent = cfg.TROOPS[t].icon; nm.textContent = tr('tp_' + t); ct.textContent = n; c.appendChild(ic); c.appendChild(nm); c.appendChild(ct); box.appendChild(c); bt.cards[t] = { el: c, ct, n, max: n };
+      c.className = 'bvTc'; const pc = portrait(t); if (pc) { pc.className = 'bvPort'; c.appendChild(pc); ic.textContent = ''; } else ic.textContent = cfg.TROOPS[t].icon; nm.textContent = tr('tp_' + t); ct.textContent = n; if (!pc) c.appendChild(ic); c.appendChild(nm); c.appendChild(ct); box.appendChild(c); bt.cards[t] = { el: c, ct, n, max: n };
     });
     box.classList.add('on');
   }
@@ -489,29 +501,38 @@ const BaseView = (() => {
     const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
     $('basePage').classList.remove('bt', 'prep'); $('bvBtRes').classList.add('hidden'); $('bvBtCards').classList.remove('on'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
   }
+  function starsAnim(n) {                                           // bintang keluar dari tengah layar lalu meluncur ke slotnya satu per satu
+    const box = $('bvBtStarsBig'); box.textContent = '';
+    for (let i = 0; i < 3; i++) {
+      const s = document.createElement('span'), on = i < n; s.textContent = on ? '⭐' : '☆'; s.className = 'bvStar' + (on ? ' on' : ''); s.style.cssText = '--dx:' + (1 - i) * 1.4 + 'em;' + (on ? 'animation-delay:' + (0.25 + i * 0.5) + 's;' : '');
+      if (on) { setTimeout(() => snd('land', null, null, 0.9), 250 + i * 500 + 450); }
+      box.appendChild(s);
+    }
+  }
   function showResult() {
     const r = S.bt.sim.result, lost = Object.keys(r.lost).map((k) => cfg.TROOPS[k].icon + '×' + r.lost[k]).join(' ') || '—';
-    $('bvBtTitle').textContent = tr(r.stars > 0 ? 'bv_bt_win' : 'bv_bt_lose'); $('bvBtStarsBig').textContent = '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+    $('bvBtTitle').textContent = tr(r.stars > 0 ? 'bv_bt_win' : 'bv_bt_lose'); starsAnim(r.stars);
     $('bvBtLoot').textContent = tr('bv_loot') + ' ' + costStr(r.loot) + ' · ' + Math.round(r.pct * 100) + '%'; $('bvBtLost').textContent = tr('bv_bt_lost') + ': ' + lost; $('bvBtRes').classList.remove('hidden'); snd(r.stars > 0 ? 'win' : 'lose', null, null, 0.9);
   }
   const lerpAng = (a, b, k) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   function btUpdate(dt) {
     const bt = S.bt, F = bt.sim.frames, end = F[F.length - 1].t; if (!bt.done) bt.t += dt;
-    if (bt.t >= end) { bt.t = end; if (!bt.done) { bt.done = true; showResult(); } }
+    if (bt.t >= end) { bt.t = end; if (!bt.ended) { bt.ended = true; bt.hold = 0; } }
+    if (bt.ended && !bt.done) { bt.hold += dt; if (bt.hold >= (bt.sim.result.pct >= 1 ? 1.6 : 0.8)) { bt.done = true; showResult(); } }      // tahan sebentar: bangunan terakhir runtuh & pasukan berhenti dulu, baru bintang muncul
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
     if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
     fxUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
-      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] || (ua[4] && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1;
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] || (ua[4] && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6];
       if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
       g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
       g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? ua[5] : lerpAng(o.yaw, ua[5], Math.min(1, dt * 10)); g.rotation.y = o.yaw; o.lx = x; o.lz = z; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
-      const v = o.tp.v; if (v) { const s = mv ? Math.sin(o.ph) * 0.7 : 0; v.legL.rotation.x = s; v.legR.rotation.x = -s; v.armL.rotation.x = -s * 0.8; v.armR.rotation.x = ua[6] ? -1.2 + Math.sin(o.ph * 1.4) * 0.5 : s * 0.8; }
-      else { o.tp.body.position.y = mv ? Math.abs(Math.sin(o.ph)) * 0.07 : 0; o.tp.body.rotation.x = ua[6] ? 0.12 + Math.sin(o.ph * 1.6) * 0.1 : 0; o.tp.head.rotation.x = ua[6] ? Math.sin(o.ph * 1.6) * 0.25 : 0; }
-      if (ua[6] && ua[7] >= 0 && bt.bld[ua[7]]) {                                   // efek serangan: percikan (jarak dekat) / panah (jarak jauh)
+      const v = o.tp.v; if (v) { const s = mv ? Math.sin(o.ph) * 0.7 : 0; v.legL.rotation.x = s; v.legR.rotation.x = -s; v.armL.rotation.x = -s * 0.8; v.armR.rotation.x = atk ? -1.2 + Math.sin(o.ph * 1.4) * 0.5 : s * 0.8; }
+      else { o.tp.body.position.y = mv ? Math.abs(Math.sin(o.ph)) * 0.07 : 0; o.tp.body.rotation.x = atk ? 0.12 + Math.sin(o.ph * 1.6) * 0.1 : 0; o.tp.head.rotation.x = atk ? Math.sin(o.ph * 1.6) * 0.25 : 0; }
+      if (atk && ua[7] >= 0 && bt.bld[ua[7]]) {                                   // efek serangan: percikan (jarak dekat) / panah (jarak jauh)
         o.sp -= dt; const q = bt.bld[ua[7]].q, tx = q.x + q.s / 2, tz = q.y + q.s / 2;
         if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6); o.sp = 0.6; } }
       }

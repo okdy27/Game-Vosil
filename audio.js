@@ -219,10 +219,17 @@ const GameAudio = (() => {
     src.stop(t + dur + 0.05);
   }
 
-  function skillBus(v, pan) {                                  // jalur suara skill: volume (jarak) + panning kiri-kanan
+  let warB = null;
+  function warBus() {                                              // jalur khusus efek perang: dikompres sendiri supaya ledakan/kematian beruntun tidak menekan musik latar lewat limiter
+    if (warB) return warB;
+    const g = actx.createGain(); g.gain.value = 0.7; const c = actx.createDynamicsCompressor();
+    try { c.threshold.value = -24; c.knee.value = 10; c.ratio.value = 6; c.attack.value = 0.002; c.release.value = 0.12; } catch (e) { /* bawaan */ }
+    g.connect(c); c.connect(sfxBus); warB = g; return g;
+  }
+  function skillBus(v, pan, dest) {                                  // jalur suara skill: volume (jarak) + panning kiri-kanan
     const g = actx.createGain(); g.gain.value = v;
-    try { if (pan && actx.createStereoPanner) { const sp = actx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(sp); sp.connect(sfxBus); return g; } } catch (e) { /* abaikan */ }
-    g.connect(sfxBus); return g;
+    try { if (pan && actx.createStereoPanner) { const sp = actx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(sp); sp.connect(dest || sfxBus); return g; } } catch (e) { /* abaikan */ }
+    g.connect(dest || sfxBus); return g;
   }
   function sweepNoise(bus, t, dur, vol, f0, f1, ftype, q) {    // desau: noise lewat filter yang frekuensinya bergeser
     const src = actx.createBufferSource(); src.buffer = noiseBuf;
@@ -241,14 +248,14 @@ const GameAudio = (() => {
     // efek suara pertempuran Vosil Base (sintesis, tanpa file): hit | arrow | land | die | collapse | blast | horn | win | lose
     war(kind, vol, pan) {
       if (!sfxOk()) return;
-      const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.08, land: 0.05, die: 0.1, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
+      const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.08, land: 0.05, die: 0.2, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
       if (gap == null || (warAt[kind] && t - warAt[kind] < gap)) return; warAt[kind] = t;
       if (t - warWin > 0.12) { warWin = t; warN = 0; } if (++warN > 7) return;                       // maks 7 suara per 120 ms (pertempuran ramai tidak menumpuk)
-      const v = Math.min(1, vol == null ? 1 : vol); if (v < 0.04) return; const bus = skillBus(v, pan);
+      const v = Math.min(1, vol == null ? 1 : vol); if (v < 0.04) return; const bus = skillBus(v, pan, warBus());
       if (kind === 'hit') { noise(bus, t, 0.07, 0.5, 'bandpass', 1400); tone(bus, 170, t, 0.09, 'triangle', 0.35, 80); }
       else if (kind === 'arrow') sweepNoise(bus, t, 0.16, 0.35, 2600, 900, 'bandpass', 2);
       else if (kind === 'land') { tone(bus, 900, t, 0.04, 'square', 0.1, 500); noise(bus, t, 0.04, 0.2, 'highpass', 3000); }
-      else if (kind === 'die') tone(bus, 320, t, 0.22, 'sawtooth', 0.16, 90);
+      else if (kind === 'die') tone(bus, 420, t, 0.2, 'triangle', 0.12, 190);
       else if (kind === 'collapse') { noise(bus, t, 0.6, 0.6, 'lowpass', 420); tone(bus, 90, t, 0.5, 'sine', 0.5, 40); }
       else if (kind === 'blast') { noise(bus, t, 0.45, 0.7, 'lowpass', 900); tone(bus, 120, t, 0.4, 'sine', 0.6, 35); }
       else if (kind === 'horn') { tone(bus, 196, t, 0.5, 'sawtooth', 0.2); tone(bus, 294, t, 0.5, 'sawtooth', 0.12); tone(bus, 196, t + 0.55, 0.75, 'sawtooth', 0.24); tone(bus, 392, t + 0.55, 0.75, 'sawtooth', 0.14); }

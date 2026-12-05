@@ -6,27 +6,30 @@ export const GRID = { w: 20, h: 20 };                            // ukuran tanah
 export const BUILDERS = 2;                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 
-// jumlah maksimal tiap bangunan menurut level Pondok Utama (hall level 1..3)
+// jumlah maksimal tiap bangunan menurut level Pondok Utama (TH 1..10)
+export const HALL_MAX = 10;
 export const LIMITS = {
-  hall: [1, 1, 1],
-  meat: [2, 3, 4], wood: [2, 3, 4], stone: [0, 2, 3],
-  store: [1, 2, 3], tower: [1, 2, 4], wall: [10, 25, 50], camp: [1, 1, 2], trap: [0, 2, 4],
+  hall: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  meat: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], wood: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], stone: [0, 2, 3, 4, 4, 5, 5, 6, 6, 7],
+  store: [1, 2, 3, 3, 4, 4, 5, 5, 6, 6], tower: [1, 2, 4, 5, 6, 6, 7, 7, 8, 8], wall: [10, 25, 50, 60, 70, 80, 90, 100, 110, 120], camp: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], trap: [0, 2, 4, 5, 6, 7, 8, 9, 10, 10],
 };
 
 // cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
 // Level 1 = membangun baru. need = level Pondok Utama minimum.
+// Pondok Utama (TH) 1..10: naik ke TH2..TH10 = 24 jam tiap level (TH11+ nanti 5 hari). Biaya naik ~1.9x, nyawa ~1.4x, gudang ~1.75x per level.
+function hallLevels() {
+  const r5 = (v) => Math.round(v / 50) * 50, o = [{ cost: {}, time: 0, hp: 800, need: 1, cap: 1000 }, { cost: { wood: 400, stone: 150 }, time: 86400, hp: 1400, need: 1, cap: 2500 }, { cost: { wood: 1200, stone: 600 }, time: 86400, hp: 2200, need: 2, cap: 6000 }];
+  for (let l = 4; l <= 10; l++) { const k = l - 3; o.push({ cost: { wood: r5(1200 * Math.pow(1.9, k)), stone: r5(600 * Math.pow(1.9, k)) }, time: 86400, hp: Math.round(2200 * Math.pow(1.4, k) / 10) * 10, need: l - 1, cap: r5(6000 * Math.pow(1.75, k)) }); }
+  return o;
+}
 export const BUILDINGS = {
-  hall: { name: 'Pondok Utama', size: 4, kind: 'core', lv: [
-    { cost: {}, time: 0, hp: 800, need: 1, cap: 1000 },
-    { cost: { wood: 400, stone: 150 }, time: 600, hp: 1400, need: 1, cap: 2500 },
-    { cost: { wood: 1200, stone: 600 }, time: 3600, hp: 2200, need: 2, cap: 6000 },
-  ] },
+  hall: { name: 'Pondok Utama', size: 4, kind: 'core', lv: hallLevels() },
   meat: { name: 'Pengumpul Daging', size: 2, kind: 'prod', res: 'meat', lv: [
     { cost: { wood: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
     { cost: { wood: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
     { cost: { wood: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
   ] },
-  wood: { name: 'Penebang Kayu', size: 2, kind: 'prod', res: 'wood', lv: [
+  wood: { name: 'Penebang Kayu', size: 1, kind: 'prod', res: 'wood', lv: [
     { cost: { meat: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
     { cost: { meat: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
     { cost: { meat: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
@@ -65,7 +68,7 @@ export const BUILDINGS = {
 
 export const maxLevel = (type) => BUILDINGS[type].lv.length;
 export const levelOf = (type, lv) => BUILDINGS[type].lv[lv - 1] || null;
-export const limitFor = (type, hallLv) => (LIMITS[type] || [0])[Math.min(hallLv, 3) - 1] || 0;
+export const limitFor = (type, hallLv) => (LIMITS[type] || [0])[Math.min(hallLv, HALL_MAX) - 1] || 0;
 // kapasitas total simpanan per sumber daya: Pondok Utama + semua Gudang
 export function storageCap(hallLv, storeLevels) { return levelOf('hall', hallLv).cap + storeLevels.reduce((a, l) => a + levelOf('store', l).cap, 0); }
 // produksi yang menumpuk di satu pengumpul sejak diklaim terakhir (dihitung dengan jam SERVER), dibatasi buffer & OFFLINE_CAP_H

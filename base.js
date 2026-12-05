@@ -36,6 +36,17 @@ const BaseView = (() => {
     return { part, C: (a, b, h, n) => new T.CylinderGeometry(a, b, h, n || 8), B: (w, h, d) => new T.BoxGeometry(w, h, d), K: (r, h, n) => new T.ConeGeometry(r, h, n || 8), SP: (r) => new T.SphereGeometry(r, 10, 8), TOR: (r, t) => new T.TorusGeometry(r, t, 6, 20), DO: (r) => new T.DodecahedronGeometry(r) };
   }
   function fire(M, g, x, z, k) { const { part, K, DO } = M; k = k || 1; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; part(DO(0.1 * k), COL.stoneD, x + Math.sin(a) * 0.26 * k, 0.07 * k, z + Math.cos(a) * 0.26 * k); } part(K(0.14 * k, 0.42 * k, 5), COL.fire, x, 0.25 * k, z, { basic: true }); part(K(0.09 * k, 0.3 * k, 5), COL.flame, x + 0.04 * k, 0.28 * k, z, { basic: true }); part(K(0.16 * k, 0.04, 8), 0x2b2118, x, 0.02, z, { nj: true }); }
+  // hiasan Pondok Utama TH4..TH10: tiap level menambah sedikit detail; obor menyala & kristal berputar (animasi ringan)
+  function hallEx(M, lv) {
+    const { part, C, B, K, TOR } = M, torch = (x, z) => { part(C(0.04, 0.05, 1.0, 6), COL.woodD, x, 0.5, z); part(K(0.11, 0.3, 5), COL.fire, x, 1.15, z, { basic: true, an: 'fl' }); };
+    if (lv >= 4) { torch(-0.8, 1.65); torch(0.8, 1.65); }
+    if (lv >= 5) [-1, 1].forEach((a) => { part(C(0.04, 0.05, 2.1, 6), COL.woodD, a * 1.25, 1.05, 1.75); part(B(0.42, 0.62, 0.03), a < 0 ? COL.red : COL.gold, a * 1.25 + a * 0.23, 1.75, 1.75, { nj: true }); });
+    if (lv >= 6) { part(C(2.15, 2.25, 0.12, 20), COL.stone, 0, 0.07, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; part(B(0.34, 0.3, 0.34), COL.stoneD, Math.sin(a) * 2.2, 0.15, Math.cos(a) * 2.2, { ry: a }); } }
+    if (lv >= 7) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(K(0.07, 0.5, 5), COL.bone, Math.sin(a) * 0.95, 3.15, Math.cos(a) * 0.95, { rx: Math.cos(a) * 0.55, rz: -Math.sin(a) * 0.55 }); }
+    if (lv >= 8) part(TOR(1.15, 0.06), COL.gold, 0, 3.45, 0, { rx: Math.PI / 2, nj: true });
+    if (lv >= 9) { torch(-1.9, 1.9); torch(1.9, 1.9); torch(-1.9, -1.9); torch(1.9, -1.9); }
+    if (lv >= 10) { part(K(0.2, 0.46, 4), 0x4fc3f7, 0, 4.95, 0, { basic: true, an: 'sp' }); part(K(0.2, 0.46, 4), 0x4fc3f7, 0, 4.5, 0, { basic: true, rx: Math.PI, an: 'sp' }); part(TOR(0.42, 0.03), 0x81d4fa, 0, 4.72, 0, { basic: true, rx: Math.PI / 2, an: 'sp' }); }
+  }
   function scaffold(M, g, s) {
     const { part, C, B } = M, h = s / 2 - 0.15; part(C(s * 0.46, s * 0.46, 0.06, 16), COL.dirt, 0, 0.03, 0);
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => part(C(0.07, 0.08, 1.3, 6), COL.wood, a * h, 0.65, b * h));
@@ -59,6 +70,7 @@ const BaseView = (() => {
       part(SP(0.17), COL.bone, 0, 1.78, 1.36); part(K(0.06, 0.3, 5), COL.bone, -0.2, 1.9, 1.32, { rz: 1.0 }); part(K(0.06, 0.3, 5), COL.bone, 0.2, 1.9, 1.32, { rz: -1.0 });
       fire(M, g, 0, 1.78, 1);
       if (lv >= 2) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const x = a * 1.72, z = b * 1.72; part(C(0.1, 0.13, 1.7, 7), COL.woodD, x, 0.85, z); part(B(0.26, 0.12, 0.26), i % 2 ? COL.red : COL.gold, x, 1.1, z); part(SP(0.14), COL.bone, x, 1.8, z); });
+      if (lv >= 4) hallEx(M, lv);
       if (lv >= 3) { part(K(2.2, 0.35, 18), COL.thatch, 0, 1.95, 0); part(K(0.07, 0.6, 5), COL.bone, -0.22, 3.9, 0, { rz: 0.7 }); part(K(0.07, 0.6, 5), COL.bone, 0.22, 3.9, 0, { rz: -0.7 }); part(SP(0.12), COL.gold, 0, 4.4, 0); }
     },
     meat(M, g, lv) {
@@ -164,10 +176,10 @@ const BaseView = (() => {
   };
   function model(type, lv, r, cn) {
     const T = S.T, M = mk(null), w = new T.Group(), g = new T.Group(), s = cfg.BUILDINGS[type].size;
-    const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
+    const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (o.an) { m.userData.an = o.an; m.userData.y0 = y; m.userData.ph = Math.random() * 6; } if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
     seed = 777 + type.length * 31;
     const MM = mkM(g);
-    if (lv < 1) scaffold(MM, g, s); else { BUILD[type](MM, g, lv, cn || {}, r); if (type === 'store') g.scale.set(0.72, 0.72, 0.72); }
+    if (lv < 1) scaffold(MM, g, s); else { BUILD[type](MM, g, lv, cn || {}, r); if (type === 'store') g.scale.set(0.72, 0.72, 0.72); else if (type === 'wood') g.scale.set(0.56, 0.56, 0.56); }
     g.position.set(s / 2, 0, s / 2); w.add(g); return w;
   }
 
@@ -567,7 +579,7 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    S.marks = []; S.shov = [];
+    S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
@@ -577,6 +589,7 @@ const BaseView = (() => {
         const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
       }
     });
+    try { S.world.traverse((n) => { if (n.userData && n.userData.an) S.anim.push(n); }); } catch (e) {}
     placeSel(); markers(); try { syncVil(); syncTroops(); } catch (e) { S.vErr = String(e && e.stack || e); }
   }
   function shovel() {                                               // ikon sekop (sprite menghadap kamera) di atas bangunan yang sedang dibangun / di-upgrade
@@ -690,6 +703,7 @@ const BaseView = (() => {
       const want = (S.held || S.armyOpen || S.warOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
       S.marks.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.sin(S.clock * 3 + m.id) * 0.18; const s = (m.full ? 1.7 : 1.2) + Math.sin(S.clock * 6 + m.id) * 0.18; m.k.scale.set(s, s, s); m.k.material.opacity = 1; } });
+      if (S.anim) S.anim.forEach((n) => { const u = n.userData; if (u.an === 'fl') { const k = 0.85 + Math.sin(S.clock * 11 + u.ph) * 0.18 + Math.sin(S.clock * 17 + u.ph * 2) * 0.1; n.scale.set(k, 0.9 + (k - 0.85) * 1.6, k); } else { n.rotation.y = S.clock * 1.6 + u.ph; n.position.y = u.y0 + Math.sin(S.clock * 2 + u.ph) * 0.08; } });
       S.shov.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.abs(Math.sin(S.clock * 4 + m.id)) * 0.3; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
       try { troopsUpdate(dt); } catch (e) { /* abaikan */ }

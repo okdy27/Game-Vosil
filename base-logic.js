@@ -3,7 +3,7 @@
 import { simulate, npcById } from './battle.js';
 import { BUILDINGS, GRID, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
-export const MAX_ITEMS = 90;
+export const MAX_ITEMS = 180;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
 export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };

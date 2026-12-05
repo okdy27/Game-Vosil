@@ -755,7 +755,7 @@ export function createApp(deps) {
       if (d.sh > t) continue; const tk = await tkOf(env, r.did); if ((base.pc || {})[tk] > t) continue;
       const hl = hallLvBase(d); if (Math.abs(hl - myHall) > 1) continue;
       const items = d.items.filter((i) => i.lv > 0).map((i) => ({ type: i.type, lv: i.lv, x: i.x, y: i.y })); if (items.filter((i) => COUNTED_B(i.type)).length < 2) continue;
-      const cap = [0, 400, 1000, 2500][Math.min(3, hl)] || 400, loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(cap, Math.floor((d.res[k] || 0) * 0.2));
+      const cap = hl <= 3 ? [0, 400, 1000, 2500][hl] || 400 : Math.round(2500 * Math.pow(1.5, hl - 3)), loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(cap, Math.floor((d.res[k] || 0) * 0.2));
       if (loot.meat + loot.wood + loot.stone < 60) continue;
       pick = { did: r.did, tk, hl, items, loot }; break;
     }

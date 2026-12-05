@@ -119,25 +119,50 @@ const GameAudio = (() => {
 
   // ----- musik & suara dari FILE: audio/loopskil.ogg (latar halaman Pilih Dino, berulang) dan audio/welcome.ogg (sambutan sekali putar) -----
   const MUSIC_VOL = 0.55;
+  // Musik latar berulang. Satu sumber per kunci; pergantian musik = fade-out cepat lalu fade-in tertunda (tanpa tumpang tindih keras -> tidak clipping / sember)
+  function loopLvl(e) { return Math.min(0.9, MUSIC_VOL * e.g); }
+  function holdGain(gp, t) {
+    try { if (gp.cancelAndHoldAtTime) { gp.cancelAndHoldAtTime(t); return; } } catch (err) { /* lanjut */ }
+    try { const v = gp.value; gp.cancelScheduledValues(t); gp.setValueAtTime(v, t); } catch (err) { /* abaikan */ }
+  }
+  function anyFading() { return Object.keys(loops).some((k) => loops[k] && loops[k].out); }
   function applyLoops() {
     if (!actx || !musicBus) return;
     const t = actx.currentTime;
     for (const key of Object.keys(want)) {
       const e = sampleBufs[key], L = loops[key];
       if (want[key] && e) {
-        if (L) { if (L.out) { L.out = false; L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.g.gain.value, t); L.g.gain.linearRampToValueAtTime(Math.min(0.9, MUSIC_VOL * e.g), t + 1.0); } continue; }
+        if (L) {
+          if (L.out) { L.out = false; if (L.tm) { clearTimeout(L.tm); L.tm = 0; } holdGain(L.g.gain, t); try { L.g.gain.linearRampToValueAtTime(loopLvl(e), t + 1.0); } catch (err) { /* abaikan */ } }
+          continue;
+        }
         try {
+          const delay = anyFading() ? 0.4 : 0;                                  // beri jeda agar musik lama sempat mereda
           const src = actx.createBufferSource(); src.buffer = e.buf; src.loop = true;
-          const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.min(0.9, MUSIC_VOL * e.g), t + 1.4);
-          src.connect(g); g.connect(musicBus); src.start(t); loops[key] = { src, g, out: false };
+          const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(0.0001, t + delay); g.gain.linearRampToValueAtTime(loopLvl(e), t + delay + 1.2);
+          src.connect(g); g.connect(musicBus); src.start(t);
+          const nl = { src, g, out: false, tm: 0, t0: t };
+          src.onended = () => { if (loops[key] === nl) { delete loops[key]; try { g.disconnect(); } catch (err) { /* abaikan */ } if (want[key]) setTimeout(applyLoops, 50); } };
+          loops[key] = nl;
         } catch (err) { /* abaikan */ }
       } else if (L && !L.out) {
         L.out = true;
-        try { L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.g.gain.value, t); L.g.gain.linearRampToValueAtTime(0.0001, t + 0.9); } catch (err) { /* abaikan */ }
-        const ref = L; setTimeout(() => { if (loops[key] === ref && ref.out) { try { ref.src.stop(); } catch (err) { /* abaikan */ } delete loops[key]; } }, 1100);
+        holdGain(L.g.gain, t);
+        try { L.g.gain.linearRampToValueAtTime(0.0001, t + 0.7); } catch (err) { /* abaikan */ }
+        const ref = L; ref.tm = setTimeout(() => { ref.tm = 0; if (loops[key] === ref && ref.out) { delete loops[key]; try { ref.src.onended = null; ref.src.stop(); } catch (err) { /* abaikan */ } try { ref.g.disconnect(); } catch (err) { /* abaikan */ } } }, 900);
       }
     }
   }
+  // penjaga: konteks audio bisa tertidur/terputus (ponsel, layar mati-hidup) -> bangunkan & pulihkan musik yang seharusnya berbunyi
+  setInterval(() => {
+    try {
+      if (!actx || document.hidden) return;
+      if (actx.state !== 'running' && Object.keys(want).some((k) => want[k])) actx.resume();
+      applyLoops();
+      const t = actx.currentTime;
+      for (const key of Object.keys(loops)) { const L = loops[key], e = sampleBufs[key]; if (L && e && want[key] && !L.out && t - L.t0 > 3 && L.g.gain.value < loopLvl(e) * 0.5) { holdGain(L.g.gain, t); L.g.gain.linearRampToValueAtTime(loopLvl(e), t + 0.5); } }
+    } catch (err) { /* abaikan */ }
+  }, 2000);
   function loop(key, on) {
     on = !!on;
     if (want[key] === on && (!on || loops[key] || !sampleBufs[key])) return;

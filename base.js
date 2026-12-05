@@ -415,6 +415,18 @@ const BaseView = (() => {
     if (!sim || !dispatch(id === 'player' ? { a: 'attackP', pts, seed } : { a: 'attack', npc: id, pts, seed })) return;
     S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep'); enterBattle(sim);
   }
+  function mkCards(bt) {                                       // kartu pasukan di bar bawah: jumlah hidup per jenis
+    const box = $('bvBtCards'); box.textContent = ''; bt.cards = {};
+    cfg.TROOP_ORDER.forEach((t) => {
+      const n = bt.sim.units.filter((u) => u.t === t).length; if (!n) return;
+      const c = document.createElement('div'), ic = document.createElement('i'), nm = document.createElement('span'), ct = document.createElement('b');
+      c.className = 'bvTc'; ic.textContent = cfg.TROOPS[t].icon; nm.textContent = tr('tp_' + t); ct.textContent = n; c.appendChild(ic); c.appendChild(nm); c.appendChild(ct); box.appendChild(c); bt.cards[t] = { el: c, ct, n, max: n };
+    });
+    box.classList.add('on');
+  }
+  function updCards(bt, cnt) {
+    for (const t of Object.keys(bt.cards)) { const k = bt.cards[t], v = cnt[t] || 0; if (v === k.n) continue; k.n = v; k.ct.textContent = v; k.el.classList.toggle('zero', v === 0); k.ct.classList.add('pop'); setTimeout(() => k.ct.classList.remove('pop'), 220); }
+  }
   function mkBar(w) { const T = S.T, m = new T.Mesh(new T.BoxGeometry(1, 0.09, 0.03), new T.MeshBasicMaterial({ color: 0x66bb6a })); m.userData.w = w; m.visible = false; return m; }
   function enterBattle(sim) {
     const T = S.T, g = new T.Group(), bt = { sim, t: 0, i: 0, fi: -1, done: false, g, bld: [], un: [], fx: [] };
@@ -423,7 +435,7 @@ const BaseView = (() => {
     bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6) };
     bt.mat = { spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }) };
     sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5 }); });
-    S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); snd('horn', null, null, 0.9); ui();
+    S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
   }
 
   // ---------- panduan membangun basis ----------
@@ -474,7 +486,7 @@ const BaseView = (() => {
   }
   function exitBattle(rb) {
     const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
-    $('basePage').classList.remove('bt', 'prep'); $('bvBtRes').classList.add('hidden'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
+    $('basePage').classList.remove('bt', 'prep'); $('bvBtRes').classList.add('hidden'); $('bvBtCards').classList.remove('on'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
   }
   function showResult() {
     const r = S.bt.sim.result, lost = Object.keys(r.lost).map((k) => cfg.TROOPS[k].icon + '×' + r.lost[k]).join(' ') || '—';
@@ -489,8 +501,9 @@ const BaseView = (() => {
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
     if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const q = bt.bld[bi] && bt.bld[bi].q, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
     fxUpdate(dt);
+    const cnt = {};
     bt.un.forEach((o, j) => {
-      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] || (ua[4] && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002;
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] || (ua[4] && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1;
       if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
       g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
@@ -503,6 +516,7 @@ const BaseView = (() => {
       }
       const f = Math.max(0, ua[3]) / o.u.max; o.bar.position.set(x, 1.7, z); o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
+    if (bt.cards) updCards(bt, cnt);
     let dead = 0, tot = 0, hall = false;
     bt.bld.forEach((o, j) => {
       const hp = a.b[j] + (c.b[j] - a.b[j]) * k, f = hp / o.q.max, counted = o.q.type !== 'wall' && o.q.type !== 'trap'; if (counted) { tot++; if (hp <= 0) { dead++; if (o.q.type === 'hall') hall = true; } }
@@ -727,7 +741,7 @@ const BaseView = (() => {
       x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
     ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { e.textContent = RICON[k] + ' ' + Math.floor(b.res[k]) + '/' + cap; e.classList.toggle('full', b.res[k] >= cap); } });
-    $('bvBuilders').textContent = '🔨 ' + (cfg.BUILDERS - logic.busy(b)) + '/' + cfg.BUILDERS;
+    { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.BUILDERS }) : '🔨 ' + cfg.BUILDERS + '/' + cfg.BUILDERS; $('bvBuilders').classList.toggle('busy', nb > 0); }
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);

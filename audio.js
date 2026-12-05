@@ -126,8 +126,10 @@ const GameAudio = (() => {
     try { const v = gp.value; gp.cancelScheduledValues(t); gp.setValueAtTime(v, t); } catch (err) { /* abaikan */ }
   }
   function anyFading() { return Object.keys(loops).some((k) => loops[k] && loops[k].out); }
+  let stHooked = false;
   function applyLoops() {
     if (!actx || !musicBus) return;
+    if (!stHooked) { stHooked = true; try { actx.onstatechange = () => { if (actx.state !== 'running' && !document.hidden) { try { actx.resume(); } catch (e) { /* abaikan */ } } }; } catch (e) { /* abaikan */ } }
     const t = actx.currentTime;
     for (const key of Object.keys(want)) {
       const e = sampleBufs[key], L = loops[key];
@@ -179,7 +181,7 @@ const GameAudio = (() => {
     } catch (err) { return null; }
   }
   // peramban memblokir suara sebelum ada sentuhan: pada sentuhan pertama, nyalakan audio & musik latar yang sudah diminta
-  ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { try { init(); if (actx && actx.state === 'suspended') actx.resume(); applyLoops(); } catch (e) { /* abaikan */ } }, { passive: true }));
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { try { init(); if (actx && actx.state !== 'running') actx.resume(); applyLoops(); } catch (e) { /* abaikan */ } }, { passive: true }));
 
   document.addEventListener('visibilitychange', () => {
     if (!actx) return;

@@ -365,13 +365,13 @@ const BaseView = (() => {
   function renderWar() {
     const root = $('bvWarList'), army = logic.armyCount(S.b); $('bvWarArmy').textContent = tr('bv_war_army', { n: army });
     if (!root.firstChild) cfg.NPC_BASES.forEach((n) => {
-      const r = document.createElement('div'); r.className = 'bvTr bvNpc'; r.dataset.k = n.id; r.innerHTML = '<i>🏚️</i><span class="nm"></span><span class="ds"></span><button type="button">⚔</button>';
+      const r = document.createElement('div'); r.className = 'bvTr bvNpc'; r.dataset.k = n.id; r.innerHTML = '<i>🏚️</i><span class="nm"></span><span class="ds"></span><button type="button">🪓</button>';
       r.querySelector('button').addEventListener('click', () => prepBattle(n.id)); root.appendChild(r);
     });
     const sc = S.b.sc && S.b.sc.exp > now() ? S.b.sc : null, pv = $('bvPvp');
     pv.querySelector('.nm').textContent = sc ? sc.name + ' · Lv ' + sc.hall : tr('bv_pvp');
     pv.querySelector('.ds').textContent = sc ? tr('bv_loot') + ' ' + costStr(sc.loot) + ' · ⏳' + fmtT(sc.exp - now()) : tr('bv_pvp_hint');
-    $('bvScoutBtn').disabled = !!S.scouting || !S.online || army < 1; $('bvScoutBtn').textContent = sc ? '🔄' : '🔍'; $('bvPvpGo').classList.toggle('hidden', !sc); $('bvPvpGo').disabled = army < 1 || !S.online;
+    $('bvScoutBtn').disabled = !!S.scouting || !S.online || army < 1; $('bvScoutBtn').textContent = sc ? '🔄' : '🐾'; $('bvPvpGo').classList.toggle('hidden', !sc); $('bvPvpGo').disabled = army < 1 || !S.online;
     [...root.children].forEach((r) => {
       const n = cfg.NPC_BASES.find((x) => x.id === r.dataset.k), cd = ((S.b.nl || {})[n.id] || 0) - now();
       r.querySelector('.nm').textContent = n.name + ' · Lv ' + n.hall; r.querySelector('.ds').textContent = (cd > 0 ? '⏳ ' + fmtT(cd) + ' · ' : '') + tr('bv_loot') + ' ' + costStr(n.loot);
@@ -762,24 +762,26 @@ const BaseView = (() => {
     }
     ui();
   }
+  const EMB = ['🦕', '🦖', '🦴', '🌋', '🥚', '🐾', '🪨', '🌿', '🪓', '🔥'];
+  const emblem = (id) => EMB[parseInt(String(id).slice(0, 4), 16) % EMB.length] || '🦕';          // logo suku (tetap, dari id suku)
   function renderClan() {
     const root = $('bvClanBody'); if (!root) return; root.textContent = '';
-    const c = S.cl, sub = $('bvClanSub'); sub.textContent = c ? c.name + ' · ' + tr('cl_members', { n: c.members.length, m: c.max }) : '';
+    const c = S.cl, sub = $('bvClanSub'); sub.textContent = c ? emblem(c.id) + ' ' + c.name + ' · ' + tr('cl_members', { n: c.members.length, m: c.max }) : '';
     if (!S.online) { root.appendChild(clEl('div', 'bvNote', tr('bv_need_online'))); return; }
     if (c === undefined) { root.appendChild(clEl('div', 'bvNote', '…')); return; }
     if (!c) {
       root.appendChild(clEl('div', 'bvNote', tr('cl_none')));
       const r1 = clEl('div', 'clRow'), n = clEl('input'); n.maxLength = 16; n.placeholder = tr('cl_name_ph'); n.id = 'bvClName'; r1.appendChild(n); r1.appendChild(clBtn(tr('cl_create'), () => clanCall({ a: 'create', name: n.value }))); root.appendChild(r1);
       const r2 = clEl('div', 'clRow'), k = clEl('input'); k.maxLength = 6; k.placeholder = tr('cl_code_ph'); k.id = 'bvClCode'; r2.appendChild(k); r2.appendChild(clBtn(tr('cl_join'), () => clanCall({ a: 'join', code: k.value }))); root.appendChild(r2);
-      const r3 = clEl('div', 'clRow'), q = clEl('input'); q.maxLength = 16; q.placeholder = tr('cl_search_ph'); q.id = 'bvClQ'; r3.appendChild(q); r3.appendChild(clBtn('🔍', () => clanCall({ a: 'list', q: q.value }))); root.appendChild(r3);
+      const r3 = clEl('div', 'clRow'), q = clEl('input'); q.maxLength = 16; q.placeholder = tr('cl_search_ph'); q.id = 'bvClQ'; r3.appendChild(q); r3.appendChild(clBtn('🐾', () => clanCall({ a: 'list', q: q.value }))); root.appendChild(r3);
       if (S.clList && !S.clList.length) root.appendChild(clEl('div', 'bvNote', tr('cl_list_empty')));
       (S.clList || []).forEach((x) => { const r = clEl('div', 'clRow'); r.appendChild(clEl('span', 'nm', x.name + ' · ' + x.n + '/' + x.max)); r.appendChild(clBtn(tr('cl_join'), () => clanCall({ a: 'join', id: x.id }))); root.appendChild(r); });
       return;
     }
     const lead = c.role === 'leader', h = clEl('div', 'clRow'); h.appendChild(clEl('span', 'nm', tr('cl_code', { c: c.code }) + ' · ' + tr(c.open ? 'cl_open' : 'cl_closed')));
-    if (lead) h.appendChild(clBtn(c.open ? '🔒' : '🔓', () => clanCall({ a: 'open', v: c.open ? 0 : 1 }))); root.appendChild(h);
+    if (lead) h.appendChild(clBtn(c.open ? '🪨' : '🌿', () => clanCall({ a: 'open', v: c.open ? 0 : 1 }))); root.appendChild(h);
     c.members.forEach((m) => {
-      const r = clEl('div', 'clRow' + (m.me ? ' me' : '')); r.appendChild(clEl('span', 'nm', (m.role === 'leader' ? '👑 ' : '') + m.name));
+      const r = clEl('div', 'clRow' + (m.me ? ' me' : '')); r.appendChild(clEl('span', 'nm', (m.role === 'leader' ? '🦖 ' : '') + m.name));
       const q = m.req, T = q && cfg.TROOPS[q.type];
       if (T) r.appendChild(clEl('em', '', T.icon + ' ' + q.filled + '/' + q.slots));
       if (m.me) {
@@ -835,7 +837,7 @@ const BaseView = (() => {
       x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
     ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { e.textContent = RICON[k] + ' ' + Math.floor(b.res[k]) + '/' + cap; e.classList.toggle('full', b.res[k] >= cap); } });
-    { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.BUILDERS }) : '🔨 ' + cfg.BUILDERS + '/' + cfg.BUILDERS; $('bvBuilders').classList.toggle('busy', nb > 0); }
+    { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.BUILDERS }) : '🦴 ' + cfg.BUILDERS + '/' + cfg.BUILDERS; $('bvBuilders').classList.toggle('busy', nb > 0); }
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
@@ -923,7 +925,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvZi', () => zoomBy(1.25)], ['bvZo', () => zoomBy(0.8)], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; openArmy(!S.armyOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; openArmy(!S.armyOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }

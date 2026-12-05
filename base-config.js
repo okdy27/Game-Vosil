@@ -42,9 +42,9 @@ export const BUILDINGS = {
     { cost: { wood: 1200, stone: 400 }, time: 5400, hp: 650, need: 3, cap: 6000 },
   ] },
   tower: { name: 'Menara Pemanah', size: 2, kind: 'def', lv: [
-    { cost: { wood: 200, stone: 0 }, time: 120, hp: 400, need: 1, dps: 9, range: 9 },
-    { cost: { wood: 500, stone: 150 }, time: 1200, hp: 600, need: 2, dps: 13, range: 9.5 },
-    { cost: { wood: 1100, stone: 500 }, time: 7200, hp: 900, need: 3, dps: 18, range: 10 },
+    { cost: { wood: 200, stone: 0 }, time: 120, hp: 400, need: 1, dps: 9, range: 5 },
+    { cost: { wood: 500, stone: 150 }, time: 1200, hp: 600, need: 2, dps: 13, range: 5.5 },
+    { cost: { wood: 1100, stone: 500 }, time: 7200, hp: 900, need: 3, dps: 18, range: 6 },
   ] },
   wall: { name: 'Pagar Kayu', size: 1, kind: 'def', lv: [
     { cost: { wood: 20 }, time: 0, hp: 120, need: 1 },

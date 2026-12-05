@@ -47,6 +47,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## STATUS PAKET
 - **Paket A (range): SELESAI build 20261205h** — lingkaran jangkauan, spek di panel, area ledakan jebakan per level.
+- **Penyesuaian 20261205i:** jangkauan Menara diturunkan (9/9.5/10 → 5/5.5/6 petak) karena terlalu kuat di TH1–10; garis jangkauan = putih putus-putus tipis. Tambahan: daftar pemain + kunjungan basis (hanya lihat, serangan tetap acak lewat Cari lawan).
 - Paket B, C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

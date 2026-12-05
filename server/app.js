@@ -767,6 +767,26 @@ export function createApp(deps) {
     return J({ ok: true, base, rev, now: t });
   }
 
+  // daftar pemain yang punya basis + kunjungan (hanya lihat desain; tanpa isi gudang/pasukan). Pengenal publik = tk (hash), id perangkat tidak pernah keluar.
+  async function routeBasePlayers(env, req) {
+    const did = cleanDid(new URL(req.url).searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const t = nowFn(), rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.did != ? AND b.updated > ? ORDER BY b.updated DESC LIMIT 40', did, t - 30 * 86400e3), list = [];
+    for (const r of rows) {
+      let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } const built = d.items.filter((i) => i.lv > 0); if (built.length < 2) continue;
+      const tk = await tkOf(env, r.did); list.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall: hallLvBase(d), n: built.length, ago: Math.max(0, t - r.updated) });
+    }
+    return J({ ok: true, list, now: t });
+  }
+  async function routeBaseVisit(env, req) {
+    const b = await readBody(req), did = cleanDid(b.did), tk = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12); if (did.length < 16 || tk.length < 12) throw new HttpError(400, 'bad_request');
+    const t = nowFn(), rows = await all(env, 'SELECT b.did AS did, b.data AS data, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.did != ? AND b.updated > ? ORDER BY b.updated DESC LIMIT 200', did, t - 30 * 86400e3);
+    for (const r of rows) {
+      if ((await tkOf(env, r.did)) !== tk) continue; let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { break; }
+      return J({ ok: true, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall: hallLvBase(d), items: d.items.filter((i) => i.lv > 0).map((i) => ({ type: i.type, lv: i.lv, x: i.x, y: i.y, r: i.r || 0 })) });
+    }
+    return J({ ok: false, error: 'no_player' }, 200);
+  }
+
   // jembatan Survival -> Basis: klien melaporkan ringkasan run (kumulatif); server menghitung bahan, menolak hitungan ganda, dan membatasi per hari
   async function routeBaseBridge(env, req) {
     const b = await readBody(req), did = cleanDid(b.did), rk = String(b.rk || '').replace(/[^a-zA-Z0-9:._-]/g, '').slice(0, 40);
@@ -819,6 +839,8 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/base/act') return await routeBaseAct(env, request);
       if (m === 'POST' && path === '/api/base/bridge') return await routeBaseBridge(env, request);
       if (m === 'POST' && path === '/api/base/scout') return await routeBaseScout(env, request);
+      if (m === 'GET' && path === '/api/base/players') return await routeBasePlayers(env, request);
+      if (m === 'POST' && path === '/api/base/visit') return await routeBaseVisit(env, request);
       if (m === 'POST' && path === '/api/clan') return await routeClan(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);
       if (m === 'POST' && path === '/api/credit') return await routeCredit(env, request);

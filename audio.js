@@ -250,18 +250,19 @@ const GameAudio = (() => {
     // efek suara pertempuran Vosil Base (sintesis, tanpa file): hit | arrow | land | die | collapse | blast | horn | win | lose
     war(kind, vol, pan) {
       if (!sfxOk()) return;
-      const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.08, land: 0.05, die: 0.2, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
+      const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.08, land: 0.05, flame: 0.3, die: 0.2, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
       if (gap == null || (warAt[kind] && t - warAt[kind] < gap)) return; warAt[kind] = t;
       const big = kind === 'horn' || kind === 'win' || kind === 'lose';
       if (!big) {                                                                                   // batas suara serentak: banyak pemanah/pasukan -> hanya beberapa suara yang dibunyikan (cegah clipping), tiap suara diberi variasi nada
-        warVo = warVo.filter((x) => x.end > t); const cap = { hit: 3, arrow: 3, land: 2, die: 2, collapse: 2, blast: 2 }[kind] || 2;
+        warVo = warVo.filter((x) => x.end > t); const cap = { hit: 3, arrow: 3, land: 2, flame: 2, die: 2, collapse: 2, blast: 2 }[kind] || 2;
         if (warVo.length >= 6 || warVo.filter((x) => x.k === kind).length >= cap) return;
-        warVo.push({ k: kind, end: t + ({ hit: 0.1, arrow: 0.18, land: 0.06, die: 0.22, collapse: 0.65, blast: 0.5 }[kind] || 0.2) });
+        warVo.push({ k: kind, end: t + ({ hit: 0.1, arrow: 0.18, land: 0.06, flame: 0.34, die: 0.22, collapse: 0.65, blast: 0.5 }[kind] || 0.2) });
       }
       const nAct = warVo.length, pv = big ? 1 : 0.92 + Math.random() * 0.16, vv = big ? 1 : 1 / Math.sqrt(0.6 + nAct * 0.5);          // makin ramai, tiap suara makin pelan
       const v = Math.min(1, (vol == null ? 1 : vol) * vv); if (v < 0.04) return; const bus = skillBus(v, pan, warBus());
       if (kind === 'hit') { noise(bus, t, 0.07, 0.5, 'bandpass', 1400 * pv); tone(bus, 170 * pv, t, 0.09, 'triangle', 0.35, 80); }
       else if (kind === 'arrow') sweepNoise(bus, t, 0.16, 0.35, 2600 * pv, 900 * pv, 'bandpass', 2);
+      else if (kind === 'flame') { noise(bus, t, 0.32, 0.45, 'bandpass', 650 * pv); noise(bus, t + 0.04, 0.22, 0.25, 'highpass', 3500); }
       else if (kind === 'land') { tone(bus, 900 * pv, t, 0.04, 'square', 0.1, 500); noise(bus, t, 0.04, 0.2, 'highpass', 3000); }
       else if (kind === 'die') tone(bus, 420 * pv, t, 0.2, 'triangle', 0.12, 190);
       else if (kind === 'collapse') { noise(bus, t, 0.6, 0.6, 'lowpass', 420); tone(bus, 90 * pv, t, 0.5, 'sine', 0.5, 40); }

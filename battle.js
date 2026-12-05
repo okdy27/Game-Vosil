@@ -19,13 +19,13 @@ export function simulate(army, target, deploy, seed) {
   const R = rng(seed >>> 0), dt = BATTLE.dt;
   const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, stun: L.stun || 0, area: L.area || 2.0 }; });
   const U = []; let id = 0;
-  const order = ['rex', 'trike', 'raptor', 'hunter'].filter((k) => TROOPS[k]);
+  const order = ['rex', 'trike', 'flame', 'raptor', 'hunter'].filter((k) => TROOPS[k]);
   const list = []; order.forEach((k) => { for (let i = 0; i < Math.max(0, Math.floor((army && army[k]) || 0)); i++) list.push(k); });
   const n = list.length, pts = (Array.isArray(deploy) ? deploy : sideToPts(deploy)).slice(0, 3).map((p) => edgePoint(p[0], p[1])); if (!pts.length) pts.push(edgePoint(10, EDGE.hi));
   const grp = pts.map(() => []); list.forEach((k, i) => grp[i % pts.length].push(i));
   list.forEach((k, i) => {
     const T = TROOPS[k], pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(0.8, 8 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
-    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
+    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, splash: T.splash || 0, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
   });
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false;
   const edgeDist = (u, b) => Math.max(0, Math.hypot(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
@@ -33,7 +33,7 @@ export function simulate(army, target, deploy, seed) {
   const pick = (u) => {                                                                     // sasaran: bangunan terdekat; pagar yang menghalangi garis lurus ikut diserang
     let best = null, bd = 1e9; for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = Math.hypot(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
     if (!best) return -1; const dx = best.cx - u.x, dz = best.cz - u.z, len = Math.hypot(dx, dz), steps = Math.floor(len / 0.4);
-    for (let s = 1; s < steps; s++) { const px = u.x + dx * s / steps, pz = u.z + dz * s / steps; if (u.range > 1.5 && Math.hypot(px - u.x, pz - u.z) > 0) { /* penyerang jarak jauh menembak melewati pagar */ break; } const w = wallAt(px, pz); if (w) return w.i; }
+    for (let s = 1; s < steps; s++) { const px = u.x + dx * s / steps, pz = u.z + dz * s / steps; if (u.range > 3.5 && Math.hypot(px - u.x, pz - u.z) > 0) { /* pemanah jarak jauh menembak melewati pagar; penombak api (jangkauan 3) tertahan pagar */ break; } const w = wallAt(px, pz); if (w) return w.i; }
     return best.i;
   };
   const snap = () => frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots], x: blasts.splice(0) }); shots.clear();
@@ -45,7 +45,9 @@ export function simulate(army, target, deploy, seed) {
       u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
-      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true; u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
+      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
+        if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (Math.hypot(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
+        u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
       else { const dx = b.cx - u.x, dz = b.cz - u.z, l = Math.hypot(dx, dz) || 1, st = Math.min(u.speed * dt, d); u.x += dx / l * st; u.z += dz / l * st; u.yaw = Math.atan2(dx, dz); }
     }
     for (const b of B) {

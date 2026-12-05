@@ -48,7 +48,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## STATUS PAKET
 - **Paket A (range): SELESAI build 20261205h** — lingkaran jangkauan, spek di panel, area ledakan jebakan per level.
 - **Penyesuaian 20261205i:** jangkauan Menara diturunkan (9/9.5/10 → 5/5.5/6 petak) karena terlalu kuat di TH1–10; garis jangkauan = putih putus-putus tipis. Tambahan: daftar pemain + kunjungan basis (hanya lihat, serangan tetap acak lewat Cari lawan).
-- Paket B, C, D: menunggu giliran (lihat urutan di atas).
+- **Paket B tahap 1: SELESAI build 20261205j** — Penombak Api 🔥 (Kamp Lv2, 2 slot, jangkauan 3, area api 1,6 petak = 50% ke bangunan sekitar, tertahan pagar) + animasi/suara api. Gudang diperkecil 3x3 → 2x2.
+- Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka
 - Batas 3× percepat VOS: dihitung per upgrade yang sedang berjalan, per hari, atau total?

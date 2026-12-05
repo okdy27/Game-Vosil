@@ -36,7 +36,7 @@ export const BUILDINGS = {
     { cost: { wood: 700, meat: 500 }, time: 3600, hp: 360, need: 2, rate: 200, buf: 700 },
     { cost: { wood: 1500, meat: 1100 }, time: 10800, hp: 480, need: 3, rate: 300, buf: 1000 },
   ] },
-  store: { name: 'Gudang', size: 3, kind: 'store', lv: [
+  store: { name: 'Gudang', size: 2, kind: 'store', lv: [
     { cost: { wood: 150 }, time: 60, hp: 300, need: 1, cap: 1500 },
     { cost: { wood: 500, stone: 100 }, time: 900, hp: 450, need: 2, cap: 3000 },
     { cost: { wood: 1200, stone: 400 }, time: 5400, hp: 650, need: 3, cap: 6000 },
@@ -97,15 +97,16 @@ export function bridgeYield(run) {
 export const TROOPS = {
   raptor: { icon: '🦎', space: 1, cost: { meat: 25 }, time: 15, camp: 1, hp: 55, dmg: 10, range: 1 },
   hunter: { icon: '🏹', space: 1, cost: { meat: 20, wood: 15 }, time: 20, camp: 1, hp: 45, dmg: 9, range: 4 },
+  flame:  { icon: '🔥', space: 2, cost: { meat: 70, wood: 45 }, time: 35, camp: 2, hp: 75, dmg: 11, range: 3, splash: 1.6 },
   trike:  { icon: '🦏', space: 3, cost: { meat: 90, wood: 30 }, time: 50, camp: 2, hp: 260, dmg: 18, range: 1 },
   rex:    { icon: '🦖', space: 6, cost: { meat: 220, wood: 60, stone: 60 }, time: 120, camp: 3, hp: 520, dmg: 48, range: 1 },
 };
-export const TROOP_ORDER = ['raptor', 'hunter', 'trike', 'rex'];
+export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk
 
 // ---- Serang basis NPC (Fase 5) ----
 export const BATTLE = { maxSec: 90, dt: 0.1, frameEvery: 5, loot: 1, cooldownSec: 1200 };
-export const TROOP_SPEED = { raptor: 3.2, hunter: 2.4, trike: 2.0, rex: 2.1 };
+export const TROOP_SPEED = { raptor: 3.2, hunter: 2.4, flame: 2.3, trike: 2.0, rex: 2.1 };
 // pagar persegi mengelilingi area [x0..x1] x [y0..y1], dengan celah (gap) berupa daftar "x,y"
 const ring = (x0, y0, x1, y1, lv = 1, gap = []) => { const o = []; for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) o.push([x, y]); for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) o.push([x, y]); return o.filter(([x, y]) => !gap.includes(x + ',' + y)).map(([x, y]) => ({ type: 'wall', lv, x, y })); };
 export const NPC_BASES = [

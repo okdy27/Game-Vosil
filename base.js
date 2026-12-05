@@ -167,7 +167,7 @@ const BaseView = (() => {
     const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
     seed = 777 + type.length * 31;
     const MM = mkM(g);
-    if (lv < 1) scaffold(MM, g, s); else BUILD[type](MM, g, lv, cn || {}, r);
+    if (lv < 1) scaffold(MM, g, s); else { BUILD[type](MM, g, lv, cn || {}, r); if (type === 'store') g.scale.set(0.72, 0.72, 0.72); }
     g.position.set(s / 2, 0, s / 2); w.add(g); return w;
   }
 
@@ -289,6 +289,11 @@ const BaseView = (() => {
   // ---------- pasukan di sekitar Kamp (tampilan; animasi ringan) ----------
   function mkTroop(type) {
     const T = S.T;
+    if (type === 'flame') {                                           // penombak api: penduduk berbaju merah + tombak berujung api
+      const v = mkVillager(); v.mode = 'idle'; v.wait = 1e9; const sp = new T.Group(), sh = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.5, 6), new T.MeshLambertMaterial({ color: 0x5d4037 })), tip = new T.Mesh(new T.ConeGeometry(0.1, 0.32, 6), new T.MeshBasicMaterial({ color: 0xff7043 })), tip2 = new T.Mesh(new T.ConeGeometry(0.05, 0.2, 6), new T.MeshBasicMaterial({ color: 0xffeb3b })), cap = new T.Mesh(new T.SphereGeometry(0.2, 8, 6), new T.MeshLambertMaterial({ color: 0xc62828 }));
+      sh.position.y = 0.75; tip.position.y = 1.62; tip2.position.y = 1.58; sp.add(sh); sp.add(tip); sp.add(tip2); sp.position.set(0.32, 0.05, 0.28); sp.rotation.x = 0.35; v.g.add(sp); cap.position.set(0, 1.5, 0); cap.scale.set(1, 0.55, 1); v.g.add(cap);
+      return { g: v.g, v, ph: vr() * 6, tip, tip2 };
+    }
     if (type === 'hunter') { const v = mkVillager(); v.mode = 'idle'; v.wait = 1e9; return { g: v.g, v, ph: vr() * 6 }; }
     const root = new T.Group(), body = new T.Group(); root.add(body);
     const sph = new T.SphereGeometry(0.5, 10, 8), box = new T.BoxGeometry(1, 1, 1), cone = new T.ConeGeometry(0.5, 1, 6);
@@ -320,7 +325,7 @@ const BaseView = (() => {
     const sz = cfg.BUILDINGS.camp.size, cx = camp.x + sz / 2, cz = camp.y + sz / 2, W = cfg.GRID.w, cells = [];
     for (let y = 0; y < cfg.GRID.h; y++) for (let x = 0; x < W; x++) { if (S.occ[y * W + x]) continue; const dz = Math.max(camp.y - y, y - (camp.y + sz - 1), 0), dx2 = Math.max(camp.x - x, x - (camp.x + sz - 1), 0), d = Math.hypot(dx2, dz); if (d >= 1 && d <= 5) cells.push({ x, y, d: d + Math.atan2(y + 0.5 - cz, x + 0.5 - cx) * 0.01 }); }
     cells.sort((a, b) => a.d - b.d);
-    const list = []; ['rex', 'trike', 'raptor', 'hunter'].forEach((k) => { for (let i = 0; i < (S.b.army[k] || 0); i++) list.push(k); });
+    const list = []; ['rex', 'trike', 'flame', 'raptor', 'hunter'].forEach((k) => { for (let i = 0; i < (S.b.army[k] || 0); i++) list.push(k); });
     list.slice(0, Math.min(14, cells.length)).forEach((k, i) => {
       const u = mkTroop(k), c = cells[i]; u.x = c.x + 0.5 + (vr() - 0.5) * 0.2; u.z = c.y + 0.5 + (vr() - 0.5) * 0.2; u.yaw = Math.atan2(cx - u.x, cz - u.z) + (vr() - 0.5) * 0.9;
       if (u.v) { u.v.x = u.x; u.v.z = u.z; u.v.yaw = u.yaw; } else { u.g.position.set(u.x, 0, u.z); u.g.rotation.y = u.yaw; }
@@ -424,6 +429,7 @@ const BaseView = (() => {
       dot(32, 32, 31, 'rgba(255,255,255,.16)');
       if (t === 'raptor') { poly('#558b2f', [[22, 18], [26, 4], [31, 18]]); poly('#558b2f', [[34, 18], [38, 4], [42, 18]]); dot(32, 34, 21, '#66bb6a'); poly('#558b2f', [[16, 38], [48, 38], [44, 52], [20, 52]]); dot(23, 29, 5, '#fff'); dot(41, 29, 5, '#fff'); dot(24, 30, 3, '#111'); dot(40, 30, 3, '#111'); poly('#fff', [[22, 40], [26, 47], [30, 40]]); poly('#fff', [[34, 40], [38, 47], [42, 40]]); }
       else if (t === 'hunter') { dot(32, 36, 17, '#ffcc80'); poly('#6d4c41', [[10, 26], [54, 26], [46, 22], [38, 8], [26, 8], [18, 22]]); poly('#4e342e', [[14, 27], [50, 27], [50, 31], [14, 31]]); dot(26, 38, 2.5, '#111'); dot(38, 38, 2.5, '#111'); poly('#8d6e63', [[24, 46], [40, 46], [36, 52], [28, 52]]); poly('#5d4037', [[52, 12], [54, 12], [54, 56], [52, 56]]); }
+      else if (t === 'flame') { dot(32, 38, 17, '#ffcc80'); poly('#c62828', [[14, 30], [50, 30], [44, 12], [20, 12]]); dot(26, 40, 2.5, '#111'); dot(38, 40, 2.5, '#111'); poly('#8d6e63', [[24, 48], [40, 48], [36, 54], [28, 54]]); poly('#5d4037', [[50, 18], [53, 18], [53, 60], [50, 60]]); poly('#ff7043', [[46, 20], [51.5, 2], [57, 20]]); poly('#ffeb3b', [[49, 20], [51.5, 9], [54, 20]]); }
       else if (t === 'trike') { poly('#d84315', [[8, 30], [20, 6], [32, 2], [44, 6], [56, 30], [50, 50], [14, 50]]); dot(32, 38, 18, '#a1887f'); poly('#fff8e1', [[18, 28], [8, 8], [24, 24]]); poly('#fff8e1', [[46, 28], [56, 8], [40, 24]]); poly('#ffe082', [[28, 28], [32, 18], [36, 28]]); dot(24, 36, 3, '#111'); dot(40, 36, 3, '#111'); poly('#6d4c41', [[22, 48], [42, 48], [38, 54], [26, 54]]); }
       else { dot(32, 34, 24, '#8d4a32'); poly('#6d3b27', [[8, 40], [56, 40], [52, 58], [12, 58]]); dot(23, 27, 5, '#ffeb3b'); dot(41, 27, 5, '#ffeb3b'); dot(23, 27, 2, '#111'); dot(41, 27, 2, '#111'); for (let i = 0; i < 5; i++) poly('#fff', [[14 + i * 9, 42], [18 + i * 9, 50], [22 + i * 9, 42]]); poly('#4e342e', [[22, 18], [32, 22], [42, 18], [32, 14]]); }
       return c;
@@ -447,8 +453,8 @@ const BaseView = (() => {
     hideBase(); S.bt = bt;
     bt.bld = fillScene(g, sim.buildings);
     bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6) };
-    bt.mat = { spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }) };
-    sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5 }); });
+    bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }) };
+    sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
     S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
   }
 
@@ -484,8 +490,8 @@ const BaseView = (() => {
   }
   // efek serangan ringan: bola kecil bersama yang diskalakan (tanpa partikel berat); maksimal 70 aktif
   function fxAdd(kind, x, y, z, o) {
-    const bt = S.bt; if (!bt || bt.fx.length >= 70) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
-    mesh.position.set(x, y, z); bt.g.add(mesh); bt.fx.push(Object.assign({ mesh, kind, t: 0, life: kind === 'blast' ? 0.5 : kind === 'dust' ? 0.7 : kind === 'arrow' ? 0.32 : 0.22 }, o || {}));
+    const bt = S.bt; if (!bt || bt.fx.length >= 70) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl, flame: bt.geo.sp, flame2: bt.geo.sp, fire: bt.geo.du }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
+    mesh.position.set(x, y, z); bt.g.add(mesh); bt.fx.push(Object.assign({ mesh, kind, t: 0, life: kind === 'blast' ? 0.5 : kind === 'dust' ? 0.7 : kind === 'arrow' ? 0.32 : kind === 'fire' ? 0.75 : kind === 'flame' || kind === 'flame2' ? 0.34 : 0.22 }, o || {}));
   }
   function arrow(fx, fy, fz, tx, ty, tz, life) { fxAdd('arrow', fx, fy, fz, { fx, fy, fz, tx, ty, tz, life, arc: 0.5 }); }
   function fxUpdate(dt) {
@@ -494,6 +500,8 @@ const BaseView = (() => {
       if (k >= 1) { bt.g.remove(m); bt.fx.splice(i, 1); if (f.kind === 'arrow') { fxAdd('spark', f.tx, f.ty, f.tz); snd('land', f.tx, f.tz, 0.5); } continue; }
       if (f.kind === 'spark') { const s = Math.sin(k * Math.PI) * 1.1 + 0.05; m.scale.set(s, s, s); }
       else if (f.kind === 'dust') { const s = (0.5 + k) * (1 - k * k); m.scale.set(s, s, s); m.position.y += dt * 0.9; }
+      else if (f.kind === 'flame' || f.kind === 'flame2') { m.position.set(f.fx + (f.tx - f.fx) * k, f.fy + (f.ty - f.fy) * k + k * 0.25, f.fz + (f.tz - f.fz) * k); const s = (0.35 + k * 0.9) * (1 - k * 0.85); m.scale.set(s, s, s); }
+      else if (f.kind === 'fire') { const s = (0.4 + Math.sin(k * 3.14) * 0.9) * (1 - k * 0.5); m.scale.set(s, s * 1.4, s); m.position.y = f.y0 + k * 0.7; }
       else if (f.kind === 'blast') { const s = (0.3 + k * 3.2) * (1 - k); m.scale.set(s, s, s); }
       else { m.position.set(f.fx + (f.tx - f.fx) * k, f.fy + (f.ty - f.fy) * k + Math.sin(k * Math.PI) * f.arc, f.fz + (f.tz - f.fz) * k); if (m.lookAt) m.lookAt(f.tx, f.ty, f.tz); }
     }
@@ -531,11 +539,17 @@ const BaseView = (() => {
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
       g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
       g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? ua[5] : lerpAng(o.yaw, ua[5], Math.min(1, dt * 10)); g.rotation.y = o.yaw; o.lx = x; o.lz = z; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
+      if (o.tp.tip) { const fl = 1 + Math.sin(bt.t * 25 + o.sp * 9) * 0.25; o.tp.tip.scale.set(fl, 1 + (fl - 1) * 1.5, fl); }
       const v = o.tp.v; if (v) { const s = mv ? Math.sin(o.ph) * 0.7 : 0; v.legL.rotation.x = s; v.legR.rotation.x = -s; v.armL.rotation.x = -s * 0.8; v.armR.rotation.x = atk ? -1.2 + Math.sin(o.ph * 1.4) * 0.5 : s * 0.8; }
       else { o.tp.body.position.y = mv ? Math.abs(Math.sin(o.ph)) * 0.07 : 0; o.tp.body.rotation.x = atk ? 0.12 + Math.sin(o.ph * 1.6) * 0.1 : 0; o.tp.head.rotation.x = atk ? Math.sin(o.ph * 1.6) * 0.25 : 0; }
       if (atk && ua[7] >= 0 && bt.bld[ua[7]]) {                                   // efek serangan: percikan (jarak dekat) / panah (jarak jauh)
         o.sp -= dt; const q = bt.bld[ua[7]].q, tx = q.x + q.s / 2, tz = q.y + q.s / 2;
-        if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6); o.sp = 0.6; } }
+        if (o.sp <= 0 && o.flame) {                                      // semburan api + api membara di bangunan sekitar sasaran
+          const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+          for (let n = 0; n < 3; n++) fxAdd(n % 2 ? 'flame' : 'flame2', x + ux * 0.6, 0.85, z + uz * 0.6, { fx: x + ux * 0.6, fy: 0.85, fz: z + uz * 0.6, tx: tx + (Math.random() - 0.5) * 1.2, ty: 0.7 + Math.random() * 0.6, tz: tz + (Math.random() - 0.5) * 1.2, life: 0.28 + Math.random() * 0.12 });
+          o.fr = (o.fr || 0) + 1; if (o.fr % 3 === 1) { const R = cfg.TROOPS.flame.splash; bt.bld.forEach((B2) => { const q2 = B2.q, cx2 = q2.x + q2.s / 2, cz2 = q2.y + q2.s / 2; if (B2.dead === undefined && Math.hypot(cx2 - tx, cz2 - tz) <= R + q2.s / 2 && q2.type !== 'trap') fxAdd('fire', cx2 + (Math.random() - 0.5) * q2.s * 0.7, 0.5, cz2 + (Math.random() - 0.5) * q2.s * 0.7, { y0: 0.5 + Math.random() * 0.5 }); }); snd('flame', x, z, 0.6); }
+          o.sp = 0.22;
+        } else if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6); o.sp = 0.6; } }
       }
       const f = Math.max(0, ua[3]) / o.u.max; o.bar.position.set(x, 1.7, z); o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
@@ -1000,5 +1014,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _ui: () => ui() };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _prep: (id) => prepBattle(id), _ui: () => ui() };
 })();

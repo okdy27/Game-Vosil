@@ -58,6 +58,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
   - Ekonomi: biaya level 1–3 semua bangunan ×2,5, Pondok TH2–10 mulai 2.500 kayu (×1,6/level); bangunan boleh naik Lv10 (pengumpul/gudang/kamp Lv15) dengan rumus (biaya ×1,45, HP ×1,2, produksi ×1,12 per level; Menara/Menara Api dps ×1,06); rampasan NPC −40%; batas jumlah bangunan naik untuk lahan baru (TH20 ±423 dari 576 petak). Tampilan model bangunan Lv4+ masih sama dengan Lv3. PERLU diuji main sungguhan lalu disetel ulang.
   - Pencuri: 🐗 Daging, 🦫 Kayu, 🦡 Batu (Kamp Lv2, 1 ruang). Tidak merusak bangunan; menyelinap ke pengumpul sejenis (cadangan Gudang → apa saja), ambil 120/120/60, lalu kabur lewat tepi lahan; mati di jalan = curian hilang; total curian maks 60% simpanan sasaran; melompati pagar. Frame `alive=2` = kabur.
   - Halaman pilih pasukan: tombol 🪖 membuka halaman penuh (jumlah dibawa per jenis, statistik, cara menyerang); panel latihan lewat tombol "Latih pasukan". Server menerima `use` (subset pasukan) pada attack/attackP; tanpa `use` = semua pasukan.
+- **Build 20261205p:** halaman pilih pasukan dibuat minimalis & bisa digulir (daftar vertikal + panel info cara menyerang di kanan); tombol "① Pilih pasukan perang · n" dan "② Serang Base" kini di sisi kiri layar (di bawah baris bahan).
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

@@ -36,6 +36,14 @@ const BaseView = (() => {
     return { part, C: (a, b, h, n) => new T.CylinderGeometry(a, b, h, n || 8), B: (w, h, d) => new T.BoxGeometry(w, h, d), K: (r, h, n) => new T.ConeGeometry(r, h, n || 8), SP: (r) => new T.SphereGeometry(r, 10, 8), TOR: (r, t) => new T.TorusGeometry(r, t, 6, 20), DO: (r) => new T.DodecahedronGeometry(r) };
   }
   function fire(M, g, x, z, k) { const { part, K, DO } = M; k = k || 1; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; part(DO(0.1 * k), COL.stoneD, x + Math.sin(a) * 0.26 * k, 0.07 * k, z + Math.cos(a) * 0.26 * k); } part(K(0.14 * k, 0.42 * k, 5), COL.fire, x, 0.25 * k, z, { basic: true }); part(K(0.09 * k, 0.3 * k, 5), COL.flame, x + 0.04 * k, 0.28 * k, z, { basic: true }); part(K(0.16 * k, 0.04, 8), 0x2b2118, x, 0.02, z, { nj: true }); }
+  // tanda tingkat bangunan Lv4+: panji di sudut depan; warna = tingkat (perunggu 4-6, perak 7-9, emas 10-12, ungu 13-15), jumlah bintik di puncak = urutan dalam tingkat
+  function tierMark(M, size, lv) {
+    const { part, C, B, SP } = M, tier = Math.min(3, Math.floor((lv - 4) / 3)), col = [0xcd7f32, 0xcfd8dc, 0xffc107, 0xab47bc][tier], pips = ((lv - 4) % 3) + 1, h = size / 2 - 0.18, x = h, z = h, top = Math.min(2.6, 1.3 + size * 0.25);
+    part(C(0.035, 0.04, top, 6), COL.woodD, x, top / 2, z, { nj: true });
+    part(B(0.5, 0.3, 0.03), col, x - 0.27, top - 0.2, z, { nj: true });
+    for (let i = 0; i < pips; i++) part(SP(0.06), col, x, top + 0.07 + i * 0.13, z, { nj: true, basic: tier >= 2 });
+    if (tier >= 3) part(SP(0.1), 0xe1bee7, x, top + 0.1 + pips * 0.13, z, { basic: true, an: 'sp' });
+  }
   // hiasan Pondok Utama TH4..TH10: tiap level menambah sedikit detail; obor menyala & kristal berputar (animasi ringan)
   function hallEx(M, lv) {
     const { part, C, B, K, SP, TOR } = M, torch = (x, z) => { part(C(0.04, 0.05, 1.0, 6), COL.woodD, x, 0.5, z); part(K(0.11, 0.3, 5), COL.fire, x, 1.15, z, { basic: true, an: 'fl' }); };
@@ -206,7 +214,7 @@ const BaseView = (() => {
     const mkM = (grp) => Object.assign({}, M, { part: (geo, c, x, y, z, o) => { o = o || {}; const m = new T.Mesh(geo, o.basic ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: o.nj ? c : jc(c, 0.12) })); m.position.set(x, y, z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); if (o.an) { m.userData.an = o.an; m.userData.y0 = y; m.userData.ph = Math.random() * 6; } if (!o.basic) { m.castShadow = true; m.receiveShadow = true; } grp.add(m); return m; } });
     seed = 777 + type.length * 31;
     const MM = mkM(g);
-    if (lv < 1) scaffold(MM, g, s); else { BUILD[type](MM, g, lv, cn || {}, r); if (type === 'store') g.scale.set(0.72, 0.72, 0.72); else if (type === 'wood') g.scale.set(0.56, 0.56, 0.56); }
+    if (lv < 1) scaffold(MM, g, s); else { BUILD[type](MM, g, lv, cn || {}, r); if (lv >= 4 && type !== 'wall' && type !== 'trap' && type !== 'hall') tierMark(MM, cfg.BUILDINGS[type].size, lv); if (type === 'store') g.scale.set(0.72, 0.72, 0.72); else if (type === 'wood') g.scale.set(0.56, 0.56, 0.56); }
     g.position.set(s / 2, 0, s / 2); w.add(g); return w;
   }
 

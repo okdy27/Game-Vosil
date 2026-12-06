@@ -675,6 +675,8 @@
     .pkRow { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 12px; background: #46301d; border: 2px solid transparent; } .pkRow.focus { border-color: #ffb300; } .pkRow.off { opacity: .5; }
     .pkRow canvas { width: 36px; height: 36px; border-radius: 9px; background: rgba(255,255,255,.08); flex: none; } .pkRow .pkMid { flex: 1; min-width: 0; } .pkRow .pkNm { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pkRow .pkOw { font-size: 11px; opacity: .8; }
     .pkRow .pkQty { display: flex; align-items: center; gap: 6px; } .pkRow .pkQty button { width: 34px; padding: 5px 0; font-size: 17px; } .pkRow .pkQty b { min-width: 26px; text-align: center; font-size: 16px; }
+    #basePage.panel #bvBar, #basePage.panel #bvHint { display: none; }
+    #bvWar, #bvArmy, #bvClan, #bvPlayers { touch-action: pan-y; overscroll-behavior: contain; }
     #bvSide { position: absolute; left: calc(var(--sl, 0px) + 8px); top: calc(var(--st, 0px) + 100px); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; } #bvSide > * { pointer-events: auto; }
     #bvSide button { border: 0; border-radius: 14px; padding: 8px 12px; font: inherit; font-weight: 800; font-size: clamp(11px, 3vh, 14px); background: rgba(0,0,0,.6); color: #fff3e0; cursor: pointer; text-align: left; border-left: 4px solid #ffb300; } #bvSide button#bvWarBtn { border-left-color: #e53935; } #bvSide button.on { background: #ffb300; color: #3e2723; } #bvSide button.hidden { display: none; }
     #bvPick .pkFoot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } #bvPick .pkFoot .sp { flex: 1; }
@@ -1095,12 +1097,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261205p"></script>
-  <script src="audio.js?v=20261205p"></script>
-  <script src="wallet.js?v=20261205p"></script>
-  <script src="arena-client.js?v=20261205p"></script>
-  <script src="base.js?v=20261205p"></script>
-  <script src="survival.js?v=20261205p"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205p</div>
+  <script src="lang.js?v=20261205q"></script>
+  <script src="audio.js?v=20261205q"></script>
+  <script src="wallet.js?v=20261205q"></script>
+  <script src="arena-client.js?v=20261205q"></script>
+  <script src="base.js?v=20261205q"></script>
+  <script src="survival.js?v=20261205q"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205q</div>
 </body>
 </html>

@@ -59,6 +59,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
   - Pencuri: 🐗 Daging, 🦫 Kayu, 🦡 Batu (Kamp Lv2, 1 ruang). Tidak merusak bangunan; menyelinap ke pengumpul sejenis (cadangan Gudang → apa saja), ambil 120/120/60, lalu kabur lewat tepi lahan; mati di jalan = curian hilang; total curian maks 60% simpanan sasaran; melompati pagar. Frame `alive=2` = kabur.
   - Halaman pilih pasukan: tombol 🪖 membuka halaman penuh (jumlah dibawa per jenis, statistik, cara menyerang); panel latihan lewat tombol "Latih pasukan". Server menerima `use` (subset pasukan) pada attack/attackP; tanpa `use` = semua pasukan.
 - **Build 20261205p:** halaman pilih pasukan dibuat minimalis & bisa digulir (daftar vertikal + panel info cara menyerang di kanan); tombol "① Pilih pasukan perang · n" dan "② Serang Base" kini di sisi kiri layar (di bawah baris bahan).
+- **Build 20261205q:** saat panel (Serang Base/Pasukan/Suku/Pemain) terbuka, bar bangunan bawah & petunjuk disembunyikan (layar HP landscape sempit); geser-gulir cadangan lewat sentuhan (`dragScroll`) untuk WebView mini app World yang tidak menggulir sendiri.
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

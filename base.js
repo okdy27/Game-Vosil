@@ -922,6 +922,14 @@ const BaseView = (() => {
     (c.log || []).slice(0, 5).forEach((e) => root.appendChild(clEl('div', 'bvNote', '• ' + tr('cl_ev_' + e.k, { a: e.a || '', n: e.n || 0, i: e.ty && cfg.TROOPS[e.ty] ? cfg.TROOPS[e.ty].icon : '' }))));
     root.appendChild(clBtn(tr('cl_leave'), () => { if (typeof confirm !== 'function' || confirm(tr('cl_confirm_leave'))) clanCall({ a: 'leave' }); }));
   }
+  // geser-gulir cadangan lewat sentuhan (WebView mini app kadang tidak menggulir sendiri): jari menggeser = isi panel ikut bergulir; ketukan biasa tetap menekan tombol
+  function dragScroll(el) {
+    if (!el || !el.addEventListener) return; let y0 = 0, s0 = 0, id = -1, moved = false;
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; id = e.pointerId; y0 = e.clientY; s0 = el.scrollTop; moved = false; });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const dy = e.clientY - y0; if (!moved && Math.abs(dy) > 8) moved = true; if (moved) el.scrollTop = s0 - dy; });
+    const end = (e) => { if (e.pointerId === id) id = -1; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  }
   // ---------- halaman pilih pasukan perang ----------
   const armyUse = () => { const a = S.b ? S.b.army || {} : {}, o = {}; cfg.TROOP_ORDER.forEach((k) => { const have = a[k] || 0, w = S.use && S.use[k] !== undefined ? S.use[k] : have, n = Math.max(0, Math.min(have, Math.floor(w) || 0)); if (n) o[k] = n; }); return o; };
   const useCount = (o) => Object.keys(o).reduce((s, k) => s + o[k], 0);
@@ -990,7 +998,7 @@ const BaseView = (() => {
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
     const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn);
-    if (S.plOpen && (held || it || S.bt)) S.plOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
+    if (S.plOpen && (held || it || S.bt)) S.plOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('basePage').classList.toggle('panel', !!(warOn || armyOn || S.clOpen || S.plOpen)); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
     let info = '';
     if (held) {
       const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
@@ -1077,6 +1085,7 @@ const BaseView = (() => {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
     S.on = true; bgm('base'); wire(); S.camReset(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
+  ['pkList', 'pkInfo', 'bvWar', 'bvArmy', 'bvClan', 'bvPlayers'].forEach((id) => { try { dragScroll($(id)); } catch (e) { /* abaikan */ } });
   function close() { try { openGuide(false); exitBattle(false); } catch (e) { /* abaikan */ } S.on = false; bgm('off'); clearInterval(S.tm); clearInterval(S.clTm); S.clOpen = false; S.plOpen = false; if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D
   async function peek() {

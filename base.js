@@ -1085,6 +1085,15 @@ const BaseView = (() => {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
     S.on = true; bgm('base'); wire(); S.camReset(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
+  // tombol Kembali HP: tutup halaman/panel yang terbuka dulu; di basis tanpa panel = kembali ke menu (bukan keluar dari game)
+  (window.VosilBack = window.VosilBack || { handlers: [] }).handlers.push(() => {
+    if (!S.on) return false;
+    if (S.bt) { if (S.bt.prep) { exitBattle(true); return true; } return true; }          // saat perang berjalan, usapan tidak melakukan apa pun
+    if (S.guideOpen) { openGuide(false); return true; }
+    if (S.trOpen || S.warOpen || S.armyOpen || S.clOpen || S.plOpen) { S.trOpen = S.warOpen = S.armyOpen = S.clOpen = S.plOpen = false; ui(); return true; }
+    if (S.held) { cancel(); return true; }
+    const bk = $('bpBack'); if (bk && bk.click) { bk.click(); return true; } return false;
+  });
   ['pkList', 'pkInfo', 'bvWar', 'bvArmy', 'bvClan', 'bvPlayers'].forEach((id) => { try { dragScroll($(id)); } catch (e) { /* abaikan */ } });
   function close() { try { openGuide(false); exitBattle(false); } catch (e) { /* abaikan */ } S.on = false; bgm('off'); clearInterval(S.tm); clearInterval(S.clTm); S.clOpen = false; S.plOpen = false; if (S.held) cancel(); if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; } }
   // jumlah produsen siap panen (untuk lencana di kartu mode); tidak perlu membuka 3D

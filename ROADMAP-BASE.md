@@ -61,6 +61,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - **Build 20261205p:** halaman pilih pasukan dibuat minimalis & bisa digulir (daftar vertikal + panel info cara menyerang di kanan); tombol "① Pilih pasukan perang · n" dan "② Serang Base" kini di sisi kiri layar (di bawah baris bahan).
 - **Build 20261205q:** saat panel (Serang Base/Pasukan/Suku/Pemain) terbuka, bar bangunan bawah & petunjuk disembunyikan (layar HP landscape sempit); geser-gulir cadangan lewat sentuhan (`dragScroll`) untuk WebView mini app World yang tidak menggulir sendiri.
 - **Build 20261205r:** Serang Base = halaman penuh (teks tidak terpotong, daftar NPC 2 kolom, bisa digulir). Pelindung tombol Kembali HP (`backguard.js`): usapan/kembali pertama = peringatan, kembali kedua dalam 2,5 dtk = keluar; bila panel/halaman terbuka, Kembali menutupnya dulu; di basis tanpa panel = kembali ke menu; saat perang berjalan diabaikan.
+- **Build 20261205s (perbaikan):** semua tombol di panel/halaman tidak bisa diketuk karena kelas CSS `panel` yang saya tambahkan ke #basePage bentrok dengan `.panel` lama (pointer-events:none). Diganti `pnOpen`. Diverifikasi dengan Chromium + sentuhan (Playwright, tanpa 3D). PELAJARAN: nama kelas baru jangan umum (`panel`); uji UI dengan browser sungguhan, bukan hanya stub.
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

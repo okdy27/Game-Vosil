@@ -477,7 +477,28 @@ const BaseView = (() => {
     if (!sim || !dispatch(id === 'player' ? { a: 'attackP', pts, seed, use } : { a: 'attack', npc: id, pts, seed, use })) return;
     S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep'); enterBattle(sim);
   }
-  function portrait(t) {                                            // gambar wajah pasukan (canvas kecil, tanpa file gambar)
+  // Gambar karakter: bila file img/troops/<id>.png ada, dipakai; bila tidak ada, dipakai gambar bawaan (canvas) di bawah.
+  const PIMG = {};
+  function paintPortrait(c, im) {
+    try {
+      c.width = c.height = 128; const x = c.getContext('2d'); if (!x) return; const s = Math.max(128 / im.width, 128 / im.height), w = im.width * s, h = im.height * s;
+      x.save(); x.beginPath(); if (x.roundRect) x.roundRect(0, 0, 128, 128, 26); else x.rect(0, 0, 128, 128); x.clip(); x.drawImage(im, (128 - w) / 2, (128 - h) / 2, w, h); x.restore();
+    } catch (e) { /* abaikan */ }
+  }
+  function portrait(t) {
+    const c = portraitDraw(t); if (!c || typeof Image === 'undefined') return c;
+    const E = PIMG[t] || (PIMG[t] = { st: 'new', cvs: [] });
+    if (E.st === 'ok') paintPortrait(c, E.img);
+    else if (E.st === 'load') { if (E.cvs.length < 30) E.cvs.push(c); }
+    else if (E.st === 'new') {
+      E.st = 'load'; E.cvs.push(c); const im = new Image();
+      im.onload = () => { E.st = 'ok'; E.img = im; E.cvs.forEach((q) => paintPortrait(q, im)); E.cvs = []; if (S.on) { try { ui(); } catch (e) { /* abaikan */ } } };
+      im.onerror = () => { E.st = 'bad'; E.cvs = []; };
+      im.src = 'img/troops/' + t + '.png?v=' + V;
+    }
+    return c;
+  }
+  function portraitDraw(t) {                                        // gambar wajah bawaan (canvas kecil, tanpa file gambar)
     try {
       const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); if (!x || !x.arc) return null;
       const dot = (px, py, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }, poly = (col, pts) => { x.fillStyle = col; x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach((p) => x.lineTo(p[0], p[1])); x.fill(); };

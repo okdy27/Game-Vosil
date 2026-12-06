@@ -6,9 +6,9 @@ const BaseView = (() => {
   const V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
   const $ = (id) => document.getElementById(id);
   const tr = (k, p) => { try { return L.t(k, p); } catch (e) { return k; } };
-  const ICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', wall: '🚧', camp: '⛺', trap: '🕳️' };
+  const ICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', fire: '🔥', wall: '🚧', camp: '⛺', trap: '🕳️' };
   const RICON = { meat: '🍖', wood: '🪵', stone: '🪨' };
-  const ORDER = ['meat', 'wood', 'stone', 'store', 'tower', 'wall', 'camp', 'trap'];
+  const ORDER = ['meat', 'wood', 'stone', 'store', 'tower', 'fire', 'wall', 'camp', 'trap'];
   const LS = 'vosil_base_v2';
   const devId = () => { let a = ''; try { a = localStorage.getItem('vosil_did') || ''; } catch (e) { /* abaikan */ } if (!/^[a-f0-9]{24}$/.test(a)) { a = ''; for (let i = 0; i < 24; i++) a += Math.floor(Math.random() * 16).toString(16); try { localStorage.setItem('vosil_did', a); } catch (e) { /* abaikan */ } } return a; };
 
@@ -134,6 +134,17 @@ const BaseView = (() => {
       part(C(0.025, 0.025, 1.0, 4), COL.woodD, 0.9, 0.35, 0.9, { rz: 0.5 }); part(SP(0.1), COL.bone, -0.8, 0.12, 0.85);
       if (lv >= 2) { [-1, 1].forEach((s) => part(B(1.4, 0.4, 0.05), COL.woodL, 0, 2.75, s * 0.66)); part(B(1.9, 0.14, 1.9), COL.stone, 0, 0.07, 0); }
       if (lv >= 3) { part(B(1.6, 0.1, 1.6), COL.wood, 0, 2.2, 0); part(C(0.025, 0.025, 0.6, 4), COL.woodD, -0.6, 3.75, -0.6); part(B(0.3, 0.18, 0.02), COL.gold, -0.45, 3.95, -0.6, { nj: true }); }
+    },
+    fire(M, g, lv) {                                                  // Menara Api: menara batu dengan mangkuk api menyala
+      const { part, C, B, K, TOR } = M;
+      part(B(1.5, 0.14, 1.5), COL.stoneD, 0, 0.07, 0);
+      part(C(0.5, 0.72, 2.0, 8), COL.stone, 0, 1.1, 0); part(C(0.78, 0.55, 0.22, 8), COL.stoneD, 0, 2.2, 0);
+      part(TOR(0.7, 0.07), COL.stoneD, 0, 1.2, 0, { rx: Math.PI / 2, nj: true });
+      part(C(0.66, 0.4, 0.34, 10), COL.hideD, 0, 2.45, 0);
+      part(K(0.38, 0.9, 6), COL.fire, 0, 3.0, 0, { basic: true, an: 'fl' }); part(K(0.2, 0.7, 6), COL.flame, 0, 3.0, 0, { basic: true, an: 'fl' });
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; part(B(0.12, 0.34, 0.12), COL.bone, Math.sin(a) * 0.62, 2.65, Math.cos(a) * 0.62, { ry: a }); }
+      if (lv >= 2) [-1, 1].forEach((s) => part(K(0.13, 0.36, 5), COL.fire, s * 0.7, 0.6, 0.7, { basic: true, an: 'fl' }));
+      if (lv >= 3) { part(TOR(0.9, 0.05), COL.gold, 0, 2.75, 0, { rx: Math.PI / 2, nj: true }); part(K(0.12, 0.5, 5), COL.red, 0, 3.95, 0, { basic: true, an: 'fl' }); }
     },
     wall(M, g, lv, cn, r) {
       // pagar menyambung otomatis dengan pagar tetangga (lurus, siku, T, persimpangan); tiang tengah menutup sambungan
@@ -471,7 +482,7 @@ const BaseView = (() => {
   }
 
   // ---------- panduan membangun basis ----------
-  const GICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', wall: '🧱', camp: '⛺', trap: '🕸️' };
+  const GICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', fire: '🔥', wall: '🧱', camp: '⛺', trap: '🕸️' };
   function renderGuide() {
     const root = $('bvGuideBody'), lg = (() => { try { return L.lang || ''; } catch (e) { return ''; } })(); if (root.dataset.l === lg && root.firstChild) return; root.innerHTML = ''; root.dataset.l = lg;
     const h = (t) => { const e = document.createElement('h4'); e.textContent = t; root.appendChild(e); }, p = (t) => { const e = document.createElement('p'); e.textContent = t; root.appendChild(e); }, li = (arr) => { const u = document.createElement('ol'); arr.forEach((t) => { const e = document.createElement('li'); e.textContent = t; u.appendChild(e); }); root.appendChild(u); };
@@ -479,7 +490,7 @@ const BaseView = (() => {
     h(tr('gd_h1')); li([1, 2, 3, 4, 5, 6, 7].map((i) => tr('gd_s' + i)));
     h(tr('gd_h2')); p(tr('gd_unlock_intro'));
     const t = document.createElement('div'); t.className = 'gdTab';
-    ['meat', 'wood', 'stone', 'store', 'tower', 'wall', 'camp', 'trap'].forEach((k) => {
+    ['meat', 'wood', 'stone', 'store', 'tower', 'fire', 'wall', 'camp', 'trap'].forEach((k) => {
       const open = (cfg.LIMITS[k] || []).findIndex((v) => v > 0) + 1, lim = (cfg.LIMITS[k] || []).map((v, i) => 'Lv' + (i + 1) + ': ' + v).join(' · '), r = document.createElement('div'); r.className = 'gdRow' + (open > 1 ? ' lk' : '');
       row(r, GICON[k] + ' ' + tr('bd_' + k), open > 1 ? '🔒 ' + tr('gd_open_at', { n: open }) : '✅ ' + tr('gd_open_now'), tr('gd_limit') + ' ' + lim); t.appendChild(r);
     });
@@ -542,7 +553,7 @@ const BaseView = (() => {
     if (bt.ended && !bt.done) { bt.hold += dt; if (bt.hold >= (bt.sim.result.pct >= 1 ? 1.6 : 0.8)) { bt.done = true; showResult(); } }      // tahan sebentar: bangunan terakhir runtuh & pasukan berhenti dulu, baru bintang muncul
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
-    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
+    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; if (q && u) { const p = u.tp.g.position; if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
     fxUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
@@ -936,7 +947,7 @@ const BaseView = (() => {
       $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv);
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
-      else if (L && B.kind === 'def') { const nx = it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null, f = (v) => String(Math.round(v * 10) / 10); info = it.type === 'trap' ? tr('bv_spec_trap', { a: f(L.area), d: L.dmg, s: f(L.stun), n: nx ? ' → ' + f(nx.area) : '' }) : tr('bv_spec_def', { r: f(L.range), n: nx ? ' → ' + f(nx.range) : '', d: L.dps, h: L.hp }); }
+      else if (L && B.kind === 'def') { const nx = it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null, f = (v) => String(Math.round(v * 10) / 10); info = it.type === 'trap' ? tr('bv_spec_trap', { a: f(L.area), d: L.dmg, s: f(L.stun), n: nx ? ' → ' + f(nx.area) : '' }) : tr(L.splash ? 'bv_spec_fire' : 'bv_spec_def', { r: f(L.range), n: nx ? ' → ' + f(nx.range) : '', d: L.dps, h: L.hp, a: f(L.splash || 0) }); }
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
       hide('bvTrain', !(it.type === 'camp' && it.lv > 0)); hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;

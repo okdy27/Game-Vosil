@@ -11,7 +11,7 @@ export const HALL_MAX = 10;
 export const LIMITS = {
   hall: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   meat: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], wood: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], stone: [0, 2, 3, 4, 4, 5, 5, 6, 6, 7],
-  store: [1, 2, 3, 3, 4, 4, 5, 5, 6, 6], tower: [1, 2, 4, 5, 6, 6, 7, 7, 8, 8], wall: [10, 25, 50, 60, 70, 80, 90, 100, 110, 120], camp: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], trap: [0, 2, 4, 5, 6, 7, 8, 9, 10, 10],
+  store: [1, 2, 3, 3, 4, 4, 5, 5, 6, 6], fire: [0, 0, 1, 1, 2, 2, 2, 3, 3, 3], tower: [1, 2, 4, 5, 6, 6, 7, 7, 8, 8], wall: [10, 25, 50, 60, 70, 80, 90, 100, 110, 120], camp: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], trap: [0, 2, 4, 5, 6, 7, 8, 9, 10, 10],
 };
 
 // cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
@@ -48,6 +48,11 @@ export const BUILDINGS = {
     { cost: { wood: 200, stone: 0 }, time: 120, hp: 400, need: 1, dps: 9, range: 5 },
     { cost: { wood: 500, stone: 150 }, time: 1200, hp: 600, need: 2, dps: 13, range: 5.5 },
     { cost: { wood: 1100, stone: 500 }, time: 7200, hp: 900, need: 3, dps: 18, range: 6 },
+  ] },
+  fire: { name: 'Menara Api', size: 2, kind: 'def', lv: [
+    { cost: { wood: 700, stone: 350 }, time: 1800, hp: 450, need: 3, dps: 4, range: 4, splash: 1.0 },
+    { cost: { wood: 1400, stone: 800 }, time: 7200, hp: 650, need: 4, dps: 5.5, range: 4.5, splash: 1.1 },
+    { cost: { wood: 2600, stone: 1600 }, time: 14400, hp: 950, need: 5, dps: 7, range: 5, splash: 1.2 },
   ] },
   wall: { name: 'Pagar Kayu', size: 1, kind: 'def', lv: [
     { cost: { wood: 20 }, time: 0, hp: 120, need: 1 },

@@ -50,7 +50,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - **Penyesuaian 20261205i:** jangkauan Menara diturunkan (9/9.5/10 → 5/5.5/6 petak) karena terlalu kuat di TH1–10; garis jangkauan = putih putus-putus tipis. Tambahan: daftar pemain + kunjungan basis (hanya lihat, serangan tetap acak lewat Cari lawan).
 - **Paket B tahap 1: SELESAI build 20261205j** — Penombak Api 🔥 (Kamp Lv2, 2 slot, jangkauan 3, area api 1,6 petak = 50% ke bangunan sekitar, tertahan pagar) + animasi/suara api. Gudang diperkecil 3x3 → 2x2.
 - **Paket C tahap 1: SELESAI build 20261205k** — Pondok Utama TH1–10 (generator di base-config.js), TH2–TH10 = 24 jam per naik, biaya ~1,9x, HP ~1,4x, gudang ~1,75x per level; batas jumlah bangunan sampai TH10; hiasan visual TH4–TH10 (obor menyala, panji, cincin batu, tulang, cincin emas, obor sudut, kristal berputar). Penebang Kayu diperkecil (1x1). Bangunan lain masih maks Lv3. TH11+ (5 hari) & tampilan Epic TH20+ belum.
-- Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
+- **Paket B tahap 2: SELESAI build 20261205l** — bangunan baru Menara Api 🔥 (2x2, Lv1–3, buka di TH3: 1 buah, TH5: 2, TH8: 3). Serangan api: kena target + 50% dps ke pasukan dalam radius area (1,0/1,1/1,2 petak), jangkauan 4/4,5/5 petak (lebih pendek dari Menara Pemanah). Animasi semburan + api di tanah, mangkuk api menyala.
+- (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka
 - Batas 3× percepat VOS: dihitung per upgrade yang sedang berjalan, per hari, atau total?

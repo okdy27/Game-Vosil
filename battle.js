@@ -17,7 +17,7 @@ export const sideToPts = (side) => [[[10, EDGE.lo], [EDGE.hi, 10], [10, EDGE.hi]
 export function simulate(army, target, deploy, seed) {
   const npc = typeof target === 'string' ? npcById(target) : target; if (!npc) return null; const npcId = npc.id;
   const R = rng(seed >>> 0), dt = BATTLE.dt;
-  const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, stun: L.stun || 0, area: L.area || 2.0 }; });
+  const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, splash: L.splash || 0, stun: L.stun || 0, area: L.area || 2.0 }; });
   const U = []; let id = 0;
   const order = ['rex', 'trike', 'flame', 'raptor', 'hunter'].filter((k) => TROOPS[k]);
   const list = []; order.forEach((k) => { for (let i = 0; i < Math.max(0, Math.floor((army && army[k]) || 0)); i++) list.push(k); });
@@ -52,7 +52,7 @@ export function simulate(army, target, deploy, seed) {
     }
     for (const b of B) {
       if (!b.alive) continue;
-      if (b.type === 'tower') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, tg.id); if (tg.hp <= 0) tg.alive = false; } }
+      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, tg.id); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (Math.hypot(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
       else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < (b.range || 1.0)); if (hit.length) { b.alive = false; blasts.push(b.i); for (const u of U) if (u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < b.area) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
     }
     t += dt; tick++; if (tick % BATTLE.frameEvery === 0) snap();

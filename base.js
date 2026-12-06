@@ -222,33 +222,43 @@ const BaseView = (() => {
       S.scene.add(new T.HemisphereLight(0xdff3ff, 0x4d6b3a, 0.75));
       const dl = new T.DirectionalLight(0xfff0cf, 0.85); dl.position.set(-2, 26, 22); dl.target.position.set(10, 0, 10); dl.castShadow = true; dl.shadow.mapSize.set(1024, 1024);
       const sc = dl.shadow.camera; sc.left = -17; sc.right = 17; sc.top = 17; sc.bottom = -17; sc.near = 1; sc.far = 80; dl.shadow.bias = -0.0006; S.scene.add(dl); S.scene.add(dl.target);
+      S.dl = dl; buildLand();
+      S.world = new T.Group(); S.scene.add(S.world);
+      S.selG = new T.Mesh(new T.BoxGeometry(1, 0.1, 1), new T.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.5, depthWrite: false })); S.selG.visible = false; S.scene.add(S.selG);
+      return true;
+    } catch (e) { S.fail = true; S.r = null; S.err3d = String(e && e.stack || e).slice(0, 400); try { $('bvHint').textContent = tr('bv_no3d'); } catch (x) { /* abaikan */ } return false; }
+  }
+  // tanah basis: dibuat ulang bila ukuran lahan berubah (naik level Pondok Utama / melihat basis lawan yang ukurannya lain)
+  function buildLand() {
+    const T = S.T; if (S.land) { S.scene.remove(S.land); disposeGroup(S.land); } S.land = new T.Group(); S.scene.add(S.land); S.landN = cfg.GRID.w;
+    const vis = S.gridG ? S.gridG.visible : false;
       const W = cfg.GRID.w, H = cfg.GRID.h;
       const cvs = document.createElement('canvas'); cvs.width = cvs.height = 512; const g = cvs.getContext('2d');
       g.fillStyle = '#6aa557'; g.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 420; i++) { const x = rnd() * 512, y = rnd() * 512, r = 6 + rnd() * 22; g.fillStyle = ['rgba(90,150,70,.35)', 'rgba(125,180,90,.3)', 'rgba(70,125,60,.3)', 'rgba(150,170,90,.22)'][i % 4]; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); }
       for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(40,90,40,.25)'; g.fillRect(rnd() * 512, rnd() * 512, 1.5, 3); }
-      const tex = new T.CanvasTexture(cvs), ground = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true; S.scene.add(ground);
-      const edge = new T.Mesh(new T.PlaneGeometry(W + 40, H + 40), new T.MeshLambertMaterial({ color: 0x4c7d43 })); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.04, H / 2); edge.receiveShadow = true; S.scene.add(edge);
+      const tex = new T.CanvasTexture(cvs), ground = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true; S.land.add(ground);
+      const edge = new T.Mesh(new T.PlaneGeometry(W + 60, H + 60), new T.MeshLambertMaterial({ color: 0x4c7d43 })); edge.rotation.x = -Math.PI / 2; edge.position.set(W / 2, -0.04, H / 2); edge.receiveShadow = true; S.land.add(edge);
       const gl = document.createElement('canvas'); gl.width = gl.height = 512; const gg = gl.getContext('2d'); gg.strokeStyle = 'rgba(255,255,255,.35)'; gg.lineWidth = 1.5;
       for (let i = 0; i <= W; i++) { gg.beginPath(); gg.moveTo(i * 512 / W, 0); gg.lineTo(i * 512 / W, 512); gg.stroke(); gg.beginPath(); gg.moveTo(0, i * 512 / H); gg.lineTo(512, i * 512 / H); gg.stroke(); }
-      S.gridG = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: new T.CanvasTexture(gl), transparent: true, depthWrite: false })); S.gridG.rotation.x = -Math.PI / 2; S.gridG.position.set(W / 2, 0.02, H / 2); S.gridG.visible = false; S.scene.add(S.gridG);
-      decor();
-      S.world = new T.Group(); S.scene.add(S.world);
-      S.selG = new T.Mesh(new T.BoxGeometry(1, 0.1, 1), new T.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.5, depthWrite: false })); S.selG.visible = false; S.scene.add(S.selG);
-      return true;
-    } catch (e) { S.fail = true; S.r = null; try { $('bvHint').textContent = tr('bv_no3d'); } catch (x) { /* abaikan */ } return false; }
+      S.gridG = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: new T.CanvasTexture(gl), transparent: true, depthWrite: false })); S.gridG.rotation.x = -Math.PI / 2; S.gridG.position.set(W / 2, 0.02, H / 2); S.gridG.visible = false; S.land.add(S.gridG);
+      decor(S.land);
+    if (S.gridG) S.gridG.visible = vis;
+    if (S.dl) { const cx = W / 2, cz = H / 2, e = W * 0.85; S.dl.position.set(cx - 12, 26, cz + 12); S.dl.target.position.set(cx, 0, cz); const sc = S.dl.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; if (sc.updateProjectionMatrix) sc.updateProjectionMatrix(); }
   }
-  function decor() {                                               // pohon, semak, batu di sekeliling lahan (hiasan, tidak bisa disentuh)
+  function landFor(n) { cfg.useGrid(n); if (S.scene && S.landN !== n) buildLand(); }
+  function ownLand() { if (S.b) landFor(cfg.gridFor(logic.hallLv(S.b))); }
+  function decor(into) {                                               // pohon, semak, batu di sekeliling lahan (hiasan, tidak bisa disentuh)
     const T = S.T, M = mk(null), W = cfg.GRID.w, H = cfg.GRID.h; seed = 4242;
     const grp = new T.Group(); const P = (geo, c, x, y, z, o) => { const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); if (o && o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); m.castShadow = true; m.receiveShadow = true; grp.add(m); return m; };
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 70 + (W - 20) * 6; i++) {
       const side = i % 4, d = 1.2 + rnd() * 7, u = rnd() * (side % 2 ? H : W) + (rnd() - 0.5) * 4;
       const x = side === 0 ? u : side === 1 ? W + d : side === 2 ? u : -d, z = side === 0 ? -d : side === 1 ? u : side === 2 ? H + d : u, k = 0.8 + rnd() * 0.8;
       if (i % 7 === 6) { P(M.DO(0.5 * k), jc(0x8a9096, 0.2), x, 0.3 * k, z, { s: [1, 0.7, 0.9] }); continue; }
       if (i % 7 === 5) { P(M.SP(0.45 * k), jc(0x5a8f48, 0.3), x, 0.3 * k, z, { s: [1, 0.7, 1] }); continue; }
       P(M.C(0.14 * k, 0.2 * k, 1.1 * k, 7), COL.woodD, x, 0.55 * k, z); P(M.K(0.95 * k, 1.6 * k, 8), jc(0x3f7a3a, 0.25), x, 1.7 * k, z); P(M.K(0.7 * k, 1.2 * k, 8), jc(0x4d8f45, 0.25), x, 2.4 * k, z);
     }
-    S.scene.add(grp);
+    (into || S.scene).add(grp);
   }
   function disposeGroup(g) { g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
 
@@ -436,7 +446,7 @@ const BaseView = (() => {
     if (!S.online) { say('bv_need_online'); return; } if (logic.armyCount(S.b) < 1) { say('bv_err_no_army'); return; }
     const T = S.T, sc = id === 'player' ? S.b.sc : null; if (id === 'player' && !(sc && sc.exp > now())) { say('bv_err_no_scout'); return; }
     const npc = sc ? { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 } : cfg.NPC_BASES.find((n) => n.id === id), g = new T.Group(), bt = { prep: true, id, npc, pts: [], flags: [], g };
-    hideBase(); S.warOpen = false; S.bt = bt; bgm('war'); $('bvBtRes').classList.add('hidden');
+    landFor(battle.gridOfItems(npc.items)); hideBase(); S.warOpen = false; S.bt = bt; bgm('war'); $('bvBtRes').classList.add('hidden');
     fillScene(g, npc.items.map((q) => ({ type: q.type, lv: q.lv, x: q.x, y: q.y, s: cfg.BUILDINGS[q.type].size, max: 1 })));
     const lo = battle.EDGE.lo, hi = battle.EDGE.hi, mat = new T.MeshBasicMaterial({ color: 0xffca28, transparent: true, opacity: 0.55 });
     [[(lo + hi) / 2, lo, hi - lo, 0.14], [(lo + hi) / 2, hi, hi - lo, 0.14], [lo, (lo + hi) / 2, 0.14, hi - lo], [hi, (lo + hi) / 2, 0.14, hi - lo]].forEach(([x, z, w, d]) => { const m = new T.Mesh(new T.BoxGeometry(w, 0.05, d), mat); m.position.set(x, 0.05, z); g.add(m); });
@@ -546,7 +556,7 @@ const BaseView = (() => {
     }
   }
   function exitBattle(rb) {
-    const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
+    const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; try { ownLand(); } catch (e) { /* abaikan */ } S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
     $('basePage').classList.remove('bt', 'prep', 'visit'); $('bvBtRes').classList.add('hidden'); $('bvBtCards').classList.remove('on'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
   }
   function starsAnim(n) {                                           // bintang keluar dari tengah layar lalu meluncur ke slotnya satu per satu
@@ -606,7 +616,7 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    S.marks = []; S.shov = []; S.anim = [];
+    ownLand(); S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
@@ -725,7 +735,7 @@ const BaseView = (() => {
       const st = $('bvStage'), r = st.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
       const V = S.vw, ek = Math.min(1, dt * 9); V.z += (V.tz - V.z) * ek; V.yaw += (V.tyaw - V.yaw) * ek; V.px += (V.tpx - V.px) * ek; V.pz += (V.tpz - V.pz) * ek;
-      const asp = w / h, HH = 12.5 / V.z, cx = cfg.GRID.w / 2 + V.px, cz = cfg.GRID.h / 2 + V.pz, a = Math.PI / 4 + S.rot * Math.PI / 2 + V.yaw;
+      const asp = w / h, HH = 12.5 * (cfg.GRID.w / 20) / V.z, cx = cfg.GRID.w / 2 + V.px, cz = cfg.GRID.h / 2 + V.pz, a = Math.PI / 4 + S.rot * Math.PI / 2 + V.yaw;
       S.cam.left = -HH * asp; S.cam.right = HH * asp; S.cam.top = HH; S.cam.bottom = -HH; S.cam.updateProjectionMatrix();
       const want = (S.held || S.armyOpen || S.warOpen || (S.b && S.b.items[S.sel])) ? 1 : 0; S.pk += (want - S.pk) * Math.min(1, dt * 8); const sh = 3.4 * S.pk, ox = Math.sin(a) * sh, oz = -Math.cos(a) * sh;   // saat panel terbuka, basis bergeser ke kiri supaya tetap terlihat
       S.cam.position.set(cx + ox + Math.cos(a) * 34, 28, cz + oz + Math.sin(a) * 34); S.cam.lookAt(cx + ox, 0.5, cz + oz);
@@ -841,7 +851,7 @@ const BaseView = (() => {
       const r = await fetch('/api/base/visit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: devId(), tk }) }), j = await r.json();
       if (!j || !j.ok) { say('pl_err'); S.visiting = false; return; }
       const T = S.T, g = new T.Group(), bt = { prep: true, visit: true, id: 'visit', npc: null, pts: [], flags: [], g };
-      hideBase(); S.warOpen = false; S.plOpen = false; S.bt = bt; $('bvBtRes').classList.add('hidden');
+      landFor(battle.gridOfItems(j.items)); hideBase(); S.warOpen = false; S.plOpen = false; S.bt = bt; $('bvBtRes').classList.add('hidden');
       fillScene(g, j.items.filter((q) => cfg.BUILDINGS[q.type]).map((q) => ({ type: q.type, lv: q.lv, x: q.x, y: q.y, s: cfg.BUILDINGS[q.type].size, max: 1 })));
       S.scene.add(g); $('basePage').classList.add('bt', 'prep', 'visit'); $('bvPrepTxt').textContent = tr('pl_visit', { n: j.name, l: j.hall }); ui();
     } catch (e) { say('bv_need_online'); }
@@ -1009,7 +1019,7 @@ const BaseView = (() => {
     S.quick = (() => { try { return localStorage.getItem('vosil_bv_quick') === '1'; } catch (x) { return false; } })();
     const V = S.vw, P = S.ptrs, gest = () => { const p = [...P.values()]; return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, a: Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) }; };
     const zoomBy = (f) => { V.tz = Math.max(0.6, Math.min(2.6, V.tz * f)); };
-    const panBy = (dx, dy) => { const a = Math.PI / 4 + S.rot * Math.PI / 2 + V.tyaw, hx = -Math.cos(a), hz = -Math.sin(a), upp = (25 / V.tz) / Math.max(100, S.h || 300); const rx = -hz, rz = hx; V.tpx = Math.max(-16, Math.min(16, V.tpx - rx * dx * upp + hx * dy * upp / 0.64)); V.tpz = Math.max(-16, Math.min(16, V.tpz - rz * dx * upp + hz * dy * upp / 0.64)); };
+    const panBy = (dx, dy) => { const a = Math.PI / 4 + S.rot * Math.PI / 2 + V.tyaw, hx = -Math.cos(a), hz = -Math.sin(a), upp = (25 * (cfg.GRID.w / 20) / V.tz) / Math.max(100, S.h || 300), pl = 16 * (cfg.GRID.w / 20); const rx = -hz, rz = hx; V.tpx = Math.max(-pl, Math.min(pl, V.tpx - rx * dx * upp + hx * dy * upp / 0.64)); V.tpz = Math.max(-pl, Math.min(pl, V.tpz - rz * dx * upp + hz * dy * upp / 0.64)); };
     S.camReset = () => { V.tz = 1; V.tyaw = 0; V.tpx = 0; V.tpz = 0; S.rot = 0; };
     st.addEventListener('pointerdown', (e) => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 2) { S.g = gest(); S.tapDown = null; S.drag = null; S.panning = null; } });
     st.addEventListener('pointermove', (e) => {

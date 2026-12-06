@@ -2,7 +2,10 @@
 // Semua waktu dalam detik, produksi per jam. Level 1-3 dulu; tambah level cukup menambah baris. Ubah angka di sini saja untuk keseimbangan.
 export const RES = ['meat', 'wood', 'stone'];                    // Daging, Kayu, Batu
 export const START_RES = { meat: 500, wood: 500, stone: 0 };
-export const GRID = { w: 20, h: 20 };                            // ukuran tanah basis (petak)
+export const GRID = { w: 20, h: 20 };                            // ukuran tanah basis AKTIF (petak); dipakai tampilan & pertempuran, diatur lewat useGrid()
+// lahan membesar mengikuti level Pondok Utama: TH1-9 = 20x20, TH10-19 = 22, TH20-39 = 24, TH40+ = 28
+export const gridFor = (hl) => (hl >= 40 ? 28 : hl >= 20 ? 24 : hl >= 10 ? 22 : 20);
+export const useGrid = (n) => { GRID.w = GRID.h = n; return n; };
 export const BUILDERS = 2;                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 

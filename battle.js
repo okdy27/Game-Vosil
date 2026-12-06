@@ -1,27 +1,29 @@
 // Vosil Base - simulasi pertempuran (Fase 5). Fungsi MURNI & deterministik: klien (untuk animasi) dan server (hasil resmi) menjalankan kode yang sama.
 // Masukan: pasukan penyerang, id basis NPC, sisi masuk (0 utara, 1 timur, 2 selatan, 3 barat), seed. Keluaran: { result, frames }.
-import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf } from './base-config.js';
+import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid } from './base-config.js';
 
 const rng = (s) => () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const npcById = (id) => NPC_BASES.find((n) => n.id === id) || null;
 export const COUNTED = (type) => type !== 'wall' && type !== 'trap';            // bangunan yang dihitung untuk persen kehancuran
 
 // titik masuk: diproyeksikan ke tepi persegi di luar lahan (supaya pasukan selalu masuk dari pinggir). Mengembalikan posisi + arah sebar.
-export const EDGE = { lo: -1.5, hi: 21.5 };
+export const EDGE = { lo: -1.5, get hi() { return GRID.w + 1.5; } };          // tepi mengikuti ukuran lahan aktif
+const MID = () => GRID.w / 2;
 export function edgePoint(x, z) {
-  x = Number.isFinite(+x) ? Math.max(EDGE.lo, Math.min(EDGE.hi, +x)) : 10; z = Number.isFinite(+z) ? Math.max(EDGE.lo, Math.min(EDGE.hi, +z)) : 10;
-  const d = [z - EDGE.lo, EDGE.hi - x, EDGE.hi - z, x - EDGE.lo], m = d.indexOf(Math.min(...d));
-  if (m === 0) return { x, z: EDGE.lo, tx: 1, tz: 0 }; if (m === 2) return { x, z: EDGE.hi, tx: 1, tz: 0 }; if (m === 1) return { x: EDGE.hi, z, tx: 0, tz: 1 }; return { x: EDGE.lo, z, tx: 0, tz: 1 };
+  x = Number.isFinite(+x) ? Math.max(EDGE.lo, Math.min(EDGE.hi, +x)) : MID(); z = Number.isFinite(+z) ? Math.max(EDGE.lo, Math.min(EDGE.hi, +z)) : MID();
+  const lo = EDGE.lo, hi = EDGE.hi, d = [z - lo, hi - x, hi - z, x - lo], m = d.indexOf(Math.min(...d));
+  if (m === 0) return { x, z: lo, tx: 1, tz: 0 }; if (m === 2) return { x, z: hi, tx: 1, tz: 0 }; if (m === 1) return { x: hi, z, tx: 0, tz: 1 }; return { x: lo, z, tx: 0, tz: 1 };
 }
-export const sideToPts = (side) => [[[10, EDGE.lo], [EDGE.hi, 10], [10, EDGE.hi], [EDGE.lo, 10]][side & 3]];
+export const sideToPts = (side) => { const m = MID(), hi = EDGE.hi; return [[[m, EDGE.lo], [hi, m], [m, hi], [EDGE.lo, m]][side & 3]]; };
+export const gridOfItems = (items) => { const h = (items || []).find((i) => i.type === 'hall'); return gridFor(h ? Math.max(1, h.lv) : 1); };
 export function simulate(army, target, deploy, seed) {
-  const npc = typeof target === 'string' ? npcById(target) : target; if (!npc) return null; const npcId = npc.id;
+  const npc = typeof target === 'string' ? npcById(target) : target; if (!npc) return null; const npcId = npc.id; useGrid(gridOfItems(npc.items));
   const R = rng(seed >>> 0), dt = BATTLE.dt;
   const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, splash: L.splash || 0, stun: L.stun || 0, area: L.area || 2.0 }; });
   const U = []; let id = 0;
   const order = ['rex', 'trike', 'flame', 'raptor', 'hunter'].filter((k) => TROOPS[k]);
   const list = []; order.forEach((k) => { for (let i = 0; i < Math.max(0, Math.floor((army && army[k]) || 0)); i++) list.push(k); });
-  const n = list.length, pts = (Array.isArray(deploy) ? deploy : sideToPts(deploy)).slice(0, 3).map((p) => edgePoint(p[0], p[1])); if (!pts.length) pts.push(edgePoint(10, EDGE.hi));
+  const n = list.length, pts = (Array.isArray(deploy) ? deploy : sideToPts(deploy)).slice(0, 3).map((p) => edgePoint(p[0], p[1])); if (!pts.length) pts.push(edgePoint(MID(), EDGE.hi));
   const grp = pts.map(() => []); list.forEach((k, i) => grp[i % pts.length].push(i));
   list.forEach((k, i) => {
     const T = TROOPS[k], pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(0.8, 8 / Math.max(1, m)), j = (R() - 0.5) * 0.3;

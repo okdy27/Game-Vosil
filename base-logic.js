@@ -3,9 +3,11 @@
 import { simulate, npcById } from './battle.js';
 import { BUILDINGS, gridFor, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
-export const MAX_ITEMS = 220;
+export const MAX_ITEMS = 280;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
 export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
+// pasukan yang dibawa perang: bagian dari pasukan di barak (a.use); tanpa a.use = seluruh pasukan. Dibatasi jumlah yang dimiliki.
+export const useOf = (b, u) => { const o = {}; if (!u || typeof u !== 'object') { for (const k in b.army) if (b.army[k] > 0) o[k] = b.army[k]; return o; } for (const k of Object.keys(TROOPS)) { const n = Math.max(0, Math.min(b.army[k] || 0, Math.floor(Number(u[k])) || 0)); if (n) o[k] = n; } return o; };
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };
 export const capOf = (b) => storageCap(hallLv(b), b.items.filter((i) => i.type === 'store' && i.lv > 0).map((i) => i.lv));
 export const busy = (b) => b.items.filter((i) => i.up).length;
@@ -163,9 +165,9 @@ export function apply(b, a, t) {
       if (Array.isArray(a.pts)) { if (a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100)) return { ok: false, error: 'bad_action' }; dep = a.pts.map((p) => [+p[0], +p[1]]); }
       else if (!(side >= 0 && side <= 3)) return { ok: false, error: 'bad_action' };
       if (!Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
-      if (armyCount(b) < 1) return { ok: false, error: 'no_army' };
+      const use = useOf(b, a.use); if (!Object.keys(use).length) return { ok: false, error: 'no_army' };
       if (!b.nl) b.nl = {}; if ((b.nl[npc.id] || 0) > t) return { ok: false, error: 'cooldown' };
-      const sim = simulate(b.army, npc.id, dep, seed), r = sim.result;
+      const sim = simulate(use, npc.id, dep, seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
       return { ok: true, result: Object.assign({}, r, { got }) };
@@ -173,8 +175,8 @@ export function apply(b, a, t) {
     case 'attackP': {                                                     // serang basis pemain lain (async): lawan = hasil pencarian di b.sc; basis lawan tidak berubah bentuknya
       const sc = b.sc, seed = intOf(a.seed); if (!sc || !(sc.exp > t)) return { ok: false, error: 'no_scout' };
       if (!Array.isArray(a.pts) || a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
-      if (armyCount(b) < 1) return { ok: false, error: 'no_army' };
-      const sim = simulate(b.army, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
+      const use = useOf(b, a.use); if (!Object.keys(use).length) return { ok: false, error: 'no_army' };
+      const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
       return { ok: true, result: Object.assign({}, r, { got, name: sc.name, tk: sc.tk }) };

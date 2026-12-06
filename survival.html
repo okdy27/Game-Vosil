@@ -665,6 +665,15 @@
     #bvSel button.hidden { display: none; }
     #bvSel #bvOk { background: #43a047; } #bvSel #bvOk:disabled { opacity: .4; } #bvSel #bvDel { background: #c62828; } #bvSel #bvCollect { background: #fb8c00; } #bvSel #bvUp { background: #1e88e5; } #bvSel #bvUp.poor { background: #546e7a; opacity: .85; }
     #bvBar { position: absolute; left: calc(var(--sl, 0px) + 6px); right: calc(var(--sr, 0px) + 6px); bottom: calc(var(--sb, 0px) + 6px); display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px; justify-content: center; }
+    #bvPick { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; gap: 6px; padding: calc(var(--st, 0px) + 8px) calc(var(--sr, 0px) + 10px) calc(var(--sb, 0px) + 8px) calc(var(--sl, 0px) + 10px); background: rgba(30,21,13,.97); color: #fff3e0; font-size: 13px; }
+    #bvPick.hidden { display: none; } #bvPick .pkHead { display: flex; align-items: center; gap: 8px; } #bvPick .pkHead b { font-size: 16px; } #bvPick .pkHead span { flex: 1; opacity: .85; text-align: right; }
+    #bvPick button { border: 0; border-radius: 10px; padding: 7px 11px; font: inherit; font-weight: 700; background: #ffb300; color: #3e2723; cursor: pointer; } #bvPick button:disabled { opacity: .35; } #bvPick button.sec { background: #6d4c41; color: #fff3e0; }
+    #pkHint { opacity: .75; font-size: 12px; } #pkList { flex: 1; min-height: 0; display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; }
+    .pkCard { flex: 0 0 214px; display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 14px; background: #46301d; border: 2px solid transparent; overflow-y: auto; } .pkCard.on { border-color: #ffb300; } .pkCard.off { opacity: .5; }
+    .pkCard .pkTop { display: flex; align-items: center; gap: 8px; } .pkCard canvas { width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,.08); flex: none; } .pkCard .pkNm { font-weight: 800; font-size: 14px; } .pkCard .pkOw { font-size: 12px; opacity: .8; }
+    .pkCard .pkSt { font-size: 12px; opacity: .9; } .pkCard .pkHow { font-size: 12px; line-height: 1.35; background: rgba(0,0,0,.22); border-radius: 8px; padding: 6px 7px; } .pkCard .pkHow b { display: block; color: #ffcc80; margin-bottom: 2px; }
+    .pkCard .pkQty { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: auto; } .pkCard .pkQty button { width: 38px; padding: 6px 0; font-size: 18px; } .pkCard .pkQty b { min-width: 34px; text-align: center; font-size: 18px; }
+    #bvPick .pkFoot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } #bvPick .pkFoot .sp { flex: 1; }
     #bvArmyChip { border: 0; font-family: inherit; cursor: pointer; } #bvArmyChip.on { background: #ffb300; color: #3e2723; } #bvArmyChip.hidden { display: none; }
     #bvArmy { position: absolute; right: calc(var(--sr, 0px) + 8px); top: calc(var(--st, 0px) + 84px); display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; border-radius: 16px; background: rgba(15,25,20,.88); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: clamp(10px, 2.8vh, 13px); width: min(46vw, 300px); max-height: calc(100% - var(--st, 0px) - var(--sb, 0px) - 96px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
     #bvArmy.hidden { display: none; } #bvArmy .bvRow { display: flex; align-items: center; gap: 6px; } #bvArmy .bvRow span { flex: 1; opacity: .85; } #bvArmy .bvRow button, #bvQueue button { border: 0; border-radius: 10px; background: rgba(255,255,255,.2); color: #fff; padding: 3px 9px; font-weight: 800; cursor: pointer; font-family: inherit; }
@@ -971,6 +980,7 @@
     <div id="bvClan" class="hidden"><div class="bvRow"><b data-i18n="cl_title">🦕 Suku</b><span id="bvClanSub"></span><button id="bvClanX" type="button">✕</button></div><div id="bvClanBody"></div></div>
     <div id="bvWar" class="hidden"><div class="bvRow"><b data-i18n="bv_war">🪓 Serang basis</b><span id="bvWarArmy"></span><button id="bvWarX" type="button">✕</button></div><button id="bvVisitBtn" type="button" data-i18n="pl_btn">👣 Kunjungi basis pemain</button><div id="bvPvp" class="bvTr bvNpc"><i>🧑‍🤝‍🧑</i><span class="nm"></span><span class="ds"></span><button id="bvScoutBtn" type="button">🐾</button><button id="bvPvpGo" type="button" class="hidden">🪓</button></div><div class="bvNote" data-i18n="bv_war_note">Pasukan masuk dari sisi yang menghadap layar (putar ⟳ untuk memilih)</div><div id="bvWarList"></div></div>
     <div id="bvBattle"><div id="bvPrep"><span id="bvPrepTxt"></span><div class="bvPrepB"><button id="bvPrepGo" type="button" data-i18n="bv_prep_go">▶ Mulai serangan</button><button id="bvPrepReset" type="button" data-i18n="bv_prep_reset">↺ Atur ulang</button><button id="bvPrepX" type="button" data-i18n="bv_prep_x">✖ Batal</button></div></div><div id="bvBtHud"><span id="bvBtTime"></span><span id="bvBtStars"></span><button id="bvBtSkip" type="button" data-i18n="bv_bt_skip">⏩ Lewati</button></div><div id="bvBtCards"></div><div id="bvBtRes" class="hidden"><h3 id="bvBtTitle"></h3><div id="bvBtStarsBig"></div><div id="bvBtLoot"></div><div id="bvBtLost"></div><button id="bvBtDone" type="button" data-i18n="bv_bt_done">Kembali ke basis</button></div></div>
+    <div id="bvPick" class="hidden"><div class="pkHead"><b data-i18n="tr_title">⚔ Pilih Pasukan Perang</b><span id="pkSum"></span><button id="pkX" type="button" class="sec">✕</button></div><div id="pkHint" data-i18n="tr_hint"></div><div id="pkList"></div><div class="pkFoot"><button id="pkAll" type="button" class="sec" data-i18n="tr_all">Bawa semua</button><button id="pkClear" type="button" class="sec" data-i18n="tr_clear">Kosongkan</button><span class="sp"></span><button id="pkTrain" type="button" class="sec" data-i18n="tr_train">🛠 Latih pasukan</button><button id="pkDone" type="button" data-i18n="tr_done">Selesai</button></div></div>
     <div id="bvArmy" class="hidden"><div class="bvRow"><b data-i18n="bv_army">🪖 Pasukan</b><span id="bvArmyCap"></span><button id="bvArmyX" type="button">✕</button></div><div id="bvTroops"></div><div id="bvQueue"></div></div>
     <div id="bvHint"></div>
     <div id="bvSel" class="hidden"><div class="bvRow"><b id="bvSelName"></b><span id="bvInfo"></span></div><div id="bvPad"><div class="bvRow" id="bvModes"><button id="bvModeAdd" type="button" data-i18n="bv_m_add">➕ Tambah</button><button id="bvModeMove" type="button" data-i18n="bv_m_move">✥ Geser</button></div><div id="bvPlus"><button id="bvDT" type="button" class="dirB dT"></button><button id="bvDL" type="button" class="dirB dL"></button><b id="bvCnt" class="dC">×1</b><button id="bvDR" type="button" class="dirB dR"></button><button id="bvDB" type="button" class="dirB dB"></button></div><button id="bvFill" type="button" data-i18n="bv_fill">⤢ Penuh</button></div><div class="bvRow"><button id="bvOk" type="button" data-i18n="bv_ok">✔ Pasang</button><button id="bvCollect" type="button"></button><button id="bvTrain" type="button" class="hidden" data-i18n="bv_train">🪖 Latih pasukan</button><button id="bvUp" type="button"></button><button id="bvMove" type="button" data-i18n="bv_move">↔ Pindah</button><button id="bvRotB" type="button" data-i18n="bv_rotb">⟳ Putar</button><button id="bvDel" type="button" data-i18n="bv_del">🗑 Hapus</button><button id="bvCancel" type="button" data-i18n="bv_cancel">✖ Batal</button></div></div>
@@ -1081,12 +1091,12 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261205n"></script>
-  <script src="audio.js?v=20261205n"></script>
-  <script src="wallet.js?v=20261205n"></script>
-  <script src="arena-client.js?v=20261205n"></script>
-  <script src="base.js?v=20261205n"></script>
-  <script src="survival.js?v=20261205n"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205n</div>
+  <script src="lang.js?v=20261205o"></script>
+  <script src="audio.js?v=20261205o"></script>
+  <script src="wallet.js?v=20261205o"></script>
+  <script src="arena-client.js?v=20261205o"></script>
+  <script src="base.js?v=20261205o"></script>
+  <script src="survival.js?v=20261205o"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205o</div>
 </body>
 </html>

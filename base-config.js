@@ -7,19 +7,22 @@ export const BUILDERS = 2;                                       // jumlah tukan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 
 // jumlah maksimal tiap bangunan menurut level Pondok Utama (TH 1..10)
-export const HALL_MAX = 10;
+export const HALL_MAX = 20;
+const ext = (a, step, every) => { const o = a.slice(); for (let l = a.length; l < HALL_MAX; l++) o.push(a[a.length - 1] + Math.round(((l - a.length + 1) / every)) * step); return o; };   // TH11..20: naik pelan
 export const LIMITS = {
-  hall: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-  meat: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], wood: [2, 3, 4, 4, 5, 5, 6, 6, 7, 7], stone: [0, 2, 3, 4, 4, 5, 5, 6, 6, 7],
-  store: [1, 2, 3, 3, 4, 4, 5, 5, 6, 6], fire: [0, 0, 1, 1, 2, 2, 2, 3, 3, 3], tower: [1, 2, 4, 5, 6, 6, 7, 7, 8, 8], wall: [10, 25, 50, 60, 70, 80, 90, 100, 110, 120], camp: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], trap: [0, 2, 4, 5, 6, 7, 8, 9, 10, 10],
+  hall: ext([1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 0, 1),
+  meat: ext([2, 3, 4, 4, 5, 5, 6, 6, 7, 7], 1, 5), wood: ext([2, 3, 4, 4, 5, 5, 6, 6, 7, 7], 1, 5), stone: ext([0, 2, 3, 4, 4, 5, 5, 6, 6, 7], 1, 5),
+  store: ext([1, 2, 3, 3, 4, 4, 5, 5, 6, 6], 1, 10), fire: ext([0, 0, 1, 1, 2, 2, 2, 3, 3, 3], 1, 10), tower: ext([1, 2, 4, 5, 6, 6, 7, 7, 8, 8], 1, 10), wall: ext([10, 25, 50, 60, 70, 80, 90, 100, 110, 120], 0, 1), camp: ext([1, 1, 2, 2, 3, 3, 4, 4, 5, 5], 1, 10), trap: ext([0, 2, 4, 5, 6, 7, 8, 9, 10, 10], 1, 10),
 };
 
 // cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
 // Level 1 = membangun baru. need = level Pondok Utama minimum.
-// Pondok Utama (TH) 1..10: naik ke TH2..TH10 = 24 jam tiap level (TH11+ nanti 5 hari). Biaya naik ~1.9x, nyawa ~1.4x, gudang ~1.75x per level.
+// Pondok Utama (TH) 1..20: naik ke TH2..TH10 = 24 jam, TH11..TH20 = 5 hari tiap level. Biaya naik ~1.9x, nyawa ~1.4x, gudang ~1.75x per level.
 function hallLevels() {
   const r5 = (v) => Math.round(v / 50) * 50, o = [{ cost: {}, time: 0, hp: 800, need: 1, cap: 1000 }, { cost: { wood: 400, stone: 150 }, time: 86400, hp: 1400, need: 1, cap: 2500 }, { cost: { wood: 1200, stone: 600 }, time: 86400, hp: 2200, need: 2, cap: 6000 }];
   for (let l = 4; l <= 10; l++) { const k = l - 3; o.push({ cost: { wood: r5(1200 * Math.pow(1.9, k)), stone: r5(600 * Math.pow(1.9, k)) }, time: 86400, hp: Math.round(2200 * Math.pow(1.4, k) / 10) * 10, need: l - 1, cap: r5(6000 * Math.pow(1.75, k)) }); }
+  const t10 = o[9]; for (let l = 11; l <= HALL_MAX; l++) { const k = l - 10;    // TH11+: 5 hari per naik; pertumbuhan lebih landai
+    o.push({ cost: { wood: r5(t10.cost.wood * Math.pow(1.3, k)), stone: r5(t10.cost.stone * Math.pow(1.3, k)) }, time: 432000, hp: Math.round(t10.hp * Math.pow(1.15, k) / 10) * 10, need: l - 1, cap: r5(t10.cap * Math.pow(1.2, k)) }); }
   return o;
 }
 export const BUILDINGS = {

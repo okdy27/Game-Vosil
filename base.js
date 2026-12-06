@@ -38,7 +38,7 @@ const BaseView = (() => {
   function fire(M, g, x, z, k) { const { part, K, DO } = M; k = k || 1; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; part(DO(0.1 * k), COL.stoneD, x + Math.sin(a) * 0.26 * k, 0.07 * k, z + Math.cos(a) * 0.26 * k); } part(K(0.14 * k, 0.42 * k, 5), COL.fire, x, 0.25 * k, z, { basic: true }); part(K(0.09 * k, 0.3 * k, 5), COL.flame, x + 0.04 * k, 0.28 * k, z, { basic: true }); part(K(0.16 * k, 0.04, 8), 0x2b2118, x, 0.02, z, { nj: true }); }
   // hiasan Pondok Utama TH4..TH10: tiap level menambah sedikit detail; obor menyala & kristal berputar (animasi ringan)
   function hallEx(M, lv) {
-    const { part, C, B, K, TOR } = M, torch = (x, z) => { part(C(0.04, 0.05, 1.0, 6), COL.woodD, x, 0.5, z); part(K(0.11, 0.3, 5), COL.fire, x, 1.15, z, { basic: true, an: 'fl' }); };
+    const { part, C, B, K, SP, TOR } = M, torch = (x, z) => { part(C(0.04, 0.05, 1.0, 6), COL.woodD, x, 0.5, z); part(K(0.11, 0.3, 5), COL.fire, x, 1.15, z, { basic: true, an: 'fl' }); };
     if (lv >= 4) { torch(-0.8, 1.65); torch(0.8, 1.65); }
     if (lv >= 5) [-1, 1].forEach((a) => { part(C(0.04, 0.05, 2.1, 6), COL.woodD, a * 1.25, 1.05, 1.75); part(B(0.42, 0.62, 0.03), a < 0 ? COL.red : COL.gold, a * 1.25 + a * 0.23, 1.75, 1.75, { nj: true }); });
     if (lv >= 6) { part(C(2.15, 2.25, 0.12, 20), COL.stone, 0, 0.07, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; part(B(0.34, 0.3, 0.34), COL.stoneD, Math.sin(a) * 2.2, 0.15, Math.cos(a) * 2.2, { ry: a }); } }
@@ -46,6 +46,22 @@ const BaseView = (() => {
     if (lv >= 8) part(TOR(1.15, 0.06), COL.gold, 0, 3.45, 0, { rx: Math.PI / 2, nj: true });
     if (lv >= 9) { torch(-1.9, 1.9); torch(1.9, 1.9); torch(-1.9, -1.9); torch(1.9, -1.9); }
     if (lv >= 10) { part(K(0.2, 0.46, 4), 0x4fc3f7, 0, 4.95, 0, { basic: true, an: 'sp' }); part(K(0.2, 0.46, 4), 0x4fc3f7, 0, 4.5, 0, { basic: true, rx: Math.PI, an: 'sp' }); part(TOR(0.42, 0.03), 0x81d4fa, 0, 4.72, 0, { basic: true, rx: Math.PI / 2, an: 'sp' }); }
+    if (lv >= 11) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => part(K(0.09, 0.45, 5), COL.gold, a * 1.15, 2.7, c * 1.15, { nj: true }));
+    if (lv >= 12) [-1, 1].forEach((a) => { part(C(0.04, 0.05, 3.0, 6), COL.woodD, a * 1.55, 1.5, -1.7); part(B(0.5, 0.8, 0.03), 0x4fc3f7, a * 1.55 + a * 0.27, 2.55, -1.7, { nj: true }); });
+    if (lv >= 13) [-1, 1].forEach((a) => { part(B(0.34, 1.5, 0.34), COL.stone, a * 0.75, 0.75, 1.95); part(B(0.44, 0.12, 0.44), COL.stoneD, a * 0.75, 1.55, 1.95); });
+    if (lv >= 14) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; part(SP(0.12), COL.bone, Math.sin(a) * 2.1, 0.14, Math.cos(a) * 2.1, { nj: true }); }
+    if (lv >= 15) part(TOR(1.55, 0.07), COL.gold, 0, 1.0, 0, { rx: Math.PI / 2, nj: true });
+    if (lv >= 16) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c], i) => part(K(0.13, 0.5, 4), 0x66bb6a, a * 1.85, 0.55, c * 1.85, { basic: true, an: 'sp' }));
+    if (lv >= 17) part(TOR(2.0, 0.07), 0xff5722, 0, 0.08, 0, { rx: Math.PI / 2, basic: true });
+    if (lv >= 18) [-1, 1].forEach((a) => part(K(0.16, 1.6, 6), COL.bone, a * 1.7, 2.7, 0, { rz: -a * 0.5, nj: true }));
+    if (lv >= 19) [[0, 5.5, 0.8], [0.7, 5.2, -0.5], [-0.7, 5.0, -0.4]].forEach(([x, y, z]) => part(K(0.12, 0.34, 4), 0xce93d8, x, y, z, { basic: true, an: 'sp' }));
+    if (lv >= 20) {                                                  // EPIC: halo emas besar, kolom api ungu-emas, cincin aura
+      part(TOR(1.9, 0.1), COL.gold, 0, 6.2, 0, { rx: Math.PI / 2, basic: true });
+      part(TOR(1.5, 0.05), 0xffeb3b, 0, 6.2, 0, { rx: Math.PI / 2, basic: true, an: 'sp' });
+      part(K(0.42, 1.6, 7), 0x8e24aa, 0, 6.2, 0, { basic: true, an: 'fl' }); part(K(0.26, 1.2, 7), 0xffd54f, 0, 6.1, 0, { basic: true, an: 'fl' });
+      part(TOR(2.25, 0.06), 0xab47bc, 0, 0.1, 0, { rx: Math.PI / 2, basic: true });
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => part(K(0.2, 0.7, 6), 0xff6f00, a * 1.95, 1.4, c * 1.95, { basic: true, an: 'fl' }));
+    }
   }
   function scaffold(M, g, s) {
     const { part, C, B } = M, h = s / 2 - 0.15; part(C(s * 0.46, s * 0.46, 0.06, 16), COL.dirt, 0, 0.03, 0);

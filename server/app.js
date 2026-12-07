@@ -632,7 +632,7 @@ export function createApp(deps) {
     await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
     if (def && res.result) {                                                                       // lawan kehilangan jarahan yang benar-benar diterima penyerang, dapat perisai 8 jam, dan mencatat serangan
       const got = res.result.got, d = def.base; for (const k of ['meat', 'wood', 'stone']) d.res[k] = Math.max(0, (d.res[k] || 0) - (got[k] || 0));
-      if (res.result.stars > 0) d.sh = t + 8 * 3600e3; d.log.unshift({ t, stars: res.result.stars, loot: got, who: 'Suku ' + (await tkOf(env, did)).slice(0, 4).toUpperCase() }); d.log.length = Math.min(d.log.length, 8);
+      if (res.result.stars > 0) d.sh = t + 8 * 3600e3; const an = await first(env, 'SELECT name FROM players WHERE did = ?', did); d.log.unshift({ t, stars: res.result.stars, loot: got, pct: Math.round((res.result.pct || 0) * 100), who: (an && an.name) || 'Suku ' + (await tkOf(env, did)).slice(0, 4).toUpperCase() }); d.log.length = Math.min(d.log.length, 20);
       await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(d), def.id);                      // 'updated' tidak diubah: serangan bukan aktivitas pemilik
       await run(env, 'DELETE FROM scouts WHERE did = ?', did);
     }
@@ -748,20 +748,23 @@ export function createApp(deps) {
     const t = nowFn(), { row, base } = await loadBase(env, did, t); tickBase(base, t);
     if (armyCountBase(base) < 1) return J({ ok: false, error: 'no_army', base, now: t });
     if (base.scAt && t - base.scAt < 4000) throw new HttpError(429, 'slow_down');
-    const myHall = hallLvBase(base), rows = await all(env, 'SELECT did, data FROM bases WHERE did != ? AND updated > ? ORDER BY RANDOM() LIMIT 25', did, t - 14 * 86400e3);
-    let pick = null;
+    const want = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12), myHall = hallLvBase(base);
+    const rows = want.length === 12 ? await all(env, 'SELECT b.did AS did, b.data AS data, p.name AS pname FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.did != ? AND b.updated > ? ORDER BY b.updated DESC LIMIT 300', did, t - 90 * 86400e3)
+      : await all(env, 'SELECT b.did AS did, b.data AS data, p.name AS pname FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.did != ? AND b.updated > ? ORDER BY RANDOM() LIMIT 25', did, t - 14 * 86400e3);
+    let pick = null, why = 'no_target';
     for (const r of rows) {
+      const tk = await tkOf(env, r.did); if (want.length === 12 && tk !== want) continue;        // sasaran pilihan (dari Top Pemain): boleh siapa pun yang punya basis
       let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } tickBase(d, t);
-      if (d.sh > t) continue; const tk = await tkOf(env, r.did); if ((base.pc || {})[tk] > t) continue;
-      const hl = hallLvBase(d); if (Math.abs(hl - myHall) > 1) continue;
+      if (d.sh > t) { why = 'shielded'; if (want.length === 12) break; continue; } if ((base.pc || {})[tk] > t) { why = 'cooldown'; if (want.length === 12) break; continue; }
+      const hl = hallLvBase(d); if (want.length !== 12 && Math.abs(hl - myHall) > 1) continue;
       const items = d.items.filter((i) => i.lv > 0).map((i) => ({ type: i.type, lv: i.lv, x: i.x, y: i.y })); if (items.filter((i) => COUNTED_B(i.type)).length < 2) continue;
       const cap = hl <= 3 ? [0, 400, 1000, 2500][hl] || 400 : Math.min(250000, Math.round(2500 * Math.pow(1.5, hl - 3))), loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(cap, Math.floor((d.res[k] || 0) * 0.2));
-      if (loot.meat + loot.wood + loot.stone < 60) continue;
-      pick = { did: r.did, tk, hl, items, loot }; break;
+      if (loot.meat + loot.wood + loot.stone < 60) { why = 'no_loot'; if (want.length === 12) break; continue; }
+      pick = { did: r.did, tk, hl, items, loot, name: (r.pname && String(r.pname)) || '' }; break;
     }
     base.scAt = t; base.sc = null;
-    if (!pick) { await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, updated = excluded.updated`, did, JSON.stringify(base), row ? row.rev : 1, t, t); return J({ ok: false, error: 'no_target', base, now: t }); }
-    base.sc = { tk: pick.tk, name: 'Suku ' + pick.tk.slice(0, 4).toUpperCase(), hall: pick.hl, exp: t + 10 * 60e3, loot: pick.loot, items: pick.items };
+    if (!pick) { await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, updated = excluded.updated`, did, JSON.stringify(base), row ? row.rev : 1, t, t); return J({ ok: false, error: want.length === 12 ? why : 'no_target', base, now: t }); }
+    base.sc = { tk: pick.tk, name: pick.name || 'Suku ' + pick.tk.slice(0, 4).toUpperCase(), hall: pick.hl, exp: t + 10 * 60e3, loot: pick.loot, items: pick.items };
     await run(env, 'INSERT INTO scouts (did, target, tk, exp) VALUES (?,?,?,?) ON CONFLICT(did) DO UPDATE SET target = excluded.target, tk = excluded.tk, exp = excluded.exp', did, pick.did, pick.tk, base.sc.exp);
     const rev = (row ? row.rev : 0) + 1; await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
     return J({ ok: true, base, rev, now: t });
@@ -776,6 +779,19 @@ export function createApp(deps) {
       const tk = await tkOf(env, r.did); list.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall: hallLvBase(d), n: built.length, ago: Math.max(0, t - r.updated) });
     }
     return J({ ok: true, list, now: t });
+  }
+  // papan Top Pemain: peringkat basis berdasarkan skor = level Pondok x 100 + jumlah level bangunan. Hanya info publik (tk hash, nama, TH, skor, status perisai).
+  async function routeBaseTop(env, req) {
+    const did = cleanDid(new URL(req.url).searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const t = nowFn(), me = await loadBase(env, did, t), rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), all2 = [];
+    for (const r of rows) {
+      let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } const built = d.items.filter((i) => i.lv > 0); if (built.length < 2) continue;
+      const hall = hallLvBase(d), tk = await tkOf(env, r.did);
+      all2.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall, n: built.length, score: hall * 100 + built.reduce((a, i) => a + i.lv, 0), me: r.did === did, sh: d.sh > t, cd: ((me.base.pc || {})[tk] || 0) > t, ago: Math.max(0, t - r.updated) });
+    }
+    all2.sort((a, b) => b.score - a.score || a.ago - b.ago); all2.forEach((x, i) => { x.rank = i + 1; });
+    const list = all2.slice(0, 30), mine = all2.find((x) => x.me); if (mine && !list.includes(mine)) list.push(mine);
+    return J({ ok: true, list, total: all2.length, now: t });
   }
   async function routeBaseVisit(env, req) {
     const b = await readBody(req), did = cleanDid(b.did), tk = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12); if (did.length < 16 || tk.length < 12) throw new HttpError(400, 'bad_request');
@@ -840,6 +856,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/base/bridge') return await routeBaseBridge(env, request);
       if (m === 'POST' && path === '/api/base/scout') return await routeBaseScout(env, request);
       if (m === 'GET' && path === '/api/base/players') return await routeBasePlayers(env, request);
+      if (m === 'GET' && path === '/api/base/top') return await routeBaseTop(env, request);
       if (m === 'POST' && path === '/api/base/visit') return await routeBaseVisit(env, request);
       if (m === 'POST' && path === '/api/clan') return await routeClan(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);

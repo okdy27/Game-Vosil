@@ -35,19 +35,19 @@ function hallLevels() {
 export const BUILDINGS = {
   hall: { name: 'Pondok Utama', size: 4, kind: 'core', lv: hallLevels() },
   meat: { name: 'Pengumpul Daging', size: 2, kind: 'prod', res: 'meat', lv: [
-    { cost: { wood: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
-    { cost: { wood: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
-    { cost: { wood: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
+    { cost: { wood: 80 }, time: 20, hp: 200, need: 1, rate: 80, buf: 800 },
+    { cost: { wood: 250 }, time: 300, hp: 280, need: 1, rate: 120, buf: 1200 },
+    { cost: { wood: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 175, buf: 1800 },
   ] },
   wood: { name: 'Penebang Kayu', size: 1, kind: 'prod', res: 'wood', lv: [
-    { cost: { meat: 80 }, time: 20, hp: 200, need: 1, rate: 300, buf: 800 },
-    { cost: { meat: 250 }, time: 300, hp: 280, need: 1, rate: 450, buf: 1200 },
-    { cost: { meat: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 650, buf: 1800 },
+    { cost: { meat: 80 }, time: 20, hp: 200, need: 1, rate: 80, buf: 800 },
+    { cost: { meat: 250 }, time: 300, hp: 280, need: 1, rate: 120, buf: 1200 },
+    { cost: { meat: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 175, buf: 1800 },
   ] },
   stone: { name: 'Tambang Batu', size: 2, kind: 'prod', res: 'stone', lv: [
-    { cost: { wood: 300, meat: 200 }, time: 900, hp: 260, need: 2, rate: 120, buf: 400 },
-    { cost: { wood: 700, meat: 500 }, time: 3600, hp: 360, need: 2, rate: 200, buf: 700 },
-    { cost: { wood: 1500, meat: 1100 }, time: 10800, hp: 480, need: 3, rate: 300, buf: 1000 },
+    { cost: { wood: 300, meat: 200 }, time: 900, hp: 260, need: 2, rate: 32, buf: 400 },
+    { cost: { wood: 700, meat: 500 }, time: 3600, hp: 360, need: 2, rate: 54, buf: 700 },
+    { cost: { wood: 1500, meat: 1100 }, time: 10800, hp: 480, need: 3, rate: 81, buf: 1000 },
   ] },
   store: { name: 'Gudang', size: 2, kind: 'store', lv: [
     { cost: { wood: 150 }, time: 60, hp: 300, need: 1, cap: 1500 },

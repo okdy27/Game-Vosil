@@ -2291,6 +2291,14 @@
   const autoName = 'Dino' + Math.floor(Math.random() * 900 + 100);
   const playerName = () => (pname && nameAllowed(pname) ? pname : '') || (Wallet.address ? Wallet.address.slice(2, 6) + Wallet.address.slice(-3) : autoName);
   { const inp = $('nameIn'); if (inp) { inp.value = pname; inp.addEventListener('input', () => { pname = cleanPName(inp.value); try { localStorage.setItem(NAME_KEY, pname); } catch (e) { /* abaikan */ } }); inp.addEventListener('blur', () => { if (pname && !nameAllowed(pname)) { pname = ''; try { localStorage.setItem(NAME_KEY, ''); } catch (e) { /* abaikan */ } toast(t('nm_bad'), 2.6); } inp.value = pname; }); ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation())); } }
+  { const a = $('nameIn'), b = $('nameIn2');                                        // kolom nama kedua di layar Pilih Mode (satu profil untuk Survival & Base); keduanya disinkronkan
+    if (b) {
+      b.value = pname;
+      b.addEventListener('input', () => { pname = cleanPName(b.value); try { localStorage.setItem(NAME_KEY, pname); } catch (e) { /* abaikan */ } if (a) a.value = pname; });
+      b.addEventListener('blur', () => { if (pname && !nameAllowed(pname)) { pname = ''; try { localStorage.setItem(NAME_KEY, ''); } catch (e) { /* abaikan */ } toast(t('nm_bad'), 2.6); } b.value = pname; if (a) a.value = pname; try { window.VosilProfile && window.VosilProfile.beat(); } catch (e) { /* abaikan */ } });
+      ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => b.addEventListener(ev, (e) => e.stopPropagation()));
+      if (a) a.addEventListener('input', () => { b.value = pname; });
+    } }
   const pName = (id) => { const r = Arena.remotes.get(id); return r ? r.name : 'Dino'; };
   const remoteRings = [];
   function pvpHurt(m) {                                                            // aku terkena serangan pemain lain (server yang memutuskan)
@@ -2443,6 +2451,7 @@
       Wallet.presence(body).then((j) => { if (j && j.ok) presN = j.n | 0; }).catch(() => {});
     } catch (e) { /* abaikan */ }
   }
+  window.VosilProfile = { name: () => playerName() || 'Dino', beat() { lastSt = ''; presBeat(); } };      // dipakai Vosil Base: kirim nama profil ke server
 
   // posisi pemain lain: dari data dekat (akurat) atau ringkasan server tiap 2 dtk (jauh)
   function remotePos(r) {

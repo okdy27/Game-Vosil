@@ -14,9 +14,12 @@ export const busy = (b) => b.items.filter((i) => i.up).length;
 const rateOf = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; return L && L.rate ? L : null; };
 
 // basis lama (Fase 1: hanya tata letak) -> format baru
+// riwayat serangan milik penyerang (maks 20): k = 'n' (NPC) | 'p' (pemain), who = nama lawan, got = jarahan diterima, st = bagian hasil curian pencuri, lost = jumlah pasukan hilang
+function pushHist(b, e) { if (!b.hist) b.hist = []; b.hist.unshift(e); if (b.hist.length > 20) b.hist.length = 20; }
+const sumK = (o) => Object.keys(o || {}).reduce((a, k) => a + (o[k] | 0), 0);
 export function normalize(raw, t) {
   if (!raw || !Array.isArray(raw.items) || !raw.items.length) return newBase(t);
-  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
+  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!Array.isArray(raw.hist)) raw.hist = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
   let id = 1; const items = raw.items.filter((i) => i && BUILDINGS[i.type]).map((i) => ({ id: id++, type: i.type, lv: 1, x: i.x | 0, y: i.y | 0, r: 0, up: 0, col: t, buf: 0 }));
   if (!items.some((i) => i.type === 'hall')) return newBase(t);
   return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: id, items };
@@ -34,7 +37,7 @@ export const armyCount = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (
 export const armyUsed = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (TROOPS[k] ? TROOPS[k].space * b.army[k] : 0), 0) + (b.tq || []).reduce((a, q) => a + (TROOPS[q.t] ? TROOPS[q.t].space : 0), 0);
 export function tick(b, t) {
   let changed = false;
-  if (!b.army) b.army = {}; if (!b.tq) b.tq = []; if (!b.pc) b.pc = {}; if (!b.log) b.log = [];
+  if (!b.army) b.army = {}; if (!b.tq) b.tq = []; if (!b.pc) b.pc = {}; if (!b.log) b.log = []; if (!b.hist) b.hist = [];
   for (const k in b.pc) if (b.pc[k] <= t) delete b.pc[k];
   if (b.sc && b.sc.exp <= t) b.sc = null;
   while (b.tq.length) {                                                   // antrean latihan: satu per satu, berurutan (dihitung dari jam server, jalan juga saat offline)
@@ -170,6 +173,7 @@ export function apply(b, a, t) {
       const sim = simulate(use, npc.id, dep, seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
+      pushHist(b, { t, k: 'n', who: npc.name || npc.id, stars: r.stars, pct: Math.round((r.pct || 0) * 100), got, st: r.stolen || {}, lost: sumK(r.lost) });
       return { ok: true, result: Object.assign({}, r, { got }) };
     }
     case 'attackP': {                                                     // serang basis pemain lain (async): lawan = hasil pencarian di b.sc; basis lawan tidak berubah bentuknya
@@ -179,6 +183,7 @@ export function apply(b, a, t) {
       const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
+      pushHist(b, { t, k: 'p', who: sc.name, stars: r.stars, pct: Math.round((r.pct || 0) * 100), got, st: r.stolen || {}, lost: sumK(r.lost) });
       return { ok: true, result: Object.assign({}, r, { got, name: sc.name, tk: sc.tk }) };
     }
     default: return { ok: false, error: 'bad_action' };

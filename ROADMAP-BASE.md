@@ -67,6 +67,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Daftar pekerjaan tersisa: penyetelan ekonomi setelah uji main; NPC pakai Menara Api/pencuri; TH21–100; Paket D & Fase 8 (tunggu cek legal); Fase 9 poles & rilis; musik war putus-putus (perlu info perangkat).
 - **Build 20261205v — gambar menu pilih mode:** opsional `img/menu/survival.(webp|png|jpg)`, `img/menu/base.*` (kartu, saran 1200×600) dan `img/menu/bg.*` (latar, saran 1920×1080); bila tak ada, tampilan bawaan.
 - **Build 20261205w:** ikon pasukan di UI (daftar latih, antrean, minta pasukan Suku, ringkasan kekalahan perang, panel info pilih pasukan) memakai gambar `img/troops/<id>.png` bila ada, emoji bila tidak. Ikon bangunan/bahan masih emoji (belum ada folder gambar; bisa ditambah `img/ui/`).
+- **Build 20261205x/y:** tembakan menara memakai posisi musuh saat ditembak (bukan posisi lama); pemulihan audio WebView; kualitas grafis adaptif saat war (FPS<40 → piksel 1x & tanpa bayangan; lalu efek dikurangi) karena musik kresek di mini app World = beban CPU, bukan audio tertidur. Ikon bangunan `img/ui/b_<id>.png` & sumber daya `img/ui/r_<id>.png` (emoji bila tidak ada).
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

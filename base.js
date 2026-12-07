@@ -499,7 +499,7 @@ const BaseView = (() => {
       E.st = 'load'; const im = new Image();
       im.onload = () => { E.st = 'ok'; E.img = im; E.cvs.forEach((q) => paintPortrait(q, im)); E.cvs = []; if (S.on) { try { ui(); } catch (e) { /* abaikan */ } } };
       im.onerror = () => { E.st = 'bad'; E.cvs = []; };
-      im.src = 'img/troops/' + t + '.png?v=' + V;
+      im.src = (cfg.TROOPS[t] ? 'img/troops/' : 'img/ui/') + t + '.png?v=' + V;
     }
     return E;
   }
@@ -510,6 +510,9 @@ const BaseView = (() => {
   }
   // ikon pasukan untuk teks/tombol: gambar karakter bila ada di img/troops/, selain itu emoji bawaan
   const icoHtml = (t) => { const E = pimg(t); return E.st === 'ok' && E.img ? '<img class="tIco" alt="" src="' + E.img.src + '">' : cfg.TROOPS[t].icon; };
+  // ikon bangunan (img/ui/b_<id>.png) & sumber daya (img/ui/r_<id>.png); emoji bila gambar belum ada
+  const uiIco = (key, emo) => { const E = pimg(key); return E.st === 'ok' && E.img ? '<img class="tIco" alt="" src="' + E.img.src + '">' : emo; };
+  const bIco = (t) => uiIco('b_' + t, ICON[t]), rIco = (k) => uiIco('r_' + k, RICON[k]);
   function icoEl(t, big) { const E = pimg(t); if (E.st === 'ok' && E.img) { const e = document.createElement('img'); e.className = 'tIco' + (big ? ' big' : ''); e.alt = ''; e.src = E.img.src; return e; } return clEl('span', '', cfg.TROOPS[t].icon); }
   function portraitDraw(t) {                                        // gambar wajah bawaan (canvas kecil, tanpa file gambar)
     try {
@@ -580,7 +583,7 @@ const BaseView = (() => {
   }
   // efek serangan ringan: bola kecil bersama yang diskalakan (tanpa partikel berat); maksimal 70 aktif
   function fxAdd(kind, x, y, z, o) {
-    const bt = S.bt; if (!bt || bt.fx.length >= 70) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl, flame: bt.geo.sp, flame2: bt.geo.sp, fire: bt.geo.du }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
+    const bt = S.bt; if (!bt || bt.fx.length >= (S.q >= 2 ? 24 : 70)) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl, flame: bt.geo.sp, flame2: bt.geo.sp, fire: bt.geo.du }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
     mesh.position.set(x, y, z); bt.g.add(mesh); bt.fx.push(Object.assign({ mesh, kind, t: 0, life: kind === 'blast' ? 0.5 : kind === 'dust' ? 0.7 : kind === 'arrow' ? 0.32 : kind === 'fire' ? 0.75 : kind === 'flame' || kind === 'flame2' ? 0.34 : 0.22 }, o || {}));
   }
   function arrow(fx, fy, fz, tx, ty, tz, life) { fxAdd('arrow', fx, fy, fz, { fx, fy, fz, tx, ty, tz, life, arc: 0.5 }); }
@@ -658,7 +661,7 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    ownLand(); cfg.TROOP_ORDER.forEach(pimg); S.marks = []; S.shov = []; S.anim = [];
+    ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); ['meat', 'wood', 'stone'].forEach((k) => pimg('r_' + k)); S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
@@ -770,9 +773,17 @@ const BaseView = (() => {
   const resetExt = () => { S.ext = { n: 1, dx: S.ext.dx || 1, dy: S.ext.dy || 0 }; };
 
   // ---------- kamera & gambar ----------
+  // beban grafis turun bertahap saat perang terasa berat (WebView mini app): 1 = piksel 1x & tanpa bayangan, 2 = efek serangan dikurangi
+  function qualityStep(fps) {
+    try {
+      const q = S.q || 0; if (fps >= 40 || q >= 2) return;
+      S.q = q + 1; if (S.q === 1) { S.r.setPixelRatio(1); S.w = 0; if (S.dl) S.dl.castShadow = false; }
+    } catch (e) { /* abaikan */ }
+  }
   function frame(ts) {
     S.raf = 0; if (!S.on) return;
     const dt = Math.min(0.1, (ts - (S.last || ts)) / 1000); S.last = ts; S.clock += dt;
+    { const raw = (ts - (S.lastRaw || ts)) / 1000; S.lastRaw = ts; if (S.bt && !document.hidden && raw > 0 && raw < 1) { S.qa = (S.qa || 0) + raw; S.qn = (S.qn || 0) + 1; if (S.qa >= 2) { const fps = S.qn / S.qa; S.qa = 0; S.qn = 0; qualityStep(fps); } } }   // kualitas adaptif: HP lambat -> beban grafis turun, agar audio tidak kresek
     if (ensure3d()) {
       const st = $('bvStage'), r = st.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
       if (w !== S.w || h !== S.h) { S.w = w; S.h = h; S.r.setSize(w, h, false); }
@@ -1015,14 +1026,14 @@ const BaseView = (() => {
     const bar = $('bvBar'); if (!bar || !S.b) return;
     const b = S.b, hLv = logic.hallLv(b), cap = logic.capOf(b);
     if (!bar.firstChild) {
-      ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + ICON[t] + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock')) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
+      ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + bIco(t) + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock')) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
     }
     [...bar.children].forEach((x) => {
       const t = x.dataset.t, lim = cfg.limitFor(t, hLv), n = b.items.filter((i) => i.type === t).length, L = cfg.levelOf(t, 1), poor = !cfg.canAfford(b.res, L.cost);
       x.querySelector('.n').textContent = tr('bd_' + t); x.querySelector('em').textContent = lim ? n + '/' + lim : '🔒'; x.querySelector('u').textContent = costStr(L.cost);
       x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
-    ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { e.textContent = RICON[k] + ' ' + Math.floor(b.res[k]) + '/' + cap; e.classList.toggle('full', b.res[k] >= cap); } });
+    ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { { const ic = rIco(k), tx = ' ' + Math.floor(b.res[k]) + '/' + cap; if (ic.charAt(0) === '<') e.innerHTML = ic + tx; else e.textContent = ic + tx; } e.classList.toggle('full', b.res[k] >= cap); } });
     { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.BUILDERS }) : '🦴 ' + cfg.BUILDERS + '/' + cfg.BUILDERS; $('bvBuilders').classList.toggle('busy', nb > 0); }
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
@@ -1035,13 +1046,13 @@ const BaseView = (() => {
     if (S.plOpen && (held || it || S.bt)) S.plOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('basePage').classList.toggle('pnOpen', !!(warOn || armyOn || S.clOpen || S.plOpen)); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
     let info = '';
     if (held) {
-      const gi = S.ghost; $('bvSelName').textContent = ICON[held.type] + ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : '');
+      const gi = S.ghost; { const ic = bIco(held.type), tx = ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : ''); if (ic.charAt(0) === '<') $('bvSelName').innerHTML = ic + tx; else $('bvSelName').textContent = ic + tx; }
       info = !gi ? tr('bv_hint_place') : gi.n > 1 ? tr(gi.lead < gi.n ? 'bv_line_part' : 'bv_line_ok', { n: gi.n, k: gi.lead }) : tr('bv_hint_ghost');
       hide('bvPad', !gi); hide('bvModes', held.idx >= 0); hide('bvFill', held.idx >= 0 || S.padMode !== 'add'); padLabels(held.idx < 0 && S.padMode === 'add', gi);
       hide('bvOk', false); $('bvOk').disabled = !(gi && gi.ok); hide('bvCancel', false); ['bvMove', 'bvDel', 'bvUp', 'bvCollect', 'bvTrain'].forEach((i) => hide(i, true)); hide('bvRotB', held.type !== 'wall');
     } else if (it) {
       const B = cfg.BUILDINGS[it.type], L = it.lv > 0 ? cfg.levelOf(it.type, it.lv) : null;
-      $('bvSelName').textContent = ICON[it.type] + ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv);
+      { const ic = bIco(it.type), tx = ' ' + tr('bd_' + it.type) + ' · Lv ' + Math.max(1, it.lv); if (ic.charAt(0) === '<') $('bvSelName').innerHTML = ic + tx; else $('bvSelName').textContent = ic + tx; }
       if (it.up) info = '⏳ ' + tr(it.lv === 0 ? 'bv_building' : 'bv_upgrading', { l: it.up.to }) + ' ' + fmtT(it.up.at - now());
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
       else if (L && B.kind === 'def') { const nx = it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null, f = (v) => String(Math.round(v * 10) / 10); info = it.type === 'trap' ? tr('bv_spec_trap', { a: f(L.area), d: L.dmg, s: f(L.stun), n: nx ? ' → ' + f(nx.area) : '' }) : tr(L.splash ? 'bv_spec_fire' : 'bv_spec_def', { r: f(L.range), n: nx ? ' → ' + f(nx.range) : '', d: L.dps, h: L.hp, a: f(L.splash || 0) }); }

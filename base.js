@@ -896,11 +896,26 @@ const BaseView = (() => {
   // ---------- halaman Riwayat war & Top Pemain (satu halaman penuh, S.pgOpen = 'hist' | 'top') ----------
   function openPg(kind) {
     if (S.held) cancel(); S.trOpen = S.warOpen = S.armyOpen = S.clOpen = S.plOpen = false; S.sel = -1; placeSel(); S.pgOpen = kind || false; ui(); if (!S.pgOpen) return;
-    if (kind === 'top') { S.topList = undefined; renderPg(); fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { S.topList = j && j.ok ? j : null; renderPg(); }).catch(() => { S.topList = null; renderPg(); }); } else renderPg();
+    if (kind === 'top') { S.topList = undefined; renderPg(); fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { S.topList = j && j.ok ? j : null; S.topAt = now(); renderPg(); }).catch(() => { S.topList = null; renderPg(); }); } else renderPg();
   }
-  async function attackTop(tk) {
-    await scout(tk); const sc = S.b && S.b.sc;
-    if (sc && sc.tk === tk && sc.exp > now()) { S.pgOpen = false; openWar(true); }
+  function pgSay(txt, good) { const m = $('bvPgMsg'); if (!m) return; clearTimeout(S.pgMt); m.textContent = txt; m.classList.toggle('ok', !!good); m.classList.remove('hidden'); S.pgMt = setTimeout(() => m.classList.add('hidden'), 6000); }
+  async function attackTop(p) {
+    // alasan jelas bila belum bisa menyerang (tampil di dalam halaman, bukan di balik halaman)
+    if (!S.online) return pgSay(tr('top_why_off'));
+    if (logic.armyCount(S.b) < 1) return pgSay(tr('top_why_army'));
+    if (p.sh) return pgSay(tr('top_why_shield', { t: fmtT(Math.max(0, (p.shT || 0) - (now() - (S.topAt || now()))) ) }));
+    if (p.cd) return pgSay(tr('top_why_cd', { t: fmtT(Math.max(0, (p.cdT || 0) - (now() - (S.topAt || now()))) ) }));
+    if (S.scouting || S.inflight || S.q.length) return pgSay(tr('top_why_busy'));
+    S.scouting = true; let err = null;
+    try {
+      const r = await fetch('/api/base/scout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ did: devId(), tk: p.tk }) });
+      if (r.status === 429) err = 'busy'; else { const j = await r.json(); if (j && j.base) { S.off = j.now - Date.now(); S.b = j.base; keep(); } if (j && !j.ok) err = j.error || 'busy'; }
+    } catch (e) { err = 'off'; }
+    S.scouting = false; const sc = S.b && S.b.sc;
+    if (!err && sc && sc.tk === p.tk && sc.exp > now()) { S.pgOpen = false; openWar(true); return; }
+    const map = { shielded: 'top_why_shield', cooldown: 'top_why_cd', no_loot: 'top_why_loot', no_army: 'top_why_army', off: 'top_why_off', busy: 'top_why_busy' };
+    pgSay(tr(map[err] || 'top_why_busy', { t: (p.shT || p.cdT) ? fmtT(p.shT || p.cdT) : '…' }));
+    if (err === 'shielded' || err === 'cooldown') fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j && j.ok && S.pgOpen === 'top') { S.topList = j; S.topAt = now(); renderPg(); } }).catch(() => {});   // segarkan status perisai
   }
   function renderPg() {
     const root = $('bvPgBody'); if (!root || !S.pgOpen) return; root.textContent = ''; const el = (c, t) => clEl('div', c, t);
@@ -919,11 +934,10 @@ const BaseView = (() => {
     }
     const T = S.topList; if (T === undefined) { root.appendChild(el('pgN', '…')); return; } if (!T) { root.appendChild(el('pgN', tr('bv_need_online'))); return; }
     $('bvPgS').textContent = tr('top_total', { n: T.total }); root.appendChild(el('pgN', tr('top_hint')));
-    const army = logic.armyCount(S.b);
     T.list.forEach((p) => {
       const r = el('pgRow' + (p.me ? ' me' : '')); r.appendChild(el('rk', '#' + p.rank)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', p.name + (p.me ? ' ' + tr('top_me') : '') + ' · ' + tr('pl_th', { n: p.hall })));
       const sm = document.createElement('small'); sm.textContent = tr('top_score', { n: p.score }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''); tx.appendChild(sm); r.appendChild(tx);
-      if (!p.me) { const b = clBtn(tr('top_atk'), () => attackTop(p.tk)); b.disabled = !!(p.sh || p.cd || army < 1 || !S.online || S.scouting); r.appendChild(b); }
+      if (!p.me) { const b = clBtn(tr('top_atk'), () => attackTop(p)); if (p.sh || p.cd) b.classList.add('dim'); r.appendChild(b); }
       root.appendChild(r);
     });
   }

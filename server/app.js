@@ -787,7 +787,7 @@ export function createApp(deps) {
     for (const r of rows) {
       let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } const built = d.items.filter((i) => i.lv > 0); if (built.length < 2) continue;
       const hall = hallLvBase(d), tk = await tkOf(env, r.did);
-      all2.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall, n: built.length, score: hall * 100 + built.reduce((a, i) => a + i.lv, 0), me: r.did === did, sh: d.sh > t, cd: ((me.base.pc || {})[tk] || 0) > t, ago: Math.max(0, t - r.updated) });
+      all2.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall, n: built.length, score: hall * 100 + built.reduce((a, i) => a + i.lv, 0), me: r.did === did, sh: d.sh > t, shT: Math.max(0, (d.sh || 0) - t), cd: ((me.base.pc || {})[tk] || 0) > t, cdT: Math.max(0, ((me.base.pc || {})[tk] || 0) - t), ago: Math.max(0, t - r.updated) });
     }
     all2.sort((a, b) => b.score - a.score || a.ago - b.ago); all2.forEach((x, i) => { x.rank = i + 1; });
     const list = all2.slice(0, 30), mine = all2.find((x) => x.me); if (mine && !list.includes(mine)) list.push(mine);

@@ -4724,8 +4724,10 @@
   })();
   let modeChosen = false;
   function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.peek(); } catch (e) { /* abaikan */ } try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
-  function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
-  function chooseBase() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } try { BaseView.open(); } catch (e) { /* abaikan */ } }
+  const nameOk = () => !!(pname && pname.length >= 2 && nameAllowed(pname));
+  function needName() { if (nameOk()) return false; const n = $('nameIn2'); try { toast(t('nm_need'), 2.8); if (n) { n.classList.add('warn'); setTimeout(() => n.classList.remove('warn'), 1600); n.focus(); } } catch (e) { /* abaikan */ } return true; }
+  function chooseSurvival() { if (needName()) return; modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
+  function chooseBase() { if (needName()) return; modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } try { BaseView.open(); } catch (e) { /* abaikan */ } }
   $('msSurv').addEventListener('click', chooseSurvival);
   $('msBase').addEventListener('click', chooseBase);
   $('bpBack').addEventListener('click', showModeSel);

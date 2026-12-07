@@ -66,6 +66,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - **Build 20261205u:** bangunan Lv4+ (selain pagar, jebakan, Pondok) diberi panji tingkat di sudut depan: perunggu Lv4–6, perak 7–9, emas 10–12, ungu 13–15; bintik di puncak tiang = urutan dalam tingkat. Belum diuji di perangkat (Three.js tidak termuat di lingkungan uji).
 - Daftar pekerjaan tersisa: penyetelan ekonomi setelah uji main; NPC pakai Menara Api/pencuri; TH21–100; Paket D & Fase 8 (tunggu cek legal); Fase 9 poles & rilis; musik war putus-putus (perlu info perangkat).
 - **Build 20261205v — gambar menu pilih mode:** opsional `img/menu/survival.(webp|png|jpg)`, `img/menu/base.*` (kartu, saran 1200×600) dan `img/menu/bg.*` (latar, saran 1920×1080); bila tak ada, tampilan bawaan.
+- **Build 20261205w:** ikon pasukan di UI (daftar latih, antrean, minta pasukan Suku, ringkasan kekalahan perang, panel info pilih pasukan) memakai gambar `img/troops/<id>.png` bila ada, emoji bila tidak. Ikon bangunan/bahan masih emoji (belum ada folder gambar; bisa ditambah `img/ui/`).
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

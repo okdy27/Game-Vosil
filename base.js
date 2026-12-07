@@ -493,19 +493,24 @@ const BaseView = (() => {
       x.save(); x.beginPath(); if (x.roundRect) x.roundRect(0, 0, 128, 128, 26); else x.rect(0, 0, 128, 128); x.clip(); x.drawImage(im, (128 - w) / 2, (128 - h) / 2, w, h); x.restore();
     } catch (e) { /* abaikan */ }
   }
-  function portrait(t) {
-    const c = portraitDraw(t); if (!c || typeof Image === 'undefined') return c;
+  function pimg(t) {                                                // muat gambar karakter sekali; status: new -> load -> ok / bad
     const E = PIMG[t] || (PIMG[t] = { st: 'new', cvs: [] });
-    if (E.st === 'ok') paintPortrait(c, E.img);
-    else if (E.st === 'load') { if (E.cvs.length < 30) E.cvs.push(c); }
-    else if (E.st === 'new') {
-      E.st = 'load'; E.cvs.push(c); const im = new Image();
+    if (E.st === 'new' && typeof Image !== 'undefined') {
+      E.st = 'load'; const im = new Image();
       im.onload = () => { E.st = 'ok'; E.img = im; E.cvs.forEach((q) => paintPortrait(q, im)); E.cvs = []; if (S.on) { try { ui(); } catch (e) { /* abaikan */ } } };
       im.onerror = () => { E.st = 'bad'; E.cvs = []; };
       im.src = 'img/troops/' + t + '.png?v=' + V;
     }
+    return E;
+  }
+  function portrait(t) {
+    const c = portraitDraw(t); if (!c || typeof Image === 'undefined') return c;
+    const E = pimg(t); if (E.st === 'ok') paintPortrait(c, E.img); else if (E.st === 'load' && E.cvs.length < 30) E.cvs.push(c);
     return c;
   }
+  // ikon pasukan untuk teks/tombol: gambar karakter bila ada di img/troops/, selain itu emoji bawaan
+  const icoHtml = (t) => { const E = pimg(t); return E.st === 'ok' && E.img ? '<img class="tIco" alt="" src="' + E.img.src + '">' : cfg.TROOPS[t].icon; };
+  function icoEl(t, big) { const E = pimg(t); if (E.st === 'ok' && E.img) { const e = document.createElement('img'); e.className = 'tIco' + (big ? ' big' : ''); e.alt = ''; e.src = E.img.src; return e; } return clEl('span', '', cfg.TROOPS[t].icon); }
   function portraitDraw(t) {                                        // gambar wajah bawaan (canvas kecil, tanpa file gambar)
     try {
       const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); if (!x || !x.arc) return null;
@@ -604,9 +609,9 @@ const BaseView = (() => {
     }
   }
   function showResult() {
-    const r = S.bt.sim.result, lost = Object.keys(r.lost).map((k) => cfg.TROOPS[k].icon + '×' + r.lost[k]).join(' ') || '—';
+    const r = S.bt.sim.result, lost = Object.keys(r.lost).map((k) => icoHtml(k) + '×' + r.lost[k]).join(' ') || '—';
     $('bvBtTitle').textContent = tr(r.stars > 0 ? 'bv_bt_win' : 'bv_bt_lose'); starsAnim(r.stars);
-    $('bvBtLoot').textContent = tr('bv_loot') + ' ' + costStr(r.loot) + ' · ' + Math.round(r.pct * 100) + '%'; $('bvBtLost').textContent = tr('bv_bt_lost') + ': ' + lost; $('bvBtRes').classList.remove('hidden'); snd(r.stars > 0 ? 'win' : 'lose', null, null, 0.9);
+    $('bvBtLoot').textContent = tr('bv_loot') + ' ' + costStr(r.loot) + ' · ' + Math.round(r.pct * 100) + '%'; $('bvBtLost').innerHTML = tr('bv_bt_lost') + ': ' + lost; $('bvBtRes').classList.remove('hidden'); snd(r.stars > 0 ? 'win' : 'lose', null, null, 0.9);
   }
   const lerpAng = (a, b, k) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   function btUpdate(dt) {
@@ -653,7 +658,7 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    ownLand(); S.marks = []; S.shov = []; S.anim = [];
+    ownLand(); cfg.TROOP_ORDER.forEach(pimg); S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
@@ -936,10 +941,10 @@ const BaseView = (() => {
     c.members.forEach((m) => {
       const r = clEl('div', 'clRow' + (m.me ? ' me' : '')); r.appendChild(clEl('span', 'nm', (m.role === 'leader' ? '🦖 ' : '') + m.name));
       const q = m.req, T = q && cfg.TROOPS[q.type];
-      if (T) r.appendChild(clEl('em', '', T.icon + ' ' + q.filled + '/' + q.slots));
+      if (T) { const em = clEl('em'); em.appendChild(icoEl(q.type)); em.appendChild(clEl('span', '', ' ' + q.filled + '/' + q.slots)); r.appendChild(em); }
       if (m.me) {
         if (q && q.filled > 0) r.appendChild(clBtn(tr('cl_claim'), () => clanCall({ a: 'claim' }).then((j) => { if (j && j.ok) say('cl_took', { n: j.took }); })));
-        if (!q) { if (c.askIn > 0) r.appendChild(clEl('em', '', tr('cl_wait', { t: fmtT(c.askIn) }))); else cfg.TROOP_ORDER.forEach((t) => r.appendChild(clBtn(cfg.TROOPS[t].icon, () => clanCall({ a: 'ask', type: t })))); }
+        if (!q) { if (c.askIn > 0) r.appendChild(clEl('em', '', tr('cl_wait', { t: fmtT(c.askIn) }))); else cfg.TROOP_ORDER.forEach((t) => { const ic3 = icoEl(t), bt3 = clBtn(ic3.tagName === 'IMG' ? '' : cfg.TROOPS[t].icon, () => clanCall({ a: 'ask', type: t })); if (ic3.tagName === 'IMG') bt3.appendChild(ic3); r.appendChild(bt3); }); }
       } else {
         if (q && q.left > 0 && !q.gave) { const have = (S.b.army || {})[q.type] || 0, n = Math.min(3, q.left, have); r.appendChild(clBtn(tr('cl_give') + ' ×' + Math.max(1, n), () => clanCall({ a: 'give', tk: m.tk, n }).then((j) => { if (j && j.ok) say('cl_given'); }), have < 1)); }
         else if (q && q.gave) r.appendChild(clEl('em', '', '✔'));
@@ -970,13 +975,13 @@ const BaseView = (() => {
     let sp = 0; cfg.TROOP_ORDER.forEach((k) => {
       const T = cfg.TROOPS[k], have = a[k] || 0, n = cur[k] || 0; sp += n * T.space;
       const row = clEl('div', 'pkRow' + (S.pkFocus === k ? ' focus' : '') + (have ? '' : ' off')), pc = portrait(k); if (pc) row.appendChild(pc);
-      const mid = clEl('div', 'pkMid'); mid.appendChild(clEl('div', 'pkNm', T.icon + ' ' + tr('tp_' + k))); mid.appendChild(clEl('div', 'pkOw', tr('tr_owned', { n: have }) + (T.camp > cl ? ' · 🔒' + T.camp : ''))); row.appendChild(mid);
+      const mid = clEl('div', 'pkMid'); mid.appendChild(clEl('div', 'pkNm', tr('tp_' + k))); mid.appendChild(clEl('div', 'pkOw', tr('tr_owned', { n: have }) + (T.camp > cl ? ' · 🔒' + T.camp : ''))); row.appendChild(mid);
       mid.addEventListener('click', () => { S.pkFocus = k; renderPick(); }); if (pc) pc.addEventListener('click', () => { S.pkFocus = k; renderPick(); });
       const q = clEl('div', 'pkQty'); q.appendChild(clBtn('−', () => { S.pkFocus = k; setUse(k, n - 1); }, n < 1)); q.appendChild(clEl('b', '', String(n))); q.appendChild(clBtn('+', () => { S.pkFocus = k; setUse(k, n + 1); }, n >= have)); row.appendChild(q);
       root.appendChild(row);
     });
     root.scrollTop = sl;
-    const f = S.pkFocus, F = cfg.TROOPS[f], info = $('pkInfo'); if (info) { info.textContent = ''; info.appendChild(clEl('div', 'pkNm', F.icon + ' ' + tr('tp_' + f))); info.appendChild(clEl('div', 'pkSt', tr('tr_stats', { h: F.hp, d: F.steal ? '—' : F.dmg + (F.splash ? ' 💥' : ''), r: F.range, s: F.space }))); info.appendChild(clEl('b', '', tr('tr_how'))); info.appendChild(clEl('span', '', tr('ta_' + f, { a: F.steal ? F.steal.amt : '' }))); }
+    const f = S.pkFocus, F = cfg.TROOPS[f], info = $('pkInfo'); if (info) { info.textContent = ''; { const hd = clEl('div', 'pkNm'); hd.appendChild(icoEl(f, true)); hd.appendChild(clEl('span', '', ' ' + tr('tp_' + f))); info.appendChild(hd); } info.appendChild(clEl('div', 'pkSt', tr('tr_stats', { h: F.hp, d: F.steal ? '—' : F.dmg + (F.splash ? ' 💥' : ''), r: F.range, s: F.space }))); info.appendChild(clEl('b', '', tr('tr_how'))); info.appendChild(clEl('span', '', tr('ta_' + f, { a: F.steal ? F.steal.amt : '' }))); }
     $('pkSum').textContent = tr('tr_sum', { n: useCount(cur), s: sp });
   }
   function openArmy(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = false; S.armyOpen = v !== false; placeSel(); ui(); }
@@ -985,7 +990,7 @@ const BaseView = (() => {
     const b = S.b, root = $('bvTroops'), cl = logic.campLv(b), used = logic.armyUsed(b), cap = logic.armyCap(b);
     $('bvArmyCap').textContent = tr('bv_army_cap', { a: used, b: cap });
     if (!root.firstChild) cfg.TROOP_ORDER.forEach((k) => {
-      const r = document.createElement('div'); r.className = 'bvTr'; r.dataset.k = k; r.innerHTML = '<i>' + cfg.TROOPS[k].icon + '</i><span class="nm"></span><span class="ds"></span><button type="button" data-n="1">+1</button><button type="button" data-n="5">+5</button>';
+      const r = document.createElement('div'); r.className = 'bvTr'; r.dataset.k = k; r.innerHTML = '<i>' + icoHtml(k) + '</i><span class="nm"></span><span class="ds"></span><button type="button" data-n="1">+1</button><button type="button" data-n="5">+5</button>';
       r.querySelectorAll('button').forEach((x) => x.addEventListener('click', () => trainTroop(k, +x.dataset.n))); root.appendChild(r);
     });
     [...root.children].forEach((r) => {
@@ -1000,7 +1005,7 @@ const BaseView = (() => {
     if (!runs.length) { q.textContent = tr('bv_q_empty'); return; }
     runs.forEach((r, ri) => {
       const d = document.createElement('div'); d.className = 'bvQ'; const left = ri === 0 ? ' ⏳ ' + fmtT(b.tqs + cfg.TROOPS[r.t].time * 1000 - now()) : '';
-      d.innerHTML = '<span>' + cfg.TROOPS[r.t].icon + ' ×' + r.n + left + '</span>'; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✖'; x.addEventListener('click', () => dispatch({ a: 'untrain', i: r.last })); d.appendChild(x); q.appendChild(d);
+      d.innerHTML = '<span>' + icoHtml(r.t) + ' ×' + r.n + left + '</span>'; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✖'; x.addEventListener('click', () => dispatch({ a: 'untrain', i: r.last })); d.appendChild(x); q.appendChild(d);
     });
   }
   function rotate() { S.rot = (S.rot + 1) % 4; }

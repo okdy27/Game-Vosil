@@ -38,7 +38,7 @@ export function simulate(army, target, deploy, seed) {
     for (let s = 1; s < steps; s++) { const px = u.x + dx * s / steps, pz = u.z + dz * s / steps; if (u.range > 3.5 && Math.hypot(px - u.x, pz - u.z) > 0) { /* pemanah jarak jauh menembak melewati pagar; penombak api (jangkauan 3) tertahan pagar */ break; } const w = wallAt(px, pz); if (w) return w.i; }
     return best.i;
   };
-  const snap = () => frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots], x: blasts.splice(0) }); shots.clear();
+  const snap = () => frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear();
   snap();
   while (t < BATTLE.maxSec) {
     const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
@@ -63,7 +63,7 @@ export function simulate(army, target, deploy, seed) {
     }
     for (const b of B) {
       if (!b.alive) continue;
-      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, tg.id); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (Math.hypot(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
+      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (Math.hypot(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
       else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < (b.range || 1.0)); if (hit.length) { b.alive = false; blasts.push(b.i); for (const u of U) if (u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < b.area) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
     }
     t += dt; tick++; if (tick % BATTLE.frameEvery === 0) snap();

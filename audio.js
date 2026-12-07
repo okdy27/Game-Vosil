@@ -156,10 +156,22 @@ const GameAudio = (() => {
     }
   }
   // penjaga: konteks audio bisa tertidur/terputus (ponsel, layar mati-hidup) -> bangunkan & pulihkan musik yang seharusnya berbunyi
+  let stuck = 0, hintEl = null;
+  function tapHint(on) {
+    try {
+      if (on && !hintEl) { hintEl = document.createElement('div'); hintEl.textContent = '🔇 Ketuk layar untuk melanjutkan musik'; hintEl.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;font:12px sans-serif;padding:5px 12px;border-radius:14px;z-index:99999;pointer-events:none'; document.body.appendChild(hintEl); }
+      else if (!on && hintEl) { hintEl.remove(); hintEl = null; }
+    } catch (e) { /* abaikan */ }
+  }
   setInterval(() => {
     try {
-      if (!actx || document.hidden) return;
-      if (actx.state !== 'running' && Object.keys(want).some((k) => want[k])) actx.resume();
+      if (!actx) return;
+      const wantAny = Object.keys(want).some((k) => want[k]);
+      if (actx.state !== 'running' && wantAny) {            // WebView mini app (World): konteks bisa 'suspended'/'interrupted' & flag hidden kadang macet -> coba bangunkan terus
+        const pr = actx.resume(); if (pr && pr.catch) pr.catch(() => {});
+        stuck += 2; if (stuck >= 4) tapHint(true);
+      } else { stuck = 0; tapHint(false); }
+      if (document.hidden) return;
       applyLoops();
       const t = actx.currentTime;
       for (const key of Object.keys(loops)) { const L = loops[key], e = sampleBufs[key]; if (L && e && want[key] && !L.out && t - L.t0 > 3 && L.g.gain.value < loopLvl(e, key) * 0.5) { holdGain(L.g.gain, t); L.g.gain.linearRampToValueAtTime(loopLvl(e, key), t + 0.5); } }
@@ -181,12 +193,13 @@ const GameAudio = (() => {
     } catch (err) { return null; }
   }
   // peramban memblokir suara sebelum ada sentuhan: pada sentuhan pertama, nyalakan audio & musik latar yang sudah diminta
-  ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { try { init(); if (actx && actx.state !== 'running') actx.resume(); applyLoops(); } catch (e) { /* abaikan */ } }, { passive: true }));
+  ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { try { init(); if (actx && actx.state !== 'running') { const pr = actx.resume(); if (pr && pr.catch) pr.catch(() => {}); } applyLoops(); tapHint(false); } catch (e) { /* abaikan */ } }, { passive: true }));
 
   document.addEventListener('visibilitychange', () => {
     if (!actx) return;
-    try { if (document.hidden) actx.suspend(); else actx.resume(); } catch (e) { /* abaikan */ }
+    try { const pr = document.hidden ? actx.suspend() : actx.resume(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* abaikan */ }
   });
+  ['focus', 'pageshow'].forEach((ev) => window.addEventListener(ev, () => { try { if (actx && !document.hidden && actx.state !== 'running') { const pr = actx.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { /* abaikan */ } }));
 
   const midiHz = (n) => 440 * Math.pow(2, (n - 69) / 12);
 

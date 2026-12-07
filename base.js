@@ -75,6 +75,11 @@ const BaseView = (() => {
     if (lv >= 26) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(K(0.16, 0.42, 4), 0xce93d8, Math.sin(a) * 1.4, 7.6, Math.cos(a) * 1.4, { basic: true, an: 'sp' }); }
     if (lv >= 28) part(TOR(2.7, 0.08), 0xff7043, 0, 0.12, 0, { rx: Math.PI / 2, basic: true, an: 'sp' });
     if (lv >= 30) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; part(K(0.1, 0.9, 5), COL.gold, Math.sin(a) * 0.8, 6.6, Math.cos(a) * 0.8, { rx: Math.cos(a) * 0.4, rz: -Math.sin(a) * 0.4, nj: true }); }
+    if (lv >= 32) [-1, 1].forEach((a) => part(K(0.2, 2.2, 6), 0x4fc3f7, a * 2.3, 1.3, 0, { nj: true }));                       // TH31-40: MYTHIC
+    if (lv >= 34) part(TOR(3.0, 0.08), 0x4fc3f7, 0, 7.4, 0, { rx: Math.PI / 2, basic: true, an: 'sp' });
+    if (lv >= 36) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.4; part(K(0.14, 0.5, 4), 0x80deea, Math.sin(a) * 2.6, 1.2, Math.cos(a) * 2.6, { basic: true, an: 'sp' }); }
+    if (lv >= 38) part(K(0.5, 2.0, 7), 0xffffff, 0, 8.0, 0, { basic: true, an: 'fl' });
+    if (lv >= 40) { part(TOR(3.4, 0.12), COL.gold, 0, 8.6, 0, { rx: Math.PI / 2, basic: true }); part(TOR(3.9, 0.07), 0xab47bc, 0, 0.14, 0, { rx: Math.PI / 2, basic: true, an: 'sp' }); }
   }
   function scaffold(M, g, s) {
     const { part, C, B } = M, h = s / 2 - 0.15; part(C(s * 0.46, s * 0.46, 0.06, 16), COL.dirt, 0, 0.03, 0);

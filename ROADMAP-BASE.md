@@ -69,6 +69,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - **Build 20261205w:** ikon pasukan di UI (daftar latih, antrean, minta pasukan Suku, ringkasan kekalahan perang, panel info pilih pasukan) memakai gambar `img/troops/<id>.png` bila ada, emoji bila tidak. Ikon bangunan/bahan masih emoji (belum ada folder gambar; bisa ditambah `img/ui/`).
 - **Build 20261205x/y:** tembakan menara memakai posisi musuh saat ditembak (bukan posisi lama); pemulihan audio WebView; kualitas grafis adaptif saat war (FPS<40 → piksel 1x & tanpa bayangan; lalu efek dikurangi) karena musik kresek di mini app World = beban CPU, bukan audio tertidur. Ikon bangunan `img/ui/b_<id>.png` & sumber daya `img/ui/r_<id>.png` (emoji bila tidak ada).
 - **Build 20261206b/c:** NPC n3/n4/n5 punya Menara Api; ikon bar bangunan dari img/ui/b_*.png; petunjuk bar mengikuti tinggi bar. **Pondok Utama TH21–30** (biaya x1.18/level, kapasitas x1.2 sehingga selalu cukup; 5 hari/level; hiasan Legendary TH22/24/26/28/30). Berikutnya TH31–40 (lahan 28x28 di TH40).
+- **Build 20261206d:** Pondok Utama TH31–40 (biaya x1.15, nyawa x1.08, kap x1.2; hiasan Mythic TH32/34/36/38/40). Lahan 28x28 mulai TH40. Berikutnya TH41–100 hanya bila pace sudah terbukti.
 - (lama) Paket B tahap 2 (pertahanan berserangan area), C, D: menunggu giliran (lihat urutan di atas).
 
 ## Pertanyaan terbuka

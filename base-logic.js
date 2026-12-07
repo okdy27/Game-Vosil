@@ -3,7 +3,7 @@
 import { simulate, npcById } from './battle.js';
 import { BUILDINGS, gridFor, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
-export const MAX_ITEMS = 280;
+export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
 export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 // pasukan yang dibawa perang: bagian dari pasukan di barak (a.use); tanpa a.use = seluruh pasukan. Dibatasi jumlah yang dimiliki.

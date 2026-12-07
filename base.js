@@ -1098,7 +1098,7 @@ const BaseView = (() => {
       x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
     ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { { const ic = rIco(k), tx = ' ' + Math.floor(b.res[k]) + '/' + cap; if (ic.charAt(0) === '<') e.innerHTML = ic + tx; else e.textContent = ic + tx; } e.classList.toggle('full', b.res[k] >= cap); } });
-    { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.BUILDERS }) : '🦴 ' + cfg.BUILDERS + '/' + cfg.BUILDERS; $('bvBuilders').classList.toggle('busy', nb > 0); }
+    { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.builderCount(logic.hallLv(b)) }) : '🦴 ' + cfg.builderCount(logic.hallLv(b)) + '/' + cfg.builderCount(logic.hallLv(b)); $('bvBuilders').classList.toggle('busy', nb > 0); }
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);

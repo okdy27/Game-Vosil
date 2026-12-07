@@ -6,7 +6,8 @@ export const GRID = { w: 20, h: 20 };                            // ukuran tanah
 // lahan membesar mengikuti level Pondok Utama: TH1-9 = 20x20, TH10-19 = 22, TH20-39 = 24, TH40+ = 28
 export const gridFor = (hl) => (hl >= 40 ? 28 : hl >= 20 ? 24 : hl >= 10 ? 22 : 20);
 export const useGrid = (n) => { GRID.w = GRID.h = n; return n; };
-export const BUILDERS = 2;                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
+export const BUILDERS = 2;                                       // tukang awal (TH1-2); bertambah menurut level Pondok lewat builderCount()
+export const builderCount = (hLv) => (hLv >= 30 ? 9 : hLv >= 20 ? 8 : hLv >= 16 ? 7 : hLv >= 12 ? 6 : hLv >= 8 ? 5 : hLv >= 5 ? 4 : hLv >= 3 ? 3 : BUILDERS);                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 
 // jumlah maksimal tiap bangunan menurut level Pondok Utama (TH 1..10)
@@ -133,9 +134,9 @@ export const TROOPS = {
   trike:  { icon: '🦏', space: 3, cost: { meat: 90, wood: 30 }, time: 50, camp: 2, hp: 260, dmg: 18, range: 1 },
   rex:    { icon: '🦖', space: 6, cost: { meat: 220, wood: 60, stone: 60 }, time: 120, camp: 3, hp: 520, dmg: 48, range: 1 },
   // pencuri sumber daya: tidak menghancurkan bangunan; menyelinap ke pengumpul/gudang, mengambil bahan, lalu kabur lewat tepi lahan (mati di jalan = bahan hilang)
-  thiefm: { icon: '🐗', space: 1, cost: { meat: 60, wood: 20 }, time: 25, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'meat', amt: 120 } },
-  thiefw: { icon: '🦫', space: 1, cost: { meat: 50, wood: 30 }, time: 25, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'wood', amt: 120 } },
-  thiefs: { icon: '🦡', space: 1, cost: { meat: 60, wood: 30, stone: 10 }, time: 30, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'stone', amt: 60 } },
+  thiefm: { icon: '🐗', space: 1, cost: { meat: 30, wood: 10 }, time: 15, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'meat', amt: 120 } },
+  thiefw: { icon: '🦫', space: 1, cost: { meat: 25, wood: 15 }, time: 15, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'wood', amt: 120 } },
+  thiefs: { icon: '🦡', space: 1, cost: { meat: 30, wood: 15, stone: 5 }, time: 18, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'stone', amt: 60 } },
 };
 export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex', 'thiefm', 'thiefw', 'thiefs'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk

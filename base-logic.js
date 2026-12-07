@@ -1,7 +1,7 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
 import { simulate, npcById } from './battle.js';
-import { BUILDINGS, gridFor, START_RES, BUILDERS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
+import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
 export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
@@ -85,7 +85,7 @@ function buildOne(b, type, x, y, r, t) {
   if (L.need > hLv) return { ok: false, error: 'bad_locked' };
   const why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
   if (!canAfford(b.res, L.cost)) return { ok: false, error: 'no_res' };
-  if (L.time > 0 && busy(b) >= BUILDERS) return { ok: false, error: 'no_builder' };
+  if (L.time > 0 && busy(b) >= builderCount(hLv)) return { ok: false, error: 'no_builder' };
   pay(b.res, L.cost);
   b.items.push({ id: b.seq++, type, lv: L.time > 0 ? 0 : 1, x, y, r: rot(r), up: L.time > 0 ? { to: 1, at: t + L.time * 1000 } : 0, col: t, buf: 0 });
   return { ok: true };
@@ -134,7 +134,7 @@ export function apply(b, a, t) {
       const L = levelOf(it.type, it.lv + 1);
       if (L.need > hLv) return { ok: false, error: 'bad_locked' };
       if (!canAfford(b.res, L.cost)) return { ok: false, error: 'no_res' };
-      if (L.time > 0 && busy(b) >= BUILDERS) return { ok: false, error: 'no_builder' };
+      if (L.time > 0 && busy(b) >= builderCount(hLv)) return { ok: false, error: 'no_builder' };
       pay(b.res, L.cost);
       if (L.time > 0) it.up = { to: it.lv + 1, at: t + L.time * 1000 }; else it.lv++;
       return { ok: true };

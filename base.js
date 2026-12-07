@@ -512,7 +512,7 @@ const BaseView = (() => {
   const icoHtml = (t) => { const E = pimg(t); return E.st === 'ok' && E.img ? '<img class="tIco" alt="" src="' + E.img.src + '">' : cfg.TROOPS[t].icon; };
   // ikon bangunan (img/ui/b_<id>.png) & sumber daya (img/ui/r_<id>.png); emoji bila gambar belum ada
   const uiIco = (key, emo) => { const E = pimg(key); return E.st === 'ok' && E.img ? '<img class="tIco" alt="" src="' + E.img.src + '">' : emo; };
-  const bIco = (t) => uiIco('b_' + t, ICON[t]), rIco = (k) => uiIco('r_' + k, RICON[k]);
+  const bIco = (t) => uiIco('b_' + t, ICON[t]), rIco = (k) => RICON[k];
   function icoEl(t, big) { const E = pimg(t); if (E.st === 'ok' && E.img) { const e = document.createElement('img'); e.className = 'tIco' + (big ? ' big' : ''); e.alt = ''; e.src = E.img.src; return e; } return clEl('span', '', cfg.TROOPS[t].icon); }
   function portraitDraw(t) {                                        // gambar wajah bawaan (canvas kecil, tanpa file gambar)
     try {
@@ -661,7 +661,7 @@ const BaseView = (() => {
   function rebuild() {
     if (!S.world || !S.b) return;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); ['meat', 'wood', 'stone'].forEach((k) => pimg('r_' + k)); S.marks = []; S.shov = []; S.anim = [];
+    ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
@@ -1029,6 +1029,7 @@ const BaseView = (() => {
       ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + bIco(t) + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock')) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
     }
     [...bar.children].forEach((x) => {
+      { const ie = x.firstChild, ic = bIco(x.dataset.t); if (ie && ie.dataset && ie.dataset.k !== (ic.charAt(0) === '<' ? 'i' : 'e')) { ie.dataset.k = ic.charAt(0) === '<' ? 'i' : 'e'; ie.innerHTML = ic; } }   // gambar baru selesai dimuat -> ganti emoji di bar
       const t = x.dataset.t, lim = cfg.limitFor(t, hLv), n = b.items.filter((i) => i.type === t).length, L = cfg.levelOf(t, 1), poor = !cfg.canAfford(b.res, L.cost);
       x.querySelector('.n').textContent = tr('bd_' + t); x.querySelector('em').textContent = lim ? n + '/' + lim : '🔒'; x.querySelector('u').textContent = costStr(L.cost);
       x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);

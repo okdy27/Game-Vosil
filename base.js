@@ -493,7 +493,11 @@ const BaseView = (() => {
   function prepGo() {
     const bt = S.bt; if (!bt || !bt.prep || bt.visit) return; const pts = bt.pts.length ? bt.pts.slice() : battle.sideToPts(sideFacing()), id = bt.id, seed = Math.floor(Math.random() * 2147483647), use = armyUse(); if (!useCount(use)) { say('tr_none'); return; } const sim = battle.simulate(use, bt.npc, pts, seed);
     if (!sim || !dispatch(id === 'player' ? { a: 'attackP', pts, seed, use } : { a: 'attack', npc: id, pts, seed, use })) return;
-    S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep'); enterBattle(sim);
+    S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep');
+    try { enterBattle(sim); } catch (e) {                                     // gagal menampilkan pertempuran: jangan diam; beri tahu, pulihkan tampilan basis (serangan sudah tercatat)
+      try { if (S.bt && S.bt.g) { S.scene.remove(S.bt.g); } } catch (x) { /* abaikan */ } S.bt = null; try { $('basePage').classList.remove('bt', 'prep'); } catch (x) { /* abaikan */ }
+      try { ownLand(); rebuild(); ui(); } catch (x) { /* abaikan */ } say('bv_err_render', { m: String((e && e.message) || e).slice(0, 80) }); try { console.error(e); } catch (x) { /* abaikan */ }
+    }
   }
   // Gambar karakter: bila file img/troops/<id>.png ada, dipakai; bila tidak ada, dipakai gambar bawaan (canvas) di bawah.
   const PIMG = {};
@@ -831,7 +835,7 @@ const BaseView = (() => {
     const t = clone(S.b), r = logic.apply(t, act, now());
     if (!r.ok) { say('bv_err_' + r.error); return false; }
     S.b = t; if (r.got) say('bv_got', { n: r.got });
-    S.q.push(act); S.status = 'saving'; rebuild(); ui(); pump(); return true;
+    S.q.push(act); S.status = 'saving'; try { rebuild(); ui(); } catch (e) { S.lastErr = e; } pump(); return true;      // pump selalu jalan: aksi tidak boleh tertahan di antrean walau tampilan gagal
   }
   async function pump() {
     if (S.inflight || !S.q.length) return; S.inflight = true; const act = S.q[0];

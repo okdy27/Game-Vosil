@@ -70,6 +70,11 @@ const BaseView = (() => {
       part(TOR(2.25, 0.06), 0xab47bc, 0, 0.1, 0, { rx: Math.PI / 2, basic: true });
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => part(K(0.2, 0.7, 6), 0xff6f00, a * 1.95, 1.4, c * 1.95, { basic: true, an: 'fl' }));
     }
+    if (lv >= 22) [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => part(K(0.14, 1.3, 5), COL.gold, a * 1.95, 3.1, c * 1.95, { nj: true }));       // TH21-30: LEGENDARY, makin megah tiap tingkat
+    if (lv >= 24) part(TOR(2.5, 0.09), 0xffd54f, 0, 6.9, 0, { rx: Math.PI / 2, basic: true, an: 'sp' });
+    if (lv >= 26) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(K(0.16, 0.42, 4), 0xce93d8, Math.sin(a) * 1.4, 7.6, Math.cos(a) * 1.4, { basic: true, an: 'sp' }); }
+    if (lv >= 28) part(TOR(2.7, 0.08), 0xff7043, 0, 0.12, 0, { rx: Math.PI / 2, basic: true, an: 'sp' });
+    if (lv >= 30) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; part(K(0.1, 0.9, 5), COL.gold, Math.sin(a) * 0.8, 6.6, Math.cos(a) * 0.8, { rx: Math.cos(a) * 0.4, rz: -Math.sin(a) * 0.4, nj: true }); }
   }
   function scaffold(M, g, s) {
     const { part, C, B } = M, h = s / 2 - 0.15; part(C(s * 0.46, s * 0.46, 0.06, 16), COL.dirt, 0, 0.03, 0);

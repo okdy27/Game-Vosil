@@ -10,7 +10,7 @@ export const BUILDERS = 2;                                       // jumlah tukan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)
 
 // jumlah maksimal tiap bangunan menurut level Pondok Utama (TH 1..10)
-export const HALL_MAX = 20;
+export const HALL_MAX = 30;
 const ext = (a, step, every) => { const o = a.slice(); for (let l = a.length; l < HALL_MAX; l++) o.push(a[a.length - 1] + Math.round(((l - a.length + 1) / every)) * step); return o; };   // TH11..20: naik pelan
 export const LIMITS = {
   hall: ext([1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 0, 1),
@@ -20,12 +20,14 @@ export const LIMITS = {
 
 // cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
 // Level 1 = membangun baru. need = level Pondok Utama minimum.
-// Pondok Utama (TH) 1..20: naik ke TH2..TH10 = 24 jam, TH11..TH20 = 5 hari tiap level. Biaya naik ~1.9x, nyawa ~1.4x, gudang ~1.75x per level.
+// Pondok Utama (TH) 1..30: naik ke TH2..TH10 = 24 jam, TH11..TH20 = 5 hari tiap level. Biaya naik ~1.9x, nyawa ~1.4x, gudang ~1.75x per level.
 function hallLevels() {
   const r5 = (v) => Math.round(v / 50) * 50, o = [{ cost: {}, time: 0, hp: 800, need: 1, cap: 1000 }, { cost: { wood: 2500, stone: 1250 }, time: 86400, hp: 1400, need: 1, cap: 2500 }, { cost: { wood: 4000, stone: 2000 }, time: 86400, hp: 2200, need: 2, cap: 6000 }];
   for (let l = 4; l <= 10; l++) { const k = l - 3; o.push({ cost: { wood: r5(4000 * Math.pow(1.6, k)), stone: r5(2000 * Math.pow(1.6, k)) }, time: 86400, hp: Math.round(2200 * Math.pow(1.4, k) / 10) * 10, need: l - 1, cap: r5(6000 * Math.pow(1.75, k)) }); }
-  const t10 = o[9]; for (let l = 11; l <= HALL_MAX; l++) { const k = l - 10;    // TH11+: 5 hari per naik; pertumbuhan lebih landai
+  const t10 = o[9]; for (let l = 11; l <= Math.min(20, HALL_MAX); l++) { const k = l - 10;    // TH11+: 5 hari per naik; pertumbuhan lebih landai
     o.push({ cost: { wood: r5(t10.cost.wood * Math.pow(1.3, k)), stone: r5(t10.cost.stone * Math.pow(1.3, k)) }, time: 432000, hp: Math.round(t10.hp * Math.pow(1.15, k) / 10) * 10, need: l - 1, cap: r5(t10.cap * Math.pow(1.2, k)) }); }
+  const t20 = o[19]; for (let l = 21; l <= HALL_MAX; l++) { const k = l - 20;    // TH21+: biaya x1.18 per level (selalu < kapasitas yang tumbuh x1.2), nyawa x1.1
+    o.push({ cost: { wood: r5(t20.cost.wood * Math.pow(1.18, k)), stone: r5(t20.cost.stone * Math.pow(1.18, k)) }, time: 432000, hp: Math.round(t20.hp * Math.pow(1.1, k) / 10) * 10, need: l - 1, cap: r5(t20.cap * Math.pow(1.2, k)) }); }
   return o;
 }
 export const BUILDINGS = {

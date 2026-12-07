@@ -1028,6 +1028,7 @@ const BaseView = (() => {
     if (!bar.firstChild) {
       ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + bIco(t) + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock')) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
     }
+    try { const bh = bar.offsetHeight; if (bh > 0) $('basePage').style.setProperty('--barh', bh + 'px'); } catch (e) { /* abaikan */ }
     [...bar.children].forEach((x) => {
       { const ie = x.firstChild, ic = bIco(x.dataset.t); if (ie && ie.dataset && ie.dataset.k !== (ic.charAt(0) === '<' ? 'i' : 'e')) { ie.dataset.k = ic.charAt(0) === '<' ? 'i' : 'e'; ie.innerHTML = ic; } }   // gambar baru selesai dimuat -> ganti emoji di bar
       const t = x.dataset.t, lim = cfg.limitFor(t, hLv), n = b.items.filter((i) => i.type === t).length, L = cfg.levelOf(t, 1), poor = !cfg.canAfford(b.res, L.cost);

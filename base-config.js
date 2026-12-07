@@ -151,17 +151,17 @@ export const NPC_BASES = [
   ] },
   { id: 'n3', hpMul: 2.2, dpsMul: 1.5, name: 'Benteng Batu', hall: 2, loot: { meat: 380, wood: 380, stone: 110 }, items: [
     { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 3, y: 2 }, { type: 'wood', lv: 2, x: 15, y: 2 }, { type: 'stone', lv: 1, x: 3, y: 15 }, { type: 'store', lv: 1, x: 15, y: 14 },
-    { type: 'tower', lv: 2, x: 6, y: 6 }, { type: 'tower', lv: 2, x: 12, y: 6 }, { type: 'tower', lv: 1, x: 9, y: 15 }, { type: 'trap', lv: 1, x: 10, y: 6 }, ...ring(5, 5, 14, 14, 2, ['9,14', '10,14']),
+    { type: 'tower', lv: 2, x: 6, y: 6 }, { type: 'tower', lv: 2, x: 12, y: 6 }, { type: 'tower', lv: 1, x: 9, y: 15 }, { type: 'fire', lv: 1, x: 12, y: 9 }, { type: 'trap', lv: 1, x: 10, y: 6 }, ...ring(5, 5, 14, 14, 2, ['9,14', '10,14']),
   ] },
   { id: 'n4', hpMul: 2.8, dpsMul: 1.8, name: 'Sarang Raja Hutan', hall: 2, loot: { meat: 650, wood: 650, stone: 220 }, items: [
     { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 2, y: 2 }, { type: 'wood', lv: 2, x: 16, y: 2 }, { type: 'stone', lv: 2, x: 2, y: 16 }, { type: 'store', lv: 2, x: 16, y: 16 }, { type: 'camp', lv: 1, x: 1, y: 9 },
     { type: 'tower', lv: 2, x: 5, y: 5 }, { type: 'tower', lv: 2, x: 13, y: 5 }, { type: 'tower', lv: 2, x: 5, y: 13 }, { type: 'tower', lv: 2, x: 13, y: 13 },
-    { type: 'trap', lv: 2, x: 9, y: 4 }, { type: 'trap', lv: 2, x: 9, y: 14 }, ...ring(4, 4, 15, 15, 2, ['9,15', '10,15', '9,4']),
+    { type: 'fire', lv: 1, x: 12, y: 9 }, { type: 'trap', lv: 2, x: 9, y: 4 }, { type: 'trap', lv: 2, x: 9, y: 14 }, ...ring(4, 4, 15, 15, 2, ['9,15', '10,15', '9,4']),
   ] },
   { id: 'n5', hpMul: 3, dpsMul: 2, name: 'Gunung Tengkorak', hall: 3, loot: { meat: 1100, wood: 1100, stone: 420 }, items: [
     { type: 'hall', lv: 3, x: 8, y: 8 }, { type: 'meat', lv: 3, x: 2, y: 2 }, { type: 'wood', lv: 3, x: 16, y: 2 }, { type: 'stone', lv: 3, x: 2, y: 16 }, { type: 'store', lv: 3, x: 16, y: 16 }, { type: 'camp', lv: 2, x: 1, y: 9 },
     { type: 'tower', lv: 3, x: 5, y: 5 }, { type: 'tower', lv: 3, x: 13, y: 5 }, { type: 'tower', lv: 3, x: 5, y: 13 }, { type: 'tower', lv: 3, x: 13, y: 13 }, { type: 'tower', lv: 3, x: 9, y: 1 },
-    { type: 'trap', lv: 3, x: 9, y: 5 }, { type: 'trap', lv: 3, x: 9, y: 14 }, { type: 'trap', lv: 3, x: 6, y: 9 }, ...ring(4, 4, 15, 15, 3, ['9,15', '10,15']),
+    { type: 'fire', lv: 2, x: 12, y: 9 }, { type: 'fire', lv: 2, x: 6, y: 11 }, { type: 'trap', lv: 3, x: 9, y: 5 }, { type: 'trap', lv: 3, x: 9, y: 14 }, { type: 'trap', lv: 3, x: 6, y: 9 }, ...ring(4, 4, 15, 15, 3, ['9,15', '10,15']),
   ] },
 ];
 NPC_BASES.forEach((n) => { for (const k in n.loot) n.loot[k] = Math.round(n.loot[k] * 0.6); });   // rampasan NPC -40% (penyeimbangan ekonomi)

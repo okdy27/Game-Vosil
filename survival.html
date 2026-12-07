@@ -621,6 +621,7 @@
     #modeSel .msRow { display: flex; gap: clamp(10px, 3vw, 22px); width: min(92vw, 720px); }
     .msCard { flex: 1; min-width: 0; padding: clamp(10px, 3vh, 20px) clamp(8px, 2vw, 16px); border: 3px solid #81c784; border-radius: 20px; background: linear-gradient(#2e5d46, #1c3a2c); color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.45); position: relative; font-family: inherit; }
     .msCard:active { transform: scale(.98); }
+    .msCard.art { background-size: cover; background-position: center; justify-content: flex-end; min-height: clamp(110px, 40vh, 200px); } .msCard.art .msIco { display: none; } .msCard.art .msT, .msCard.art .msS, .msCard.art .msD { text-shadow: 0 2px 6px rgba(0,0,0,.9); }
     .msCard.base { border-color: #ffca28; background: linear-gradient(#6b4a1f, #3b2a12); }
     .msIco { font-size: clamp(26px, 9vh, 48px); line-height: 1; }
     .msT { font-size: clamp(22px, 7.4vh, 40px); font-weight: 900; letter-spacing: .5px; line-height: 1.05; color: #ffd54f; text-shadow: 0 2px 6px rgba(0,0,0,.55); }
@@ -1101,13 +1102,13 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261205u"></script>
-  <script src="backguard.js?v=20261205u"></script>
-  <script src="audio.js?v=20261205u"></script>
-  <script src="wallet.js?v=20261205u"></script>
-  <script src="arena-client.js?v=20261205u"></script>
-  <script src="base.js?v=20261205u"></script>
-  <script src="survival.js?v=20261205u"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205u</div>
+  <script src="lang.js?v=20261205v"></script>
+  <script src="backguard.js?v=20261205v"></script>
+  <script src="audio.js?v=20261205v"></script>
+  <script src="wallet.js?v=20261205v"></script>
+  <script src="arena-client.js?v=20261205v"></script>
+  <script src="base.js?v=20261205v"></script>
+  <script src="survival.js?v=20261205v"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261205v</div>
 </body>
 </html>

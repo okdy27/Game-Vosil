@@ -4706,6 +4706,13 @@
   const dexEl = $('dex');
   // ---------- Pilih mode: Survival (game sekarang) | Vosil Base - Base of Clans (dibangun bertahap, lihat road map) ----------
   const modeSelEl = $('modeSel'), basePageEl = $('basePage');
+  // Gambar menu pilih mode (opsional): img/menu/survival.* & img/menu/base.* (kartu), img/menu/bg.* (latar). Format .webp/.png/.jpg; bila tidak ada, tampilan bawaan dipakai.
+  (function menuArt() {
+    const ver = (() => { try { return new URL(document.currentScript ? document.currentScript.src : '').searchParams.get('v') || ''; } catch (e) { return ''; } })() || '20261205u';
+    const find = (name, ok) => { const exts = ['webp', 'png', 'jpg']; let i = 0; const next = () => { if (i >= exts.length) return; const url = 'img/menu/' + name + '.' + exts[i++] + '?v=' + ver, im = new Image(); im.onload = () => ok(url); im.onerror = next; im.src = url; }; next(); };
+    find('bg', (u) => { modeSelEl.style.backgroundImage = 'linear-gradient(rgba(8,16,14,.35), rgba(8,16,14,.55)), url(' + u + ')'; modeSelEl.style.backgroundSize = 'cover'; modeSelEl.style.backgroundPosition = 'center'; });
+    [['survival', 'msSurv'], ['base', 'msBase']].forEach(([n, id]) => find(n, (u) => { const c = $(id); if (!c) return; c.classList.add('art'); c.style.backgroundImage = 'linear-gradient(rgba(0,0,0,0) 40%, rgba(0,0,0,.78)), url(' + u + ')'; }));
+  })();
   let modeChosen = false;
   function showModeSel() { modeChosen = false; try { if (typeof BaseView !== 'undefined') BaseView.peek(); } catch (e) { /* abaikan */ } try { if (typeof BaseView !== 'undefined') BaseView.close(); } catch (e) { /* abaikan */ } basePageEl.classList.remove('on'); modeSelEl.classList.add('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }
   function chooseSurvival() { modeChosen = true; modeSelEl.classList.remove('on'); basePageEl.classList.remove('on'); try { dexMusic(); } catch (e) { /* abaikan */ } }

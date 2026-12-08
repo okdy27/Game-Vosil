@@ -781,6 +781,24 @@ export function createApp(deps) {
     return J({ ok: true, list, now: t });
   }
   // papan Top Pemain: peringkat basis berdasarkan skor = level Pondok x 100 + jumlah level bangunan. Hanya info publik (tk hash, nama, TH, skor, status perisai).
+  // klaim poin Base -> akun dompet (poin yang sama dengan Survival; batas harian & jatah waktu main yang sama lewat todayState). Poin dihitung SERVER di basis, klien tidak bisa menambah.
+  async function routeBasePoints(env, req) {
+    const acc = await auth(env, req), b = await readBody(req), did = cleanDid(b.did);
+    if (did.length < 16) throw new HttpError(400, 'bad_request');
+    if (String(env.BASE_POINTS || '1') === '0') throw new HttpError(403, 'base_points_off');
+    const t = nowFn(), { row, base } = await loadBase(env, did, t); if (!row) throw new HttpError(404, 'no_base');
+    tickBase(base, t); const pend = Math.floor(base.bp || 0), st = await todayState(env, acc);
+    if (pend <= 0) return J({ ok: true, credited: 0, pending: 0, available: st.available, base, now: t });
+    const amt = Math.min(pend, st.available);
+    if (amt <= 0) return J({ ok: true, credited: 0, pending: pend, available: st.available, wait: true, base, now: t });
+    const rid = 'bp:' + did.slice(0, 10) + ':' + t + ':' + Math.floor(Math.random() * 1e6);
+    await run(env, 'INSERT INTO credits (req_id, address, day, points, created_at) VALUES (?,?,?,?,?)', rid, acc.address, st.day, amt, t);
+    await run(env, 'UPDATE accounts SET points = points + ?, total_credited = total_credited + ? WHERE address = ?', amt, amt, acc.address);
+    base.bp = pend - amt;
+    await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(base), did);
+    const a = await first(env, 'SELECT points FROM accounts WHERE address = ?', acc.address);
+    return J({ ok: true, credited: amt, pending: base.bp, points: a.points, available: st.available - amt, base, now: t });
+  }
   async function routeBaseTop(env, req) {
     const did = cleanDid(new URL(req.url).searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
     const t = nowFn(), me = await loadBase(env, did, t), rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), all2 = [];
@@ -857,6 +875,7 @@ export function createApp(deps) {
       if (m === 'POST' && path === '/api/base/scout') return await routeBaseScout(env, request);
       if (m === 'GET' && path === '/api/base/players') return await routeBasePlayers(env, request);
       if (m === 'GET' && path === '/api/base/top') return await routeBaseTop(env, request);
+      if (m === 'POST' && path === '/api/base/points') return await routeBasePoints(env, request);
       if (m === 'POST' && path === '/api/base/visit') return await routeBaseVisit(env, request);
       if (m === 'POST' && path === '/api/clan') return await routeClan(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);

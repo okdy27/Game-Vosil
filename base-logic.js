@@ -1,7 +1,7 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
 import { simulate, npcById } from './battle.js';
-import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
+import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
 export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
@@ -15,6 +15,11 @@ const rateOf = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; r
 
 // basis lama (Fase 1: hanya tata letak) -> format baru
 // riwayat serangan milik penyerang (maks 20): k = 'n' (NPC) | 'p' (pemain), who = nama lawan, got = jarahan diterima, st = bagian hasil curian pencuri, lost = jumlah pasukan hilang
+// poin Base: dikumpulkan di b.bp (menunggu diklaim ke akun dompet lewat server); dibatasi BASE_PTS.day per hari
+export function award(b, t, n) {
+  n = Math.floor(n); if (!(n > 0)) return 0; const d = Math.floor(t / 86400e3); if (!b.bpd || b.bpd.d !== d) b.bpd = { d, n: 0 };
+  const add = Math.max(0, Math.min(n, BASE_PTS.day - b.bpd.n)); b.bpd.n += add; b.bp = (b.bp || 0) + add; return add;
+}
 function pushHist(b, e) { if (!b.hist) b.hist = []; b.hist.unshift(e); if (b.hist.length > 20) b.hist.length = 20; }
 const sumK = (o) => Object.keys(o || {}).reduce((a, k) => a + (o[k] | 0), 0);
 export function normalize(raw, t) {
@@ -37,7 +42,7 @@ export const armyCount = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (
 export const armyUsed = (b) => Object.keys(b.army || {}).reduce((a, k) => a + (TROOPS[k] ? TROOPS[k].space * b.army[k] : 0), 0) + (b.tq || []).reduce((a, q) => a + (TROOPS[q.t] ? TROOPS[q.t].space : 0), 0);
 export function tick(b, t) {
   let changed = false;
-  if (!b.army) b.army = {}; if (!b.tq) b.tq = []; if (!b.pc) b.pc = {}; if (!b.log) b.log = []; if (!b.hist) b.hist = [];
+  if (!b.army) b.army = {}; if (!b.tq) b.tq = []; if (!b.pc) b.pc = {}; if (!b.log) b.log = []; if (!b.hist) b.hist = []; if (!(b.bp > 0)) b.bp = 0;
   for (const k in b.pc) if (b.pc[k] <= t) delete b.pc[k];
   if (b.sc && b.sc.exp <= t) b.sc = null;
   while (b.tq.length) {                                                   // antrean latihan: satu per satu, berurutan (dihitung dari jam server, jalan juga saat offline)
@@ -47,7 +52,7 @@ export function tick(b, t) {
   }
   if (!b.tq.length) b.tqs = 0;
   for (const it of b.items) {
-    if (it.up && it.up.at <= t) { settle(it, it.up.at); it.lv = it.up.to; it.up = 0; changed = true; }
+    if (it.up && it.up.at <= t) { settle(it, it.up.at); it.lv = it.up.to; it.up = 0; changed = true; if (it.type === 'hall') award(b, t, BASE_PTS.hall * it.lv); else if (it.type !== 'wall' && it.type !== 'trap') award(b, t, BASE_PTS.build * it.lv); }
     settle(it, t);
   }
   return changed;
@@ -173,6 +178,7 @@ export function apply(b, a, t) {
       const sim = simulate(use, npc.id, dep, seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
+      award(b, t, (r.stars || 0) * BASE_PTS.starNpc);
       pushHist(b, { t, k: 'n', who: npc.name || npc.id, stars: r.stars, pct: Math.round((r.pct || 0) * 100), got, st: r.stolen || {}, lost: sumK(r.lost) });
       return { ok: true, result: Object.assign({}, r, { got }) };
     }
@@ -183,6 +189,7 @@ export function apply(b, a, t) {
       const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
+      award(b, t, (r.stars || 0) * BASE_PTS.starPlayer);
       pushHist(b, { t, k: 'p', who: sc.name, stars: r.stars, pct: Math.round((r.pct || 0) * 100), got, st: r.stolen || {}, lost: sumK(r.lost) });
       return { ok: true, result: Object.assign({}, r, { got, name: sc.name, tk: sc.tk }) };
     }

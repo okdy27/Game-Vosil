@@ -835,8 +835,23 @@ const BaseView = (() => {
     const t = clone(S.b), r = logic.apply(t, act, now());
     if (!r.ok) { say('bv_err_' + r.error); return false; }
     S.b = t; if (r.got) say('bv_got', { n: r.got });
-    S.q.push(act); S.status = 'saving'; try { rebuild(); ui(); } catch (e) { S.lastErr = e; } pump(); return true;      // pump selalu jalan: aksi tidak boleh tertahan di antrean walau tampilan gagal
+    S.lastAct = performance.now(); S.q.push(act); S.status = 'saving'; try { rebuild(); ui(); } catch (e) { S.lastErr = e; } pump(); return true;      // pump selalu jalan: aksi tidak boleh tertahan di antrean walau tampilan gagal
   }
+  // ---------- poin Base -> akun dompet (digabung dengan poin Survival untuk penukaran VOS) ----------
+  async function claimPts() {
+    if (!(window.Wallet && Wallet.loggedIn)) { say('bp_wallet'); return; } if (S.claiming) return;
+    if (!(S.b.bp > 0)) { say('bp_none'); return; }
+    S.claiming = true;
+    try {
+      const r = await fetch('/api/base/points', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + Wallet.st.session.token }, body: JSON.stringify({ did: devId() }) });
+      const j = await r.json().catch(() => null);
+      if (j && j.base) { S.b = j.base; keep(); }
+      if (!j || j.ok === false) say(j && j.error === 'base_points_off' ? 'bp_off' : 'bp_fail'); else if (j.credited > 0) { say('bp_got', { n: j.credited }); try { Wallet.refresh(); } catch (e) { /* abaikan */ } } else if (j.wait) say('bp_wait');
+    } catch (e) { say('bp_fail'); }
+    S.claiming = false; ui();
+  }
+  setInterval(() => { try { if (S.on && !document.hidden && window.Wallet && Wallet.loggedIn && S.lastAct && performance.now() - S.lastAct < 120e3) Wallet.beat(); } catch (e) { /* abaikan */ } }, 60e3);   // waktu main Base tercatat server (jatah poin harian) - hanya bila ada aktivitas 2 menit terakhir
+
   async function pump() {
     if (S.inflight || !S.q.length) return; S.inflight = true; const act = S.q[0];
     try {
@@ -1099,6 +1114,7 @@ const BaseView = (() => {
     });
     ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { { const ic = rIco(k), tx = ' ' + Math.floor(b.res[k]) + '/' + cap; if (ic.charAt(0) === '<') e.innerHTML = ic + tx; else e.textContent = ic + tx; } e.classList.toggle('full', b.res[k] >= cap); } });
     { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.builderCount(logic.hallLv(b)) }) : '🦴 ' + cfg.builderCount(logic.hallLv(b)) + '/' + cfg.builderCount(logic.hallLv(b)); $('bvBuilders').classList.toggle('busy', nb > 0); }
+    { const bp = Math.floor(b.bp || 0), pe = $('bvPts'); if (pe) { pe.classList.toggle('hidden', bp <= 0 && !(window.Wallet && Wallet.loggedIn)); pe.textContent = '⭐ ' + bp; pe.title = tr('bp_tip'); } }
     const any = b.items.some((i) => i.buf >= 1 && i.lv > 0 && cfg.levelOf(i.type, i.lv).rate); $('bvAll').classList.toggle('hidden', !any || !S.online);
     const sel = $('bvSel'), it = b.items[S.sel], held = S.held, hide = (id, v) => $(id).classList.toggle('hidden', !!v);
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
@@ -1188,7 +1204,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvHistBtn', () => openPg('hist')], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtSkip', () => { if (S.bt) S.bt.t = 1e9; }], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }

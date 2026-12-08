@@ -7,7 +7,7 @@ export const GRID = { w: 20, h: 20 };                            // ukuran tanah
 export const gridFor = (hl) => (hl >= 40 ? 28 : hl >= 20 ? 24 : hl >= 10 ? 22 : 20);
 export const useGrid = (n) => { GRID.w = GRID.h = n; return n; };
 // Poin Base (digabung ke poin Survival untuk penukaran VOS): maksimal yang boleh DIKUMPULKAN dari Base per hari (UTC). Poin dari: bangunan selesai (bukan pagar/jebakan), bintang perang.
-export const BASE_PTS = { day: 300, build: 1, hall: 10, starNpc: 2, starPlayer: 6 };
+export const BASE_PTS = { weekStart: Date.UTC(2026, 10, 30), weekMin: 20, day: 300, build: 1, hall: 10, starNpc: 2, starPlayer: 6 };
 export const BUILDERS = 2;                                       // tukang awal (TH1-2); bertambah menurut level Pondok lewat builderCount()
 export const builderCount = (hLv) => (hLv >= 30 ? 9 : hLv >= 20 ? 8 : hLv >= 16 ? 7 : hLv >= 12 ? 6 : hLv >= 8 ? 5 : hLv >= 5 ? 4 : hLv >= 3 ? 3 : BUILDERS);                                       // jumlah tukang: maksimal 2 bangunan dibangun / di-upgrade bersamaan
 export const OFFLINE_CAP_H = 8;                                  // produksi menumpuk maksimal 8 jam (setelah itu berhenti sampai diklaim)

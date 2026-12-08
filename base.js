@@ -568,18 +568,19 @@ const BaseView = (() => {
   // ---------- panduan membangun basis ----------
   const GICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', fire: '🔥', wall: '🧱', camp: '⛺', trap: '🕸️' };
   function renderGuide() {
-    const root = $('bvGuideBody'), lg = (() => { try { return L.lang || ''; } catch (e) { return ''; } })(); if (root.dataset.l === lg && root.firstChild) return; root.innerHTML = ''; root.dataset.l = lg;
+    const root = $('bvGuideBody'), lg = (() => { try { return L.lang || ''; } catch (e) { return ''; } })(); const imgKey = lg + ORDER.map((k) => (bIco(k).charAt(0) === '<' ? 'i' : 'e')).join(''); if (root.dataset.l === imgKey && root.firstChild) return; root.innerHTML = ''; root.dataset.l = imgKey;
     const h = (t) => { const e = document.createElement('h4'); e.textContent = t; root.appendChild(e); }, p = (t) => { const e = document.createElement('p'); e.textContent = t; root.appendChild(e); }, li = (arr) => { const u = document.createElement('ol'); arr.forEach((t) => { const e = document.createElement('li'); e.textContent = t; u.appendChild(e); }); root.appendChild(u); };
-    const row = (r, a, c, d) => { ['b', 'span', 'em'].forEach((tg, i) => { const e = document.createElement(tg); e.textContent = [a, c, d][i]; r.appendChild(e); }); };
+    const withIco = (e, k, name) => { const ic = bIco(k); if (ic.charAt(0) === '<') { e.innerHTML = ic; e.appendChild(clEl('span', '', name)); } else e.textContent = ic + ' ' + name; };
+    const row = (r, a, c, d) => { ['b', 'span', 'em'].forEach((tg, i) => { const e = document.createElement(tg); if (i === 0 && Array.isArray(a)) withIco(e, a[0], a[1]); else e.textContent = [a, c, d][i]; r.appendChild(e); }); };
     h(tr('gd_h1')); li([1, 2, 3, 4, 5, 6, 7].map((i) => tr('gd_s' + i)));
     h(tr('gd_h2')); p(tr('gd_unlock_intro'));
     const t = document.createElement('div'); t.className = 'gdTab';
     ['meat', 'wood', 'stone', 'store', 'tower', 'fire', 'wall', 'camp', 'trap'].forEach((k) => {
       const open = (cfg.LIMITS[k] || []).findIndex((v) => v > 0) + 1, lim = (cfg.LIMITS[k] || []).map((v, i) => 'Lv' + (i + 1) + ': ' + v).join(' · '), r = document.createElement('div'); r.className = 'gdRow' + (open > 1 ? ' lk' : '');
-      row(r, GICON[k] + ' ' + tr('bd_' + k), open > 1 ? '🔒 ' + tr('gd_open_at', { n: open }) : '✅ ' + tr('gd_open_now'), tr('gd_limit') + ' ' + lim); t.appendChild(r);
+      row(r, [k, tr('bd_' + k)], open > 1 ? '🔒 ' + tr('gd_open_at', { n: open }) : '✅ ' + tr('gd_open_now'), tr('gd_limit') + ' ' + lim); t.appendChild(r);
     });
     root.appendChild(t);
-    h(tr('gd_h3')); [1, 2].forEach((i) => { const L2 = cfg.BUILDINGS.hall.lv[i]; p(GICON.hall + ' ' + tr('gd_hall_up', { lv: i + 1, cost: costStr(L2.cost), time: fmtT(L2.time * 1000) })); });
+    h(tr('gd_h3')); [1, 2].forEach((i) => { const L2 = cfg.BUILDINGS.hall.lv[i]; { const e = document.createElement('p'); withIco(e, 'hall', tr('gd_hall_up', { lv: i + 1, cost: costStr(L2.cost), time: fmtT(L2.time * 1000) })); root.appendChild(e); } });
     p(tr('gd_stone_note')); p(tr('gd_tools'));
     h(tr('gd_h4')); li([1, 2, 3, 4, 5].map((i) => tr('gd_w' + i)));
     const tr2 = document.createElement('div'); tr2.className = 'gdTab'; cfg.TROOP_ORDER.forEach((k) => { const T = cfg.TROOPS[k], r = document.createElement('div'); r.className = 'gdRow' + (T.camp > 1 ? ' lk' : ''); row(r, T.icon + ' ' + tr('tp_' + k), (T.camp > 1 ? '🔒 ' : '✅ ') + tr('bv_camp_lv', { n: T.camp }), costStr(T.cost) + ' · ⏱' + fmtT(T.time * 1000)); tr2.appendChild(r); });
@@ -838,6 +839,9 @@ const BaseView = (() => {
     S.lastAct = performance.now(); S.q.push(act); S.status = 'saving'; try { rebuild(); ui(); } catch (e) { S.lastErr = e; } pump(); return true;      // pump selalu jalan: aksi tidak boleh tertahan di antrean walau tampilan gagal
   }
   // ---------- poin Base -> akun dompet (digabung dengan poin Survival untuk penukaran VOS) ----------
+  async function linkWallet() {
+    try { if (!(window.Wallet && Wallet.loggedIn) || S.linked) return; S.linked = true; await fetch('/api/base/points', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + Wallet.st.session.token }, body: JSON.stringify({ did: devId(), link: true }) }); } catch (e) { S.linked = false; }
+  }
   async function claimPts() {
     if (!(window.Wallet && Wallet.loggedIn)) { say('bp_wallet'); return; } if (S.claiming) return;
     if (!(S.b.bp > 0)) { say('bp_none'); return; }
@@ -952,7 +956,17 @@ const BaseView = (() => {
       return;
     }
     const T = S.topList; if (T === undefined) { root.appendChild(el('pgN', '…')); return; } if (!T) { root.appendChild(el('pgN', tr('bv_need_online'))); return; }
-    $('bvPgS').textContent = tr('top_total', { n: T.total }); root.appendChild(el('pgN', tr('top_hint')));
+    $('bvPgS').textContent = tr('top_total', { n: T.total });
+    const W = T.week; if (W) {
+      root.appendChild(el('pgH', tr('wk_title', { t: fmtT(Math.max(0, W.leftMs - (now() - (S.topAt || now())))) })));
+      root.appendChild(el('pgN', tr('wk_hint', { p: W.prizes.join(' / '), m: W.min })));
+      if (!W.list.length) root.appendChild(el('pgN', tr('hs_empty')));
+      W.list.forEach((p) => { const r = el('pgRow' + (p.me ? ' me' : '')); r.appendChild(el('rk', '#' + p.rank)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', p.name + (p.me ? ' ' + tr('top_me') : ''))); const sm = document.createElement('small'); sm.textContent = tr('wk_pts', { n: p.n }) + (W.prizes[p.rank - 1] ? ' · 🎁 ' + W.prizes[p.rank - 1] : ''); tx.appendChild(sm); r.appendChild(tx); root.appendChild(r); });
+      if (W.mine && W.mine.rank > 10) root.appendChild(el('pgN', tr('wk_me', { r: W.mine.rank, n: W.mine.n })));
+      if (W.last && W.last.length) root.appendChild(el('pgN', tr('wk_last', { w: W.last.map((x) => '#' + x.rank + ' ' + x.name + ' (+' + x.prize + ')').join(' · ') })));
+      root.appendChild(el('pgH', tr('top_title')));
+    }
+    root.appendChild(el('pgN', tr('top_hint')));
     T.list.forEach((p) => {
       const r = el('pgRow' + (p.me ? ' me' : '')); r.appendChild(el('rk', '#' + p.rank)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', p.name + (p.me ? ' ' + tr('top_me') : '') + ' · ' + tr('pl_th', { n: p.hall })));
       const sm = document.createElement('small'); sm.textContent = tr('top_score', { n: p.score }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''); tx.appendChild(sm); r.appendChild(tx);
@@ -1122,7 +1136,7 @@ const BaseView = (() => {
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
-    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top');
+    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top');
     if (S.pgOpen && (held || it || S.bt)) S.pgOpen = false; $('bvPg').classList.toggle('hidden', !S.pgOpen); if (S.plOpen && (held || it || S.bt)) S.plOpen = S.pgOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('basePage').classList.toggle('pnOpen', !!(warOn || armyOn || S.clOpen || S.plOpen || S.pgOpen)); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
     let info = '';
     if (held) {
@@ -1208,7 +1222,7 @@ const BaseView = (() => {
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
-    try { window.VosilProfile && window.VosilProfile.beat(); } catch (e) { /* abaikan */ } S.on = true; bgm('base'); wire(); S.camReset(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
+    try { window.VosilProfile && window.VosilProfile.beat(); } catch (e) { /* abaikan */ } S.on = true; setTimeout(linkWallet, 1500); bgm('base'); wire(); S.camReset(); ensure3d(); await load(); clearInterval(S.tm); S.tm = setInterval(slow, 500); if (!S.raf) S.raf = requestAnimationFrame(frame);
   }
   // tombol Kembali HP: tutup halaman/panel yang terbuka dulu; di basis tanpa panel = kembali ke menu (bukan keluar dari game)
   (window.VosilBack = window.VosilBack || { handlers: [] }).handlers.push(() => {

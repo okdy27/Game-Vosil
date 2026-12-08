@@ -8,6 +8,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS beats (address TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (address, day))`,
   `CREATE TABLE IF NOT EXISTS credits (req_id TEXT PRIMARY KEY, address TEXT NOT NULL, day TEXT NOT NULL, points INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS credits_addr_day ON credits (address, day)`,
+  `CREATE TABLE IF NOT EXISTS base_links (did TEXT PRIMARY KEY, address TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS base_weeks (w INTEGER PRIMARY KEY, at INTEGER NOT NULL, res TEXT NOT NULL DEFAULT '[]')`,
   `CREATE TABLE IF NOT EXISTS redemptions (id INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT NOT NULL, points INTEGER NOT NULL, vos INTEGER NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, created_day TEXT NOT NULL, review_after INTEGER NOT NULL, processed_at INTEGER, processed_day TEXT, tx_hash TEXT, note TEXT)`,
   `CREATE INDEX IF NOT EXISTS red_status ON redemptions (status, created_at)`,
   `CREATE INDEX IF NOT EXISTS red_addr ON redemptions (address, created_at)`,
@@ -36,7 +38,8 @@ import { signTicket } from './ticket.js';
 import { normalize as normalizeBase, tick as tickBase, apply as applyBase, deposit as depositBase, hallLv as hallLvBase, armyCount as armyCountBase, armyCap as armyCapBase, armyUsed as armyUsedBase } from '../base-logic.js';
 import { TROOPS as TROOPS_B } from '../base-config.js';
 import { COUNTED as COUNTED_B } from '../battle.js';
-import { BRIDGE, bridgeYield } from '../base-config.js';
+import { BRIDGE, bridgeYield, BASE_PTS } from '../base-config.js';
+const BASE_WEEK = (t) => Math.floor((t - BASE_PTS.weekStart) / (7 * 86400e3));
 
 // ---- pengaturan (bisa diubah lewat "vars" di wrangler.jsonc) ----
 export function settings(env) {
@@ -781,12 +784,39 @@ export function createApp(deps) {
     return J({ ok: true, list, now: t });
   }
   // papan Top Pemain: peringkat basis berdasarkan skor = level Pondok x 100 + jumlah level bangunan. Hanya info publik (tk hash, nama, TH, skor, status perisai).
+  // ---- hadiah mingguan Top Pemain Base: otomatis, dihitung saat ada yang membuka Top/Base setelah pekan berganti (tanpa cron). Hadiah = poin masuk ke akun dompet pemenang (ditukar lewat jalur Survival yang sama). ----
+  const weekPrizes = (env) => String(env.BASE_WEEK_PRIZES || '500,300,200').split(',').map((x) => Math.max(0, Math.floor(Number(x) || 0))).filter((x) => x > 0).slice(0, 10);
+  async function settleWeek(env, t) {
+    try {
+      if (String(env.BASE_POINTS || '1') === '0') return;
+      const prev = BASE_WEEK(t) - 1; if (prev < 0) return;
+      if (await first(env, 'SELECT w FROM base_weeks WHERE w = ?', prev)) return;
+      const prizes = weekPrizes(env), rows = await all(env, 'SELECT b.did AS did, b.data AS data, p.name AS name, l.address AS address FROM bases b LEFT JOIN players p ON p.did = b.did LEFT JOIN base_links l ON l.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 600', t - 21 * 86400e3);
+      const cand = [];
+      for (const r of rows) {
+        if (!r.address) continue; let d; try { d = JSON.parse(r.data); } catch (e) { continue; }
+        const rec = d.bw && d.bw.w === prev ? d.bw : d.bwp && d.bwp.w === prev ? d.bwp : null; if (!rec || !(rec.n >= BASE_PTS.weekMin)) continue;
+        const a = await first(env, 'SELECT blocked FROM accounts WHERE address = ?', r.address); if (!a || a.blocked) continue;
+        cand.push({ address: r.address, name: (r.name && String(r.name)) || shortAddr(r.address), n: rec.n });
+      }
+      cand.sort((a, b) => b.n - a.n); const seen = new Set(), win = [];
+      for (const c of cand) { if (seen.has(c.address) || win.length >= prizes.length) continue; seen.add(c.address); win.push(Object.assign({ rank: win.length + 1, prize: prizes[win.length] }, c)); }
+      const day = dayKey(env, t);
+      for (const w of win) {
+        try { await run(env, 'INSERT INTO credits (req_id, address, day, points, created_at) VALUES (?,?,?,?,?)', 'bw:' + prev + ':' + w.rank, w.address, day, w.prize, t);
+          await run(env, 'UPDATE accounts SET points = points + ?, total_credited = total_credited + ? WHERE address = ?', w.prize, w.prize, w.address); } catch (e) { w.skip = true; }      // req_id unik: tidak mungkin dibayar dua kali
+      }
+      await run(env, 'INSERT OR IGNORE INTO base_weeks (w, at, res) VALUES (?,?,?)', prev, t, JSON.stringify(win.map((w) => ({ rank: w.rank, name: w.name, n: w.n, prize: w.prize }))));
+    } catch (e) { /* penyelesaian dicoba lagi pada permintaan berikutnya */ }
+  }
   // klaim poin Base -> akun dompet (poin yang sama dengan Survival; batas harian & jatah waktu main yang sama lewat todayState). Poin dihitung SERVER di basis, klien tidak bisa menambah.
   async function routeBasePoints(env, req) {
     const acc = await auth(env, req), b = await readBody(req), did = cleanDid(b.did);
     if (did.length < 16) throw new HttpError(400, 'bad_request');
     if (String(env.BASE_POINTS || '1') === '0') throw new HttpError(403, 'base_points_off');
     const t = nowFn(), { row, base } = await loadBase(env, did, t); if (!row) throw new HttpError(404, 'no_base');
+    await run(env, 'INSERT INTO base_links (did, address, at) VALUES (?,?,?) ON CONFLICT(did) DO UPDATE SET address = excluded.address, at = excluded.at', did, acc.address, t);   // tautan basis -> dompet (untuk hadiah mingguan otomatis)
+    await settleWeek(env, t); if (b.link) return J({ ok: true, linked: true });
     tickBase(base, t); const pend = Math.floor(base.bp || 0), st = await todayState(env, acc);
     if (pend <= 0) return J({ ok: true, credited: 0, pending: 0, available: st.available, base, now: t });
     const amt = Math.min(pend, st.available);
@@ -807,9 +837,14 @@ export function createApp(deps) {
       const hall = hallLvBase(d), tk = await tkOf(env, r.did);
       all2.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall, n: built.length, score: hall * 100 + built.reduce((a, i) => a + i.lv, 0), me: r.did === did, sh: d.sh > t, shT: Math.max(0, (d.sh || 0) - t), cd: ((me.base.pc || {})[tk] || 0) > t, cdT: Math.max(0, ((me.base.pc || {})[tk] || 0) - t), ago: Math.max(0, t - r.updated) });
     }
+    await settleWeek(env, t);
+    const curW = BASE_WEEK(t), wk = [];
+    for (const r of rows) { let d; try { d = JSON.parse(r.data); } catch (e) { continue; } if (d.bw && d.bw.w === curW && d.bw.n > 0) wk.push({ name: (r.name && String(r.name)) || 'Suku ' + (r.did || '').slice(0, 4).toUpperCase(), n: d.bw.n, me: r.did === did }); }
+    wk.sort((a, b) => b.n - a.n); wk.forEach((x, i) => { x.rank = i + 1; });
+    const lastRow = await first(env, 'SELECT res FROM base_weeks WHERE w = ?', curW - 1), weekInfo = { w: curW, leftMs: BASE_PTS.weekStart + (curW + 1) * 7 * 86400e3 - t, prizes: weekPrizes(env), min: BASE_PTS.weekMin, list: wk.slice(0, 10), mine: wk.find((x) => x.me) || null, last: lastRow ? JSON.parse(lastRow.res) : null };
     all2.sort((a, b) => b.score - a.score || a.ago - b.ago); all2.forEach((x, i) => { x.rank = i + 1; });
     const list = all2.slice(0, 30), mine = all2.find((x) => x.me); if (mine && !list.includes(mine)) list.push(mine);
-    return J({ ok: true, list, total: all2.length, now: t });
+    return J({ ok: true, list, total: all2.length, now: t, week: weekInfo });
   }
   async function routeBaseVisit(env, req) {
     const b = await readBody(req), did = cleanDid(b.did), tk = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12); if (did.length < 16 || tk.length < 12) throw new HttpError(400, 'bad_request');

@@ -568,10 +568,10 @@ const BaseView = (() => {
   // ---------- panduan membangun basis ----------
   const GICON = { hall: '🛖', meat: '🍖', wood: '🪵', stone: '🪨', store: '📦', tower: '🏹', fire: '🔥', wall: '🧱', camp: '⛺', trap: '🕸️' };
   function renderGuide() {
-    const root = $('bvGuideBody'), lg = (() => { try { return L.lang || ''; } catch (e) { return ''; } })(); const imgKey = lg + ORDER.map((k) => (bIco(k).charAt(0) === '<' ? 'i' : 'e')).join(''); if (root.dataset.l === imgKey && root.firstChild) return; root.innerHTML = ''; root.dataset.l = imgKey;
+    const root = $('bvGuideBody'), lg = (() => { try { return L.lang || ''; } catch (e) { return ''; } })(); const imgKey = lg + ORDER.map((k) => (bIco(k).charAt(0) === '<' ? 'i' : 'e')).join('') + cfg.TROOP_ORDER.map((k) => (icoHtml(k).charAt(0) === '<' ? 'i' : 'e')).join(''); if (root.dataset.l === imgKey && root.firstChild) return; root.innerHTML = ''; root.dataset.l = imgKey;
     const h = (t) => { const e = document.createElement('h4'); e.textContent = t; root.appendChild(e); }, p = (t) => { const e = document.createElement('p'); e.textContent = t; root.appendChild(e); }, li = (arr) => { const u = document.createElement('ol'); arr.forEach((t) => { const e = document.createElement('li'); e.textContent = t; u.appendChild(e); }); root.appendChild(u); };
-    const withIco = (e, k, name) => { const ic = bIco(k); if (ic.charAt(0) === '<') { e.innerHTML = ic; e.appendChild(clEl('span', '', name)); } else e.textContent = ic + ' ' + name; };
-    const row = (r, a, c, d) => { ['b', 'span', 'em'].forEach((tg, i) => { const e = document.createElement(tg); if (i === 0 && Array.isArray(a)) withIco(e, a[0], a[1]); else e.textContent = [a, c, d][i]; r.appendChild(e); }); };
+    const withIco = (e, k, name, troop) => { const ic = troop ? icoHtml(k) : bIco(k); if (ic.charAt(0) === '<') { e.innerHTML = ic; e.appendChild(clEl('span', '', name)); } else e.textContent = ic + ' ' + name; };
+    const row = (r, a, c, d) => { ['b', 'span', 'em'].forEach((tg, i) => { const e = document.createElement(tg); if (i === 0 && Array.isArray(a)) withIco(e, a[0], a[1], a[2]); else e.textContent = [a, c, d][i]; r.appendChild(e); }); };
     h(tr('gd_h1')); li([1, 2, 3, 4, 5, 6, 7].map((i) => tr('gd_s' + i)));
     h(tr('gd_h2')); p(tr('gd_unlock_intro'));
     const t = document.createElement('div'); t.className = 'gdTab';
@@ -582,10 +582,11 @@ const BaseView = (() => {
     root.appendChild(t);
     h(tr('gd_h3')); [1, 2].forEach((i) => { const L2 = cfg.BUILDINGS.hall.lv[i]; { const e = document.createElement('p'); withIco(e, 'hall', tr('gd_hall_up', { lv: i + 1, cost: costStr(L2.cost), time: fmtT(L2.time * 1000) })); root.appendChild(e); } });
     p(tr('gd_stone_note')); p(tr('gd_tools'));
-    h(tr('gd_h4')); li([1, 2, 3, 4, 5].map((i) => tr('gd_w' + i)));
-    const tr2 = document.createElement('div'); tr2.className = 'gdTab'; cfg.TROOP_ORDER.forEach((k) => { const T = cfg.TROOPS[k], r = document.createElement('div'); r.className = 'gdRow' + (T.camp > 1 ? ' lk' : ''); row(r, T.icon + ' ' + tr('tp_' + k), (T.camp > 1 ? '🔒 ' : '✅ ') + tr('bv_camp_lv', { n: T.camp }), costStr(T.cost) + ' · ⏱' + fmtT(T.time * 1000)); tr2.appendChild(r); });
+    h(tr('gd_h4')); li([1, 2, 3, 4, 5, 6].map((i) => tr('gd_w' + i)));
+    const tr2 = document.createElement('div'); tr2.className = 'gdTab'; cfg.TROOP_ORDER.forEach((k) => { const T = cfg.TROOPS[k], r = document.createElement('div'); r.className = 'gdRow' + (T.camp > 1 ? ' lk' : ''); row(r, [k, tr('tp_' + k), true], (T.camp > 1 ? '🔒 ' : '✅ ') + tr('bv_camp_lv', { n: T.camp }), costStr(T.cost) + ' · ⏱' + fmtT(T.time * 1000)); tr2.appendChild(r); });
     root.appendChild(tr2);
     h(tr('gd_h5')); li([1, 2, 3].map((i) => tr('gd_b' + i)));
+    h(tr('gd_h6')); li([1, 2, 3].map((i) => tr('gd_p' + i)));
   }
   function openGuide(v) { S.guideOpen = v !== false; if (S.guideOpen) renderGuide(); $('bvGuide').classList.toggle('hidden', !S.guideOpen); try { localStorage.setItem('vosil_bv_guide', '1'); } catch (e) { /* abaikan */ } }
 

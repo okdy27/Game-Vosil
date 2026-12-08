@@ -629,7 +629,7 @@ export function createApp(deps) {
       tickBase(d.base, t); def = { id: sr.target, base: d.base };
       for (const k of ['meat', 'wood', 'stone']) base.sc.loot[k] = Math.max(0, Math.min(base.sc.loot[k] || 0, Math.floor(def.base.res[k] || 0)));   // jarahan tidak boleh melebihi isi gudang lawan SAAT INI
     }
-    const res = applyBase(base, b.act, t);
+    topCache = null; const res = applyBase(base, b.act, t);
     if (!res.ok) return J({ ok: false, error: res.error, base, now: t }, 200);                       // aksi ditolak: kirim keadaan benar supaya klien menyelaraskan diri
     const rev = (row ? row.rev : 0) + 1;
     await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
@@ -824,23 +824,29 @@ export function createApp(deps) {
     const rid = 'bp:' + did.slice(0, 10) + ':' + t + ':' + Math.floor(Math.random() * 1e6);
     await run(env, 'INSERT INTO credits (req_id, address, day, points, created_at) VALUES (?,?,?,?,?)', rid, acc.address, st.day, amt, t);
     await run(env, 'UPDATE accounts SET points = points + ?, total_credited = total_credited + ? WHERE address = ?', amt, amt, acc.address);
-    base.bp = pend - amt;
+    topCache = null; base.bp = pend - amt;
     await run(env, 'UPDATE bases SET data = ?, rev = rev + 1 WHERE did = ?', JSON.stringify(base), did);
     const a = await first(env, 'SELECT points FROM accounts WHERE address = ?', acc.address);
     return J({ ok: true, credited: amt, pending: base.bp, points: a.points, available: st.available - amt, base, now: t });
   }
+  // data peringkat disimpan 30 dtk di memori isolate (hemat CPU paket gratis); dibuang saat ada aksi/klaim Base
+  let topCache = null;
+  async function topData(env, t) {
+    if (topCache && t - topCache.at < 30e3 && t >= topCache.at) return topCache;
+    const rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), curW = BASE_WEEK(t), ent = [];
+    for (const r of rows) {
+      let raw; try { raw = JSON.parse(r.data); } catch (e) { continue; } let d; try { d = normalizeBase(raw, t); } catch (e) { continue; }
+      const tk = await tkOf(env, r.did), name = (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), built = d.items.filter((i) => i.lv > 0), wn = d.bw && d.bw.w === curW ? d.bw.n | 0 : 0;
+      ent.push({ did: r.did, tk, name, hall: hallLvBase(d), built: built.length, score: hallLvBase(d) * 100 + built.reduce((a, i) => a + i.lv, 0), shUntil: d.sh || 0, updated: r.updated, wn });
+    }
+    return (topCache = { at: t, ent });
+  }
   async function routeBaseTop(env, req) {
     const did = cleanDid(new URL(req.url).searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
-    const t = nowFn(), me = await loadBase(env, did, t), rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), all2 = [];
-    for (const r of rows) {
-      let d; try { d = normalizeBase(JSON.parse(r.data), t); } catch (e) { continue; } const built = d.items.filter((i) => i.lv > 0); if (built.length < 2) continue;
-      const hall = hallLvBase(d), tk = await tkOf(env, r.did);
-      all2.push({ tk, name: (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall, n: built.length, score: hall * 100 + built.reduce((a, i) => a + i.lv, 0), me: r.did === did, sh: d.sh > t, shT: Math.max(0, (d.sh || 0) - t), cd: ((me.base.pc || {})[tk] || 0) > t, cdT: Math.max(0, ((me.base.pc || {})[tk] || 0) - t), ago: Math.max(0, t - r.updated) });
-    }
-    await settleWeek(env, t);
-    const curW = BASE_WEEK(t), wk = [];
-    for (const r of rows) { let d; try { d = JSON.parse(r.data); } catch (e) { continue; } if (d.bw && d.bw.w === curW && d.bw.n > 0) wk.push({ name: (r.name && String(r.name)) || 'Suku ' + (r.did || '').slice(0, 4).toUpperCase(), n: d.bw.n, me: r.did === did }); }
-    wk.sort((a, b) => b.n - a.n); wk.forEach((x, i) => { x.rank = i + 1; });
+    const t = nowFn(), me = await loadBase(env, did, t); await settleWeek(env, t);
+    const D = await topData(env, t), curW = BASE_WEEK(t), pc = me.base.pc || {};
+    const all2 = D.ent.filter((e) => e.built >= 2).map((e) => ({ tk: e.tk, name: e.name, hall: e.hall, n: e.built, score: e.score, me: e.did === did, sh: e.shUntil > t, shT: Math.max(0, e.shUntil - t), cd: (pc[e.tk] || 0) > t, cdT: Math.max(0, (pc[e.tk] || 0) - t), ago: Math.max(0, t - e.updated) }));
+    const wk = D.ent.filter((e) => e.wn > 0).map((e) => ({ name: e.name, n: e.wn, me: e.did === did })).sort((a, b) => b.n - a.n); wk.forEach((x, i) => { x.rank = i + 1; });
     const lastRow = await first(env, 'SELECT res FROM base_weeks WHERE w = ?', curW - 1), weekInfo = { w: curW, leftMs: BASE_PTS.weekStart + (curW + 1) * 7 * 86400e3 - t, prizes: weekPrizes(env), min: BASE_PTS.weekMin, list: wk.slice(0, 10), mine: wk.find((x) => x.me) || null, last: lastRow ? JSON.parse(lastRow.res) : null };
     all2.sort((a, b) => b.score - a.score || a.ago - b.ago); all2.forEach((x, i) => { x.rank = i + 1; });
     const list = all2.slice(0, 30), mine = all2.find((x) => x.me); if (mine && !list.includes(mine)) list.push(mine);

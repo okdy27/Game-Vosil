@@ -136,9 +136,9 @@ export const TROOPS = {
   trike:  { icon: '🦏', space: 3, cost: { meat: 90, wood: 30 }, time: 50, camp: 2, hp: 260, dmg: 18, range: 1 },
   rex:    { icon: '🦖', space: 6, cost: { meat: 220, wood: 60, stone: 60 }, time: 120, camp: 3, hp: 520, dmg: 48, range: 1 },
   // pencuri sumber daya: tidak menghancurkan bangunan; menyelinap ke pengumpul/gudang, mengambil bahan, lalu kabur lewat tepi lahan (mati di jalan = bahan hilang)
-  thiefm: { icon: '🐗', space: 1, cost: { meat: 30, wood: 10 }, time: 15, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'meat', amt: 120 } },
-  thiefw: { icon: '🦫', space: 1, cost: { meat: 25, wood: 15 }, time: 15, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'wood', amt: 120 } },
-  thiefs: { icon: '🦡', space: 1, cost: { meat: 30, wood: 15, stone: 5 }, time: 18, camp: 2, hp: 40, dmg: 3, range: 1, steal: { res: 'stone', amt: 60 } },
+  thiefm: { icon: '🐗', space: 1, cost: { meat: 30, wood: 10 }, time: 15, camp: 2, hp: 150, dmg: 3, range: 1, steal: { res: 'meat', amt: 120 } },
+  thiefw: { icon: '🦫', space: 1, cost: { meat: 25, wood: 15 }, time: 15, camp: 2, hp: 150, dmg: 3, range: 1, steal: { res: 'wood', amt: 120 } },
+  thiefs: { icon: '🦡', space: 1, cost: { meat: 30, wood: 15, stone: 5 }, time: 18, camp: 2, hp: 150, dmg: 3, range: 1, steal: { res: 'stone', amt: 60 } },
 };
 export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex', 'thiefm', 'thiefw', 'thiefs'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk

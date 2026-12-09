@@ -616,7 +616,7 @@ const BaseView = (() => {
     }
   }
   function exitBattle(rb) {
-    const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; try { ownLand(); } catch (e) { /* abaikan */ } S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
+    const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); try { if (bt.geo) Object.keys(bt.geo).forEach((k) => bt.geo[k].dispose()); if (bt.mat) Object.keys(bt.mat).forEach((k) => bt.mat[k].dispose()); } catch (e) { /* abaikan */ } S.bt = null; S.rsig = null; try { ownLand(); } catch (e) { /* abaikan */ } S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
     $('basePage').classList.remove('bt', 'prep', 'visit'); $('bvBtRes').classList.add('hidden'); $('bvBtCards').classList.remove('on'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
   }
   function starsAnim(n) {                                           // bintang keluar dari tengah layar lalu meluncur ke slotnya satu per satu
@@ -639,7 +639,7 @@ const BaseView = (() => {
     if (bt.ended && !bt.done) { bt.hold += dt; if (bt.hold >= (bt.sim.result.pct >= 1 ? 1.6 : 0.8)) { bt.done = true; showResult(); } }      // tahan sebentar: bangunan terakhir runtuh & pasukan berhenti dulu, baru bintang muncul
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
-    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; if (q && u) { const p = sx !== undefined ? { x: sx, z: sz } : u.tp.g.position; if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
+    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; const ua2 = a.u[uid]; if (q && u && ua2 && (ua2[4] === 1 || (u.dying > 0 && u.dying < 0.3 + 1e-6)) && u.tp.g.visible) { const p = u.tp.g.position; if (Math.hypot(p.x - (q.x + q.s / 2), p.z - (q.y + q.s / 2)) > (rangeOf(q.type, q.lv) || 99) + 1.5) return; /* menara hanya menembak musuh yang tampak hidup & dalam jangkauan */ if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
     fxUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
@@ -674,8 +674,11 @@ const BaseView = (() => {
     $('bvBtTime').textContent = '⏱ ' + fmtT(Math.max(0, cfg.BATTLE.maxSec - bt.t) * 1000); $('bvBtStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + Math.round(pct * 100) + '%';
   }
 
-  function rebuild() {
+  function rebuild(force) {
     if (!S.world || !S.b) return;
+    const sig = S.b.items.map((i) => i.id + ':' + i.type + ':' + i.lv + ':' + i.x + ':' + i.y + ':' + (i.r || 0) + ':' + (i.up ? 1 : 0)).join('|') + '#' + cfg.GRID.w + 'x' + cfg.GRID.h + '#' + JSON.stringify(S.b.army || {});
+    if (!force && S.rsig === sig && S.world.children.length) return;       // tidak ada perubahan bangunan: jangan bangun ulang seluruh model (hemat CPU/GPU & memori)
+    S.rsig = sig;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
     ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); S.marks = []; S.shov = []; S.anim = [];
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });

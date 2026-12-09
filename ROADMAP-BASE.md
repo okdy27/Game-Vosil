@@ -89,3 +89,5 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Frame pertempuran: error di btUpdate kini ditampilkan di layar (pesan + file/baris); setelah 30 error beruntun, pertempuran otomatis diselesaikan dengan hasil simulasi.
 - Chip ⭐: klien tidak lagi menghitung poin sendiri (setAward(false)); hanya server yang menghitung, sehingga angka tidak berubah-ubah.
 - 2026-12-09b: bug serangan ke-2 macet: `S.q` dipakai ganda (antrean aksi & level kualitas) -> setelah penurun kualitas otomatis, antrean jadi string dan dispatch gagal. Level kualitas dipindah ke `S.ql`.
+- 2026-12-09c: rebuild() dilewati bila bangunan/pasukan tak berubah (hemat CPU, memori); geometri/material efek perang dibuang setelah perang; anak panah menara hanya digambar ke musuh yang tampak hidup & dalam jangkauan; HP pencuri 40 -> 150.
+- Usulan (belum dikerjakan): level pasukan mengikuti level Kamp (+HP/serangan per level) agar tidak rapuh melawan TH tinggi.

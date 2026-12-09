@@ -599,7 +599,7 @@ const BaseView = (() => {
   }
   // efek serangan ringan: bola kecil bersama yang diskalakan (tanpa partikel berat); maksimal 70 aktif
   function fxAdd(kind, x, y, z, o) {
-    const bt = S.bt; if (!bt || bt.fx.length >= (S.q >= 2 ? 24 : 70)) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl, flame: bt.geo.sp, flame2: bt.geo.sp, fire: bt.geo.du }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
+    const bt = S.bt; if (!bt || bt.fx.length >= ((S.ql || 0) >= 2 ? 24 : 70)) return; const T = S.T, geo = { spark: bt.geo.sp, arrow: bt.geo.ar, dust: bt.geo.du, blast: bt.geo.bl, flame: bt.geo.sp, flame2: bt.geo.sp, fire: bt.geo.du }[kind], mesh = new T.Mesh(geo, bt.mat[kind]);
     mesh.position.set(x, y, z); bt.g.add(mesh); bt.fx.push(Object.assign({ mesh, kind, t: 0, life: kind === 'blast' ? 0.5 : kind === 'dust' ? 0.7 : kind === 'arrow' ? 0.32 : kind === 'fire' ? 0.75 : kind === 'flame' || kind === 'flame2' ? 0.34 : 0.22 }, o || {}));
   }
   function arrow(fx, fy, fz, tx, ty, tz, life) { fxAdd('arrow', fx, fy, fz, { fx, fy, fz, tx, ty, tz, life, arc: 0.5 }); }
@@ -792,8 +792,8 @@ const BaseView = (() => {
   // beban grafis turun bertahap saat perang terasa berat (WebView mini app): 1 = piksel 1x & tanpa bayangan, 2 = efek serangan dikurangi
   function qualityStep(fps) {
     try {
-      const q = S.q || 0; if (fps >= 40 || q >= 2) return;
-      S.q = q + 1; if (S.q === 1) { S.r.setPixelRatio(1); S.w = 0; if (S.dl) S.dl.castShadow = false; }
+      const q = S.ql || 0; if (fps >= 40 || q >= 2) return;
+      S.ql = q + 1; if (S.ql === 1) { S.r.setPixelRatio(1); S.w = 0; if (S.dl) S.dl.castShadow = false; }
     } catch (e) { /* abaikan */ }
   }
   function frame(ts) {

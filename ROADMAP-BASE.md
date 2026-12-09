@@ -88,3 +88,4 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## Perbaikan 2026-12-09
 - Frame pertempuran: error di btUpdate kini ditampilkan di layar (pesan + file/baris); setelah 30 error beruntun, pertempuran otomatis diselesaikan dengan hasil simulasi.
 - Chip ⭐: klien tidak lagi menghitung poin sendiri (setAward(false)); hanya server yang menghitung, sehingga angka tidak berubah-ubah.
+- 2026-12-09b: bug serangan ke-2 macet: `S.q` dipakai ganda (antrean aksi & level kualitas) -> setelah penurun kualitas otomatis, antrean jadi string dan dispatch gagal. Level kualitas dipindah ke `S.ql`.

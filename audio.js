@@ -49,7 +49,7 @@ const GameAudio = (() => {
   function init() {
     try {
       if (!actx) {
-        actx = new (window.AudioContext || window.webkitAudioContext)();
+        const AC = window.AudioContext || window.webkitAudioContext; try { actx = new AC({ latencyHint: 'playback' }); } catch (e) { actx = new AC(); }       // buffer audio lebih besar: tahan beban CPU (pertempuran) tanpa kresek
         // rantai keluaran: high-pass (speaker HP tidak bisa < ~90 Hz, sub-bass hanya membuat pecah)
         // -> kompresor halus -> limiter keras (mencegah clipping / suara sember di speaker)
         const master = actx.createGain();

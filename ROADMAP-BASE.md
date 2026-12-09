@@ -84,3 +84,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## Terjadi/terbuka lainnya
 - Musik war kadang berhenti di fase memilih posisi serang: penyebab belum pasti, sudah ditambah penjaga (resume otomatis bila audio terputus/berhenti). Perlu info perangkat/peramban dan kapan terjadinya bila masih berulang.
 - Gambar karakter asli di kartu pasukan (saat ini gambar wajah sederhana lewat kode).
+
+## Perbaikan 2026-12-09
+- Frame pertempuran: error di btUpdate kini ditampilkan di layar (pesan + file/baris); setelah 30 error beruntun, pertempuran otomatis diselesaikan dengan hasil simulasi.
+- Chip ⭐: klien tidak lagi menghitung poin sendiri (setAward(false)); hanya server yang menghitung, sehingga angka tidak berubah-ubah.

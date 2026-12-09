@@ -17,8 +17,10 @@ const rateOf = (it) => { const L = it.lv > 0 ? levelOf(it.type, it.lv) : null; r
 // riwayat serangan milik penyerang (maks 20): k = 'n' (NPC) | 'p' (pemain), who = nama lawan, got = jarahan diterima, st = bagian hasil curian pencuri, lost = jumlah pasukan hilang
 // poin Base: dikumpulkan di b.bp (menunggu diklaim ke akun dompet lewat server); dibatasi BASE_PTS.day per hari
 export const weekOf = (t) => Math.floor((t - BASE_PTS.weekStart) / (7 * 86400e3));
+let AWARD_ON = true;                                                   // klien mematikan ini: poin hanya dihitung & disahkan SERVER (hindari angka ⭐ berubah-ubah akibat selisih jam klien-server)
+export const setAward = (on) => { AWARD_ON = !!on; };
 export function award(b, t, n) {
-  n = Math.floor(n); if (!(n > 0)) return 0; const d = Math.floor(t / 86400e3); if (!b.bpd || b.bpd.d !== d) b.bpd = { d, n: 0 };
+  if (!AWARD_ON) return 0; n = Math.floor(n); if (!(n > 0)) return 0; const d = Math.floor(t / 86400e3); if (!b.bpd || b.bpd.d !== d) b.bpd = { d, n: 0 };
   const add = Math.max(0, Math.min(n, BASE_PTS.day - b.bpd.n)); b.bpd.n += add; b.bp = (b.bp || 0) + add;
   if (add > 0) { const w = weekOf(t); if (!b.bw || b.bw.w !== w) { if (b.bw) b.bwp = b.bw; b.bw = { w, n: 0 }; } b.bw.n += add; }      // poin Base minggu ini (untuk hadiah peringkat mingguan); minggu lalu disimpan di bwp sampai dihitung server
   return add;

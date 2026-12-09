@@ -21,7 +21,7 @@ const BaseView = (() => {
 
   function init() {
     if (loading) return loading;
-    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V), import('./battle.js?v=' + V)]).then(([c, l, bt]) => { cfg = c; logic = l; battle = bt; });
+    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V), import('./battle.js?v=' + V)]).then(([c, l, bt]) => { cfg = c; logic = l; battle = bt; try { l.setAward(false); } catch (e) { /* abaikan */ } });
     loading.catch(() => { loading = null; });
     return loading;
   }
@@ -813,7 +813,12 @@ const BaseView = (() => {
       S.shov.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.abs(Math.sin(S.clock * 4 + m.id)) * 0.3; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
       try { troopsUpdate(dt); } catch (e) { /* abaikan */ }
-      if (S.bt) { try { btUpdate(dt); } catch (e) { S.btErr = String(e && e.stack || e); } }
+      if (S.bt) {
+        try { btUpdate(dt); S.bt.errN = 0; } catch (e) {
+          S.btErr = String(e && e.stack || e); const bt = S.bt; if (bt) {                  // jangan macet diam-diam: tampilkan galat; bila terus berulang, selesaikan pertempuran dengan hasil simulasi
+            bt.errN = (bt.errN || 0) + 1; if (!bt.errShown) { bt.errShown = true; try { say('bv_err_render', { m: String((e && e.message) || e).slice(0, 70) + ' @' + String((e && e.stack || '').split('\n')[1] || '').trim().replace(/^at /, '').slice(-60) }); console.error(e); } catch (x) { /* abaikan */ } }
+            if (bt.errN > 30 && !bt.done && !bt.prep) { bt.ended = true; bt.done = true; try { showResult(); } catch (x) { /* abaikan */ } }
+          } } }
       if (S.gridG) S.gridG.visible = !!S.held;
       try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
     }

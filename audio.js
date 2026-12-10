@@ -259,6 +259,18 @@ const GameAudio = (() => {
   let coinCombo = 0, lastCoinAt = 0;
 
   let warVo = [], arrowHist = []; const warAt = {};
+  // file suara buatan pengguna untuk Vosil Base: bv_<siapa>_<kejadian> (mis. bv_rex_attack), lalu bv_<kejadian>; kosong -> sintesis
+  const WHO = { thiefm: 'thief', thiefw: 'thief', thiefs: 'thief' }, EVT = { hit: 'attack', arrow: 'attack', flame: 'attack', die: 'die', collapse: 'collapse', blast: 'blast', horn: 'horn', win: 'win', lose: 'lose' };
+  function warSample(kind, who, bus, t, pv) {
+    const ev = EVT[kind], w = who ? (WHO[who] || who) : ''; if (!ev) return false;
+    const e = (w && sampleBufs['bv_' + w + '_' + ev]) || sampleBufs['bv_' + ev] || (kind === 'die' ? sampleBufs.hunter_die : null); if (!e) return false;
+    try {
+      const big = kind === 'horn' || kind === 'win' || kind === 'lose', src = actx.createBufferSource(); src.buffer = e.buf; src.playbackRate.value = big ? 1 : pv;
+      const g = actx.createGain(), dur = Math.min(e.buf.duration / src.playbackRate.value, big ? 4 : 1.2), lv = (big ? 0.9 : 0.8) * e.g;
+      g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, t + Math.max(0, dur - 0.15)); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      src.connect(g); g.connect(bus); src.start(t); src.stop(t + dur + 0.02); return true;
+    } catch (err) { return false; }
+  }
   function warDie(bus, t, pv) {                                    // suara pasukan gugur: file hunter_die.ogg bila ada (dipendekkan, nada sedikit bervariasi)
     const e = sampleBufs.hunter_die; if (!e) return false;
     try {
@@ -270,7 +282,7 @@ const GameAudio = (() => {
   }
   const sfx = {
     // efek suara pertempuran Vosil Base (sintesis, tanpa file): hit | arrow | land | die | collapse | blast | horn | win | lose
-    war(kind, vol, pan) {
+    war(kind, vol, pan, who) {
       if (!sfxOk()) return;
       const t = actx.currentTime, gap = { hit: 0.06, arrow: 0.14, land: 0.05, flame: 0.3, die: 0.2, collapse: 0.15, blast: 0.2, horn: 1, win: 1, lose: 1 }[kind];
       if (gap == null || (warAt[kind] && t - warAt[kind] < gap)) return; warAt[kind] = t;
@@ -284,7 +296,7 @@ const GameAudio = (() => {
       if (kind === 'arrow') { arrowHist = arrowHist.filter((x) => t - x < 0.8); arrowHist.push(t); arrowK = Math.max(0.2, 1 / Math.sqrt(1 + arrowHist.length * 0.45)); }   // makin banyak pemanah, makin samar (tidak menutupi api/ledakan)
       const nAct = warVo.length, pv = big ? 1 : 0.92 + Math.random() * 0.16, vv = big ? 1 : 1 / Math.sqrt(0.6 + nAct * 0.5);          // makin ramai, tiap suara makin pelan
       const v = Math.min(1, (vol == null ? 1 : vol) * vv * (kind === 'arrow' ? 0.55 * arrowK : 1)); if (v < 0.03) return; const bus = skillBus(v, pan, warBus());
-      if (kind === 'die' && warDie(bus, t, pv)) return;
+      if (warSample(kind, who, bus, t, pv)) return;
       if (kind === 'hit') { noise(bus, t, 0.07, 0.5, 'bandpass', 1400 * pv); tone(bus, 170 * pv, t, 0.09, 'triangle', 0.35, 80); }
       else if (kind === 'arrow') sweepNoise(bus, t, 0.14, 0.22, 2600 * pv, 900 * pv, 'bandpass', 2);
       else if (kind === 'flame') { noise(bus, t, 0.32, 0.45, 'bandpass', 650 * pv); noise(bus, t + 0.04, 0.22, 0.25, 'highpass', 3500); }

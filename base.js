@@ -591,10 +591,10 @@ const BaseView = (() => {
   function openGuide(v) { S.guideOpen = v !== false; if (S.guideOpen) renderGuide(); $('bvGuide').classList.toggle('hidden', !S.guideOpen); try { localStorage.setItem('vosil_bv_guide', '1'); } catch (e) { /* abaikan */ } }
 
   // suara pertempuran: pan & volume mengikuti posisi di layar
-  function snd(kind, x, z, vol) {
+  function snd(kind, x, z, vol, who) {
     try {
       let pan = 0, v = vol == null ? 1 : vol; if (x != null && S.cam && S.T.Vector3) { const p = new S.T.Vector3(x, 0, z).project(S.cam); if (Number.isFinite(p.x)) { pan = Math.max(-0.7, Math.min(0.7, p.x * 0.7)); if (Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) v *= 0.35; } }
-      GameAudio.sfx.war(kind, v, pan);
+      GameAudio.sfx.war(kind, v, pan, who);
     } catch (e) { /* abaikan */ }
   }
   // efek serangan ringan: bola kecil bersama yang diskalakan (tanpa partikel berat); maksimal 70 aktif
@@ -639,13 +639,13 @@ const BaseView = (() => {
     if (bt.ended && !bt.done) { bt.hold += dt; if (bt.hold >= (bt.sim.result.pct >= 1 ? 1.6 : 0.8)) { bt.done = true; showResult(); } }      // tahan sebentar: bangunan terakhir runtuh & pasukan berhenti dulu, baru bintang muncul
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
-    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; const ua2 = a.u[uid]; if (q && u && ua2 && (ua2[4] === 1 || (u.dying > 0 && u.dying < 0.3 + 1e-6)) && u.tp.g.visible) { const p = u.tp.g.position; if (Math.hypot(p.x - (q.x + q.s / 2), p.z - (q.y + q.s / 2)) > (rangeOf(q.type, q.lv) || 99) + 1.5) return; /* menara hanya menembak musuh yang tampak hidup & dalam jangkauan */ if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1); } }); } }
+    if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; const ua2 = a.u[uid]; if (q && u && ua2 && (ua2[4] === 1 || (u.dying > 0 && u.dying < 0.3 + 1e-6)) && u.tp.g.visible) { const p = u.tp.g.position; if (Math.hypot(p.x - (q.x + q.s / 2), p.z - (q.y + q.s / 2)) > (rangeOf(q.type, q.lv) || 99) + 1.5) return; /* menara hanya menembak musuh yang tampak hidup & dalam jangkauan */ if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6, 'fire'); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7, 'tower'); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1, 'trap'); } }); } }
     fxUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
       const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6];
       if (ub[4] === 2) { g.visible = false; o.bar.visible = false; return; }                                // pencuri yang sudah kabur membawa bahan
-      if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7); }
+      if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7, o.u.t); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
       g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
       g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? ua[5] : lerpAng(o.yaw, ua[5], Math.min(1, dt * 10)); g.rotation.y = o.yaw; o.lx = x; o.lz = z; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
@@ -657,9 +657,9 @@ const BaseView = (() => {
         if (o.sp <= 0 && o.flame) {                                      // semburan api + api membara di bangunan sekitar sasaran
           const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
           for (let n = 0; n < 3; n++) fxAdd(n % 2 ? 'flame' : 'flame2', x + ux * 0.6, 0.85, z + uz * 0.6, { fx: x + ux * 0.6, fy: 0.85, fz: z + uz * 0.6, tx: tx + (Math.random() - 0.5) * 1.2, ty: 0.7 + Math.random() * 0.6, tz: tz + (Math.random() - 0.5) * 1.2, life: 0.28 + Math.random() * 0.12 });
-          o.fr = (o.fr || 0) + 1; if (o.fr % 3 === 1) { const R = cfg.TROOPS.flame.splash; bt.bld.forEach((B2) => { const q2 = B2.q, cx2 = q2.x + q2.s / 2, cz2 = q2.y + q2.s / 2; if (B2.dead === undefined && Math.hypot(cx2 - tx, cz2 - tz) <= R + q2.s / 2 && q2.type !== 'trap') fxAdd('fire', cx2 + (Math.random() - 0.5) * q2.s * 0.7, 0.5, cz2 + (Math.random() - 0.5) * q2.s * 0.7, { y0: 0.5 + Math.random() * 0.5 }); }); snd('flame', x, z, 0.6); }
+          o.fr = (o.fr || 0) + 1; if (o.fr % 3 === 1) { const R = cfg.TROOPS.flame.splash; bt.bld.forEach((B2) => { const q2 = B2.q, cx2 = q2.x + q2.s / 2, cz2 = q2.y + q2.s / 2; if (B2.dead === undefined && Math.hypot(cx2 - tx, cz2 - tz) <= R + q2.s / 2 && q2.type !== 'trap') fxAdd('fire', cx2 + (Math.random() - 0.5) * q2.s * 0.7, 0.5, cz2 + (Math.random() - 0.5) * q2.s * 0.7, { y0: 0.5 + Math.random() * 0.5 }); }); snd('flame', x, z, 0.6, 'flame'); }
           o.sp = 0.22;
-        } else if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6); o.sp = 0.6; } }
+        } else if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8, o.u.t); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6, o.u.t); o.sp = 0.6; } }
       }
       const f = Math.max(0, ua[3]) / o.u.max; o.bar.position.set(x, 1.7, z); o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
@@ -667,7 +667,7 @@ const BaseView = (() => {
     let dead = 0, tot = 0, hall = false;
     bt.bld.forEach((o, j) => {
       const hp = a.b[j] + (c.b[j] - a.b[j]) * k, f = hp / o.q.max, counted = o.q.type !== 'wall' && o.q.type !== 'trap'; if (counted) { tot++; if (hp <= 0) { dead++; if (o.q.type === 'hall') hall = true; } }
-      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; if (o.rg) o.rg.visible = false; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1); for (let q = 0; q < 6; q++) fxAdd('dust', o.q.x + o.q.s * (0.2 + Math.random() * 0.6), 0.3, o.q.y + o.q.s * (0.2 + Math.random() * 0.6)); }
+      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; if (o.rg) o.rg.visible = false; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1, o.q.type); for (let q = 0; q < 6; q++) fxAdd('dust', o.q.x + o.q.s * (0.2 + Math.random() * 0.6), 0.3, o.q.y + o.q.s * (0.2 + Math.random() * 0.6)); }
       o.m.scale.y = hp <= 0 ? Math.max(0.12, 1 - (bt.t - o.dead) / 0.4) : 1; const hit = hp > 0 && a.b[j] > c.b[j]; o.m.position.set(o.q.x + (hit ? Math.sin(bt.t * 70) * 0.03 : 0), 0, o.q.y + (hit ? Math.cos(bt.t * 63) * 0.03 : 0)); o.bar.visible = hp > 0 && f < 1 && counted; o.bar.scale.x = o.q.s * 0.9 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
     const pct = tot ? dead / tot : 0, stars = (pct >= 0.5 ? 1 : 0) + (hall ? 1 : 0) + (pct >= 1 ? 1 : 0);

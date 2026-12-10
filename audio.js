@@ -261,7 +261,7 @@ const GameAudio = (() => {
   let warVo = [], arrowHist = []; const warAt = {};
   // file suara buatan pengguna untuk Vosil Base: bv_<siapa>_<kejadian> (mis. bv_rex_attack), lalu bv_<kejadian>; kosong -> sintesis
   const WHO = { thiefm: 'thief', thiefw: 'thief', thiefs: 'thief' }, EVT = { hit: 'attack', arrow: 'attack', flame: 'attack', die: 'die', collapse: 'collapse', blast: 'blast', horn: 'horn', win: 'win', lose: 'lose' };
-  const TROOP_W = { raptor: 1, hunter: 1, flame: 1, trike: 1, rex: 1, thief: 1 }, warLast = {}, SAMPLE_GAP = { 'rex:attack': 3.2, 'raptor:attack': 2.2, 'fire:attack': 3.2 };   // detik antar pemutaran
+  const TROOP_W = { raptor: 1, hunter: 1, flame: 1, trike: 1, rex: 1, thief: 1 }, warLast = {}, SAMPLE_GAP = { 'rex:attack': 3.2, 'raptor:attack': 2.2, 'fire:attack': 3.2, 'thief:attack': 4 };   // detik antar pemutaran
   function warSample(kind, who, bus, t, pv) {
     const ev = EVT[kind], w = who ? (WHO[who] || who) : ''; if (!ev) return false;
     const e = (w && sampleBufs['bv_' + w + '_' + ev]) || sampleBufs['bv_' + ev] || (kind === 'die' ? sampleBufs.hunter_die : null); if (!e) return false;

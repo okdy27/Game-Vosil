@@ -261,12 +261,16 @@ const GameAudio = (() => {
   let warVo = [], arrowHist = []; const warAt = {};
   // file suara buatan pengguna untuk Vosil Base: bv_<siapa>_<kejadian> (mis. bv_rex_attack), lalu bv_<kejadian>; kosong -> sintesis
   const WHO = { thiefm: 'thief', thiefw: 'thief', thiefs: 'thief' }, EVT = { hit: 'attack', arrow: 'attack', flame: 'attack', die: 'die', collapse: 'collapse', blast: 'blast', horn: 'horn', win: 'win', lose: 'lose' };
+  const TROOP_W = { raptor: 1, hunter: 1, flame: 1, trike: 1, rex: 1, thief: 1 }, warLast = {}, SAMPLE_GAP = { 'rex:attack': 3.2, 'raptor:attack': 2.2, 'fire:attack': 3.2 };   // detik antar pemutaran
   function warSample(kind, who, bus, t, pv) {
     const ev = EVT[kind], w = who ? (WHO[who] || who) : ''; if (!ev) return false;
     const e = (w && sampleBufs['bv_' + w + '_' + ev]) || sampleBufs['bv_' + ev] || (kind === 'die' ? sampleBufs.hunter_die : null); if (!e) return false;
     try {
-      const big = kind === 'horn' || kind === 'win' || kind === 'lose', src = actx.createBufferSource(); src.buffer = e.buf; src.playbackRate.value = big ? 1 : pv;
-      const g = actx.createGain(), dur = Math.min(e.buf.duration / src.playbackRate.value, big ? 4 : 1.2), lv = (big ? 0.9 : 0.8) * e.g;
+      const big = kind === 'horn' || kind === 'win' || kind === 'lose', troop = !!w && !!TROOP_W[w];
+      const key = w + ':' + ev, gapS = SAMPLE_GAP[key] || 0;                         // suara tertentu hanya sesekali (tidak rapat)
+      if (gapS) { if (warLast[key] && t - warLast[key] < gapS * (0.8 + Math.random() * 0.5)) return true; warLast[key] = t; }
+      const src = actx.createBufferSource(); src.buffer = e.buf; src.playbackRate.value = big ? 1 : pv;
+      const g = actx.createGain(), dur = Math.min(e.buf.duration / src.playbackRate.value, big ? 4 : 1.2), lv = (big ? 0.6 : troop ? 0.25 : 0.4) * e.g;   // suara pasukan selalu lebih pelan dari musik latar perang
       g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, t + Math.max(0, dur - 0.15)); g.gain.linearRampToValueAtTime(0.0001, t + dur);
       src.connect(g); g.connect(bus); src.start(t); src.stop(t + dur + 0.02); return true;
     } catch (err) { return false; }

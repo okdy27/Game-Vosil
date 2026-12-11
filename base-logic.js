@@ -169,7 +169,8 @@ export function apply(b, a, t) {
     case 'laySave': {                                                     // simpan susunan base tersembunyi (slot tidak aktif); tidak terlihat penyerang & tidak mempengaruhi base aktif
       const L = b.lay || (b.lay = { a: 1, n: 3, p: {}, cd: 0 }), sl = intOf(a.s); if (!(sl >= 1 && sl <= L.n) || sl === L.a || !a.pos || typeof a.pos !== 'object') return { ok: false, error: 'bad_item' };
       const out = {}, N = gridFor(hLv), placed = [];
-      for (const i of b.items) { const q = a.pos[i.id], x = q ? intOf(q[0]) : i.x, y = q ? intOf(q[1]) : i.y, S = sizeOf(i.type); if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + S > N || y + S > N) return { ok: false, error: 'bad_bounds' };
+      for (const i of b.items) { const q = a.pos[i.id]; if (q === null && i.type !== 'hall') { out[i.id] = null; continue; }       // null = dicopot (belum dipasang) di susunan ini; saat diaktifkan otomatis ditempatkan
+        const x = q ? intOf(q[0]) : i.x, y = q ? intOf(q[1]) : i.y, S = sizeOf(i.type); if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + S > N || y + S > N) return { ok: false, error: 'bad_bounds' };
         for (const o of placed) if (overlap({ x, y }, S, o, o.S)) return { ok: false, error: 'bad_overlap' };
         placed.push({ x, y, S }); out[i.id] = [x, y, q && q[2] ? 1 : 0]; }
       L.p[sl] = out; return { ok: true };

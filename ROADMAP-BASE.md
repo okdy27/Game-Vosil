@@ -106,3 +106,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Mode cepat punya tombol "✔ Selesai"; model asli disembunyikan saat dipindah.
 - Halaman Advance: 3 susunan; 1 aktif, sisanya tersembunyi (atur bebas, aktifkan dengan tukar, cooldown 30 mnt).
 - Loader modul World app: no-cache + import map. server/app.js: body limit aksi base 16000.
+
+## 2026-12-12b — Advance: kartu mini-map + "Copot semua"
+- 3 susunan tampil sebagai kartu mini-map; ketuk kartu = masuk mengatur susunan itu (aktif = kembali ke base). Tombol "Aktifkan" di kartu.
+- Mode atur: pindah/putar/copot/pasang ulang dari bar bawah; "Copot semua" mengembalikan semua bangunan ke menu (balai tetap). Tersimpan sebagai null di susunan; saat diaktifkan yang belum dipasang ditempatkan otomatis.
+- server/app.js tidak berubah; base-logic.js (laySave null) wajib ikut diganti.

@@ -5,7 +5,7 @@ import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLIN
 
 export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
-export const newBase = (t) => ({ v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
+export const newBase = (t) => ({ v: 2, inv: [], lay: { a: 1, n: 3, p: {}, cd: 0 }, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 // pasukan yang dibawa perang: bagian dari pasukan di barak (a.use); tanpa a.use = seluruh pasukan. Dibatasi jumlah yang dimiliki.
 export const useOf = (b, u) => { const o = {}; if (!u || typeof u !== 'object') { for (const k in b.army) if (b.army[k] > 0) o[k] = b.army[k]; return o; } for (const k of Object.keys(TROOPS)) { const n = Math.max(0, Math.min(b.army[k] || 0, Math.floor(Number(u[k])) || 0)); if (n) o[k] = n; } return o; };
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };
@@ -29,7 +29,7 @@ function pushHist(b, e) { if (!b.hist) b.hist = []; b.hist.unshift(e); if (b.his
 const sumK = (o) => Object.keys(o || {}).reduce((a, k) => a + (o[k] | 0), 0);
 export function normalize(raw, t) {
   if (!raw || !Array.isArray(raw.items) || !raw.items.length) return newBase(t);
-  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!Array.isArray(raw.hist)) raw.hist = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
+  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; if (!Array.isArray(raw.inv)) raw.inv = []; if (!raw.lay || typeof raw.lay !== 'object') raw.lay = { a: 1, n: 3, p: {}, cd: 0 }; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!Array.isArray(raw.hist)) raw.hist = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
   let id = 1; const items = raw.items.filter((i) => i && BUILDINGS[i.type]).map((i) => ({ id: id++, type: i.type, lv: 1, x: i.x | 0, y: i.y | 0, r: 0, up: 0, col: t, buf: 0 }));
   if (!items.some((i) => i.type === 'hall')) return newBase(t);
   return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: id, items };
@@ -62,6 +62,8 @@ export function tick(b, t) {
   }
   return changed;
 }
+export const LAY_CD = 30 * 60 * 1000, MAX_INV = 200;
+const ownedOf = (b, type) => b.items.filter((i) => i.type === type).length + (b.inv || []).filter((i) => i.type === type).length;       // yang sudah dimiliki = terpasang + di persediaan
 const overlap = (a, sa, c, sc) => a.x < c.x + sc && c.x < a.x + sa && a.y < c.y + sc && c.y < a.y + sa;
 // cek tempat: null = boleh, selain itu kode alasan. skip = indeks item yang sedang dipindah.
 export function whyNot(items, type, x, y, hLv = 1, skip = -1) {
@@ -71,7 +73,7 @@ export function whyNot(items, type, x, y, hLv = 1, skip = -1) {
   let n = 0;
   for (let i = 0; i < items.length; i++) { if (i === skip) continue; const it = items[i]; if (it.type === type) n++; if (overlap({ x, y }, S, it, sizeOf(it.type))) return 'overlap'; }
   const lim = type === 'hall' ? 1 : limitFor(type, hLv);
-  if (n >= lim) return lim === 0 ? 'locked' : 'limit';
+  if (skip < 0 && n >= lim) return lim === 0 ? 'locked' : 'limit';                                                    // batas jumlah hanya untuk bangunan BARU (memindahkan tidak pernah ditolak karena batas)
   return null;
 }
 const pay = (res, cost) => { for (const k in cost) res[k] -= cost[k]; };
@@ -94,7 +96,8 @@ function buildOne(b, type, x, y, r, t) {
   const hLv = hallLv(b), L = levelOf(type, 1);
   if (L.need > hLv) return { ok: false, error: 'bad_locked' };
   const why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
-  const cost = buyCost(type, b.items.filter((i) => i.type === type).length, hLv);
+  if (ownedOf(b, type) >= (type === 'hall' ? 1 : limitFor(type, hLv))) return { ok: false, error: 'bad_limit' };
+  const cost = buyCost(type, ownedOf(b, type), hLv);
   if (!canAfford(b.res, cost)) return { ok: false, error: 'no_res' };
   if (L.time > 0 && busy(b) >= builderCount(hLv)) return { ok: false, error: 'no_builder' };
   pay(b.res, cost);
@@ -110,6 +113,13 @@ export function planLine(b, type, x, y, dx, dy, n, t) {
     out.push({ x: px, y: py, ok: !err, err });
   }
   return out;
+}
+// setelah susunan diterapkan: bangunan yang bertabrakan (mis. dibangun setelah susunan disimpan) dipindah ke petak kosong terdekat
+function relocateOverlaps(b, hLv) {
+  const N = gridFor(hLv), done = [], todo = [];
+  const free = (x, y, S) => { if (x < 0 || y < 0 || x + S > N || y + S > N) return false; for (const o of done) if (overlap({ x, y }, S, o, sizeOf(o.type))) return false; return true; };
+  for (const i of b.items) { if (free(i.x, i.y, sizeOf(i.type))) done.push(i); else todo.push(i); }
+  for (const i of todo) { const S = sizeOf(i.type); let best = null, bd = 1e9; for (let y = 0; y + S <= N; y++) for (let x = 0; x + S <= N; x++) { const d = Math.abs(x - i.x) + Math.abs(y - i.y); if (d < bd && free(x, y, S)) { bd = d; best = [x, y]; } } if (best) { i.x = best[0]; i.y = best[1]; } done.push(i); }
 }
 // jalankan satu aksi pemain pada basis b pada waktu t. Mengubah b (kloning dulu bila perlu membatalkan). { ok:true } atau { ok:false, error }
 export function apply(b, a, t) {
@@ -134,11 +144,35 @@ export function apply(b, a, t) {
       it.x = x; it.y = y; if (it.type === 'wall' && a.r !== undefined) it.r = rot(a.r); return { ok: true };
     }
     case 'rot': { if (!it || it.type !== 'wall') return { ok: false, error: 'bad_item' }; it.r = it.r ? 0 : 1; return { ok: true }; }
-    case 'remove': {
+    case 'remove': {                                                      // bangunan jadi TIDAK dihapus: masuk persediaan (bisa dipasang lagi tanpa biaya, level tetap). Batal membangun = bahan kembali.
       if (!it || it.type === 'hall') return { ok: false, error: 'bad_item' };
       if (it.type === 'camp' && it.lv > 0 && armyUsed(b) > armyCap(b) - levelOf('camp', it.lv).troops) return { ok: false, error: 'bad_army' };     // pasukan masih butuh Kamp ini
-      if (it.lv === 0 && it.up) { const c = it.pc || levelOf(it.type, 1).cost; for (const k in c) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + c[k]); }     // batal membangun: bahan kembali penuh
-      b.items.splice(idx, 1); return { ok: true };
+      if (it.lv === 0 && it.up) { const c = it.pc || levelOf(it.type, 1).cost; for (const k in c) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + c[k]); b.items.splice(idx, 1); return { ok: true }; }     // batal membangun: bahan kembali penuh
+      if (it.up) return { ok: false, error: 'bad_busy' };                                                                                          // sedang di-upgrade: selesaikan dulu
+      if (!b.inv) b.inv = []; if (b.inv.length >= MAX_INV) return { ok: false, error: 'bad_limit' };
+      settle(it, t); const e = { type: it.type, lv: it.lv, buf: Math.floor(it.buf || 0) }; if (it.pc) e.pc = it.pc; b.inv.push(e); b.items.splice(idx, 1); return { ok: true };
+    }
+    case 'place': {                                                       // pasang bangunan dari persediaan (gratis, langsung jadi)
+      const type = String(a.type), k = (b.inv || []).map((e, i) => [e, i]).filter(([e]) => e.type === type).sort((x, y) => y[0].lv - x[0].lv)[0]; if (!k) return { ok: false, error: 'bad_item' };
+      if (b.items.length >= MAX_ITEMS) return { ok: false, error: 'bad_limit' };
+      const x = intOf(a.x), y = intOf(a.y), why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
+      const e = k[0], ni = { id: b.seq++, type, lv: e.lv, x, y, r: rot(a.r), up: 0, col: t, buf: e.buf || 0 }; if (e.pc) ni.pc = e.pc; b.items.push(ni); b.inv.splice(k[1], 1); return { ok: true };
+    }
+    case 'layUse': {                                                      // ganti susunan base yang aktif (jeda 30 menit)
+      const L = b.lay || (b.lay = { a: 1, n: 3, p: {}, cd: 0 }), sl = intOf(a.s); if (!(sl >= 1 && sl <= L.n) || sl === L.a) return { ok: false, error: 'bad_item' };
+      if (L.cd > t) return { ok: false, error: 'bad_cd' };
+      if (b.items.some((i) => i.up && i.lv === 0)) { /* bangunan baru yang sedang dibangun ikut dipindah juga: aman */ }
+      L.p[L.a] = Object.fromEntries(b.items.map((i) => [i.id, [i.x, i.y, i.r || 0]]));
+      const pos = L.p[sl] || null; if (pos) { for (const i of b.items) { const q = pos[i.id]; if (q) { i.x = q[0]; i.y = q[1]; if (i.type === 'wall') i.r = q[2] ? 1 : 0; } } }
+      relocateOverlaps(b, hLv); delete L.p[sl]; L.a = sl; L.cd = t + LAY_CD; return { ok: true };
+    }
+    case 'laySave': {                                                     // simpan susunan base tersembunyi (slot tidak aktif); tidak terlihat penyerang & tidak mempengaruhi base aktif
+      const L = b.lay || (b.lay = { a: 1, n: 3, p: {}, cd: 0 }), sl = intOf(a.s); if (!(sl >= 1 && sl <= L.n) || sl === L.a || !a.pos || typeof a.pos !== 'object') return { ok: false, error: 'bad_item' };
+      const out = {}, N = gridFor(hLv), placed = [];
+      for (const i of b.items) { const q = a.pos[i.id], x = q ? intOf(q[0]) : i.x, y = q ? intOf(q[1]) : i.y, S = sizeOf(i.type); if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + S > N || y + S > N) return { ok: false, error: 'bad_bounds' };
+        for (const o of placed) if (overlap({ x, y }, S, o, o.S)) return { ok: false, error: 'bad_overlap' };
+        placed.push({ x, y, S }); out[i.id] = [x, y, q && q[2] ? 1 : 0]; }
+      L.p[sl] = out; return { ok: true };
     }
     case 'upgrade': {
       if (!it || it.lv < 1 || it.up || it.lv >= maxLevel(it.type)) return { ok: false, error: 'bad_item' };

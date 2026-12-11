@@ -91,7 +91,7 @@ export function createApp(deps) {
   const run = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).run();
   const event = (env, kind, detail) => run(env, 'INSERT INTO events (ts, kind, detail) VALUES (?,?,?)', nowFn(), kind, String(detail || '').slice(0, 300)).catch(() => {});
 
-  async function readBody(req) { try { const t = await req.text(); if (t.length > 4000) throw 0; return t ? JSON.parse(t) : {}; } catch (e) { throw new HttpError(400, 'bad_request'); } }
+  async function readBody(req, max = 4000) { try { const t = await req.text(); if (t.length > max) throw 0; return t ? JSON.parse(t) : {}; } catch (e) { throw new HttpError(400, 'bad_request'); } }
   const normAddr = (a) => { if (typeof a !== 'string' || !chain.isAddress(a)) throw new HttpError(400, 'bad_address'); return a.toLowerCase(); };
 
   async function verifyTurnstile(env, token, ip) {
@@ -617,7 +617,7 @@ export function createApp(deps) {
     return J({ ok: true, base, rev: row ? row.rev : 0, now: t, fresh: !row });
   }
   async function routeBaseAct(env, req) {
-    const b = await readBody(req), did = cleanDid(b.did);
+    const b = await readBody(req, 16000), did = cleanDid(b.did);
     if (did.length < 16 || !b.act || typeof b.act !== 'object') throw new HttpError(400, 'bad_request');
     const t = nowFn(), { row, base } = await loadBase(env, did, t);
     if (row && t - row.updated < 120) throw new HttpError(429, 'slow_down');                       // batas tulis ~8 aksi per detik per perangkat

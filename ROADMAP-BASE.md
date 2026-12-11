@@ -100,3 +100,9 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Pertempuran: pagar memblokir semua pasukan (jalur Dijkstra); pasukan merobohkan satu pagar bersama lalu lewat; pencuri tak bisa menembus pagar & menunggu di barisan pemburu; maks 3 menit; tombol Lewati dihapus.
 - 2026-12-11b: jalan terbuka selalu dipakai (tidak memakan pagar lagi); pemburu & penombak api selalu di belakang pembuka jalan (raptor/trike/rex), jalan biasa bila tidak ada pembuka jalan.
 - 2026-12-11c: perbaikan pasukan macet di depan pagar (jalur tertutup salah menganggap pagar sebagai jalan); penembak mengikuti pembuka jalan terdekat & sasarannya; import map agar modul bersarang (config/logic/battle) memakai versi yang sama di WebView (World app) -> ukuran bangunan 1x1 konsisten; mode cepat: pilih bangunan lalu ketuk petak tujuan.
+
+## 2026-12-12a — Persediaan, Advance, mode cepat "Selesai"
+- Hapus = simpan ke persediaan (level tetap, pasang ulang gratis; tetap dihitung ke batas & harga beli).
+- Mode cepat punya tombol "✔ Selesai"; model asli disembunyikan saat dipindah.
+- Halaman Advance: 3 susunan; 1 aktif, sisanya tersembunyi (atur bebas, aktifkan dengan tukar, cooldown 30 mnt).
+- Loader modul World app: no-cache + import map. server/app.js: body limit aksi base 16000.

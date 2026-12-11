@@ -21,7 +21,14 @@ const BaseView = (() => {
 
   function init() {
     if (loading) return loading;
-    loading = Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V), import('./battle.js?v=' + V)]).then(([c, l, bt]) => { cfg = c; logic = l; battle = bt; try { l.setAward(false); } catch (e) { /* abaikan */ } });
+    const viaBlob = async () => {                                                    // ambil modul TANPA cache basi (World app menyimpan file lama) & satukan satu salinan config/battle/logic
+      const get = async (n) => { const r = await fetch(n + '?v=' + V, { cache: 'no-cache' }); if (!r.ok) throw new Error(n); return r.text(); };
+      const url = (t) => URL.createObjectURL(new Blob([t], { type: 'text/javascript' })), sub = (t, from, to) => t.replace(new RegExp('([\'"])\\./' + from.replace('.', '\\.') + '\\1', 'g'), JSON.stringify(to));
+      const cu = url(await get('base-config.js')), bu = url(sub(await get('battle.js'), 'base-config.js', cu)), lu = url(sub(sub(await get('base-logic.js'), 'base-config.js', cu), 'battle.js', bu));
+      return await Promise.all([import(cu), import(lu), import(bu)]);
+    };
+    const viaUrl = () => Promise.all([import('./base-config.js?v=' + V), import('./base-logic.js?v=' + V), import('./battle.js?v=' + V)]);
+    loading = viaBlob().catch(() => viaUrl()).then(([c, l, bt]) => { cfg = c; logic = l; battle = bt; try { l.setAward(false); } catch (e) { /* abaikan */ } });
     loading.catch(() => { loading = null; });
     return loading;
   }
@@ -674,17 +681,20 @@ const BaseView = (() => {
     $('bvBtTime').textContent = '⏱ ' + fmtT(Math.max(0, cfg.BATTLE.maxSec - bt.t) * 1000); $('bvBtStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + Math.round(pct * 100) + '%';
   }
 
+  const posOf = (b) => Object.fromEntries(b.items.map((i) => [i.id, [i.x, i.y, i.r || 0]]));
+  function applyPos(b, pos) { for (const i of b.items) { const q = pos[i.id]; if (q) { i.x = q[0]; i.y = q[1]; if (i.type === 'wall') i.r = q[2] ? 1 : 0; } } }
   function rebuild(force) {
     if (!S.world || !S.b) return;
+    if (S.draft) applyPos(S.b, S.draft.pos);                                              // mode atur susunan tersembunyi: tampilkan susunan sementara, base aktif tidak tersentuh
     const sig = S.b.items.map((i) => i.id + ':' + i.type + ':' + i.lv + ':' + i.x + ':' + i.y + ':' + (i.r || 0) + ':' + (i.up ? 1 : 0)).join('|') + '#' + cfg.GRID.w + 'x' + cfg.GRID.h + '#' + JSON.stringify(S.b.army || {});
     if (!force && S.rsig === sig && S.world.children.length) return;       // tidak ada perubahan bangunan: jangan bangun ulang seluruh model (hemat CPU/GPU & memori)
     S.rsig = sig;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
-    ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); S.marks = []; S.shov = []; S.anim = [];
+    ownLand(); cfg.TROOP_ORDER.forEach(pimg); ORDER.forEach((k) => pimg('b_' + k)); S.marks = []; S.shov = []; S.anim = []; S.mod = {}; S.hideId = null;
     const wc = new Set(); S.b.items.forEach((i) => { if (i.type === 'wall') wc.add(i.x + ',' + i.y); });
     S.b.items.forEach((it) => {
       const cn = it.type === 'wall' ? { e: wc.has((it.x + 1) + ',' + it.y), w: wc.has((it.x - 1) + ',' + it.y), s: wc.has(it.x + ',' + (it.y + 1)), n: wc.has(it.x + ',' + (it.y - 1)) } : null;
-      const m = model(it.type, it.lv, it.r, cn); m.position.set(it.x, 0, it.y); S.world.add(m);
+      const m = model(it.type, it.lv, it.r, cn); m.position.set(it.x, 0, it.y); S.world.add(m); S.mod[it.id] = m;
       const B = cfg.BUILDINGS[it.type], sy = it.type === 'wall' ? 1.9 : 3.6, sk = shovel(); if (sk) { sk.position.set(it.x + B.size / 2, sy, it.y + B.size / 2); sk.visible = false; S.world.add(sk); S.shov.push({ k: sk, id: it.id, base: sy }); }
       if (B.kind === 'prod') {
         const k = new S.T.Mesh(new S.T.SphereGeometry(0.3, 10, 8), new S.T.MeshBasicMaterial({ color: it.type === 'meat' ? 0xe53935 : it.type === 'wood' ? 0x8d6e63 : 0x90a4ae })); k.position.set(it.x + B.size / 2, 3.3, it.y + B.size / 2); k.visible = false; S.world.add(k); S.marks.push({ k, id: it.id, base: 3.3 });
@@ -737,6 +747,7 @@ const BaseView = (() => {
     for (let i = n; i < (S.rgAll || []).length; i++) S.rgAll[i].visible = false;
   }
   function placeSel() {
+    try { const hid = S.held && S.held.idx >= 0 && S.b.items[S.held.idx] ? S.b.items[S.held.idx].id : null; if (S.hideId !== hid) { if (S.hideId && S.mod && S.mod[S.hideId]) S.mod[S.hideId].visible = true; if (hid && S.mod && S.mod[hid]) S.mod[hid].visible = false; S.hideId = hid; } } catch (e) { /* abaikan */ }     // saat dipindah, bangunan asli disembunyikan (tidak tampak dobel)
     placeRange();
     if (!S.selG) return;
     const it = S.b && S.b.items[S.sel]; if (!it || S.held) { S.selG.visible = false; return; }
@@ -749,6 +760,7 @@ const BaseView = (() => {
     const h = S.held, sz = cfg.BUILDINGS[h.type].size, T = S.T;
     let cells, err;
     if (h.idx >= 0) { err = probe({ a: 'move', id: S.b.items[h.idx].id, x, y, r: h.r }); cells = [{ x, y, ok: !err, err }]; }
+    else if (h.stock) { err = probe({ a: 'place', type: h.type, x, y, r: h.r }); cells = [{ x, y, ok: !err, err }]; }
     else {
       const e = S.ext; cells = logic.planLine(S.b, h.type, x, y, e.dx, e.dy, e.n, now()); err = cells[0].err;
       if (h.type === 'wall' && e.n > 1) h.r = e.dy !== 0 ? 1 : 0;
@@ -756,7 +768,7 @@ const BaseView = (() => {
     clearGhost(); const g = new T.Group(); const r = h.type === 'wall' ? h.r : 0;
     cells.forEach((c) => {
       const cn = h.type === 'wall' ? ghostConn(c, cells) : null;
-      const m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : 1, r, cn); m.position.set(c.x, 0, c.y); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = c.ok ? 0.75 : 0.35; } }); g.add(m);
+      const m = model(h.type, h.idx >= 0 ? S.b.items[h.idx].lv : h.stock ? Math.max(1, ...(S.b.inv || []).filter((e) => e.type === h.type).map((e) => e.lv)) : 1, r, cn); m.position.set(c.x, 0, c.y); m.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = c.ok ? 0.75 : 0.35; } }); g.add(m);
       const pl = new T.Mesh(new T.BoxGeometry(sz, 0.1, sz), new T.MeshBasicMaterial({ color: c.ok ? 0x66bb6a : 0xe53935, transparent: true, opacity: 0.55, depthWrite: false })); pl.position.set(c.x + sz / 2, 0.06, c.y + sz / 2); g.add(pl);
     });
     S.scene.add(g); S.ghostG = g;
@@ -768,7 +780,7 @@ const BaseView = (() => {
     return { e: has(c.x + 1, c.y), w: has(c.x - 1, c.y), s: has(c.x, c.y + 1), n: has(c.x, c.y - 1) };
   }
   function dirPress(dx, dy) {                                         // tombol arah: tambah / kurangi / belok
-    if (!S.held || S.held.idx >= 0 || !S.ghost) return; const e = S.ext;
+    if (!S.held || S.held.idx >= 0 || S.held.stock || !S.ghost) return; const e = S.ext;
     if (e.n === 1) { e.dx = dx; e.dy = dy; e.n = 2; }
     else if (e.dx === dx && e.dy === dy) e.n = Math.min(logic.MAX_LINE, e.n + 1);
     else if (e.dx === -dx && e.dy === -dy) e.n = Math.max(1, e.n - 1);
@@ -841,6 +853,11 @@ const BaseView = (() => {
   // ---------- aksi (instan di klien, lalu dikirim ke server) ----------
   function say(k, p) { S.msg = tr(k, p); S.msgT = performance.now() + 2800; ui(); }
   function dispatch(act) {
+    if (S.draft) {                                                                         // susunan tersembunyi: hanya pindah / putar, dihitung lokal, belum dikirim
+      if (act.a !== 'move' && act.a !== 'rot') { say('adv_only_move'); return false; }
+      const t = clone(S.b), r = logic.apply(t, act, now()); if (!r.ok) { say('bv_err_' + r.error); return false; }
+      S.b = t; S.draft.pos = posOf(t); try { rebuild(); ui(); } catch (e) { S.lastErr = e; } return true;
+    }
     if (!S.online) { say('bv_need_online'); return false; }
     const t = clone(S.b), r = logic.apply(t, act, now());
     if (!r.ok) { say('bv_err_' + r.error); return false; }
@@ -889,8 +906,10 @@ const BaseView = (() => {
       if (S.ghost && S.ghost.ok && S.ghost.x === x && S.ghost.y === y) confirm(); else setGhost(x, y);
     } else {
       const hit = itemAt(c.x, c.y), cur = S.b.items[S.sel];
-      if (hit < 0 && cur && cur.lv >= 0) {                                              // mode cepat: bangunan terpilih + ketuk petak kosong = pilih tujuan pindah (ketuk lagi di tujuan yang sama untuk memastikan)
-        move(); const s = cfg.BUILDINGS[cur.type].size, x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2))); setGhost(x, y); return;
+      if (S.quick && hit < 0 && cur && !S.draftLock) {                                    // mode cepat: bangunan terpilih + ketuk petak tujuan = langsung pindah (tetap terpilih; tekan Selesai untuk berhenti)
+        const sz = cfg.BUILDINGS[cur.type].size, x = Math.max(0, Math.min(cfg.GRID.w - sz, c.x - Math.floor(sz / 2))), y = Math.max(0, Math.min(cfg.GRID.h - sz, c.y - Math.floor(sz / 2)));
+        const act = { a: 'move', id: cur.id, x, y, r: cur.r || 0 }, err = probe(act); if (err) say('bv_err_' + err); else { const id = cur.id; dispatch(act); S.sel = S.b.items.findIndex((i) => i.id === id); placeSel(); ui(); }
+        return;
       }
       S.sel = hit; placeSel(); ui();
     }
@@ -901,10 +920,10 @@ const BaseView = (() => {
     if (h.idx >= 0) { const id = S.b.items[h.idx].id; clearGhost(); S.held = null; S.sel = h.idx; dispatch({ a: 'move', id, x: g.x, y: g.y, r: h.r }); }
     else {
       const e = S.ext, n = g.lead; clearGhost();
-      const ok = n > 1 ? dispatch({ a: 'buildLine', type: h.type, x: g.x, y: g.y, dx: e.dx, dy: e.dy, n }) : dispatch({ a: 'build', type: h.type, x: g.x, y: g.y, r: h.r });
+      const ok = h.stock ? dispatch({ a: 'place', type: h.type, x: g.x, y: g.y, r: h.r }) : n > 1 ? dispatch({ a: 'buildLine', type: h.type, x: g.x, y: g.y, dx: e.dx, dy: e.dy, n }) : dispatch({ a: 'build', type: h.type, x: g.x, y: g.y, r: h.r });
       S.sel = -1; if (n < g.n) say('bv_line_part', { n: g.n, k: n });
       resetExt();
-      if (ok) { S.lastR = h.r || 0; const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') S.held = null; } else S.held = null;
+      if (ok && h.stock) { S.lastR = h.r || 0; if (stockOf(h.type) < 1) S.held = null; } else if (ok) { S.lastR = h.r || 0; const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') S.held = null; } else S.held = null;
     }
     placeSel(); ui();
   }
@@ -913,17 +932,18 @@ const BaseView = (() => {
     const h = S.held; if (!h || h.idx >= 0) return false; const s = cfg.BUILDINGS[h.type].size;
     const x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2)));
     if (h.type === 'wall' && dir) { h.r = dir.dy !== 0 && dir.dx === 0 ? 1 : 0; S.lastR = h.r; }
-    const act = { a: 'build', type: h.type, x, y, r: h.type === 'wall' ? h.r : 0 }, err = probe(act);
+    const act = h.stock ? { a: 'place', type: h.type, x, y, r: h.type === 'wall' ? h.r : 0 } : { a: 'build', type: h.type, x, y, r: h.type === 'wall' ? h.r : 0 }, err = probe(act);
     if (err) { if (!quiet || err === 'bad_limit' || err === 'no_res' || err === 'no_builder') say('bv_err_' + err); if (err === 'bad_limit' || err === 'no_res' || err === 'no_builder') { S.held = null; S.drag = null; ui(); } return false; }
-    dispatch(act);
-    const nx = probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') { S.held = null; S.drag = null; say('bv_err_' + nx); }
+    dispatch(act); if (h.stock && stockOf(h.type) < 1) { S.held = null; S.drag = null; ui(); return true; }
+    const nx = h.stock ? null : probe({ a: 'build', type: h.type, x: 0, y: 0 }); if (nx === 'bad_limit' || nx === 'no_res' || nx === 'no_builder') { S.held = null; S.drag = null; say('bv_err_' + nx); }
     ui(); return true;
   }
   function toggleQuick() { S.quick = !S.quick; try { localStorage.setItem('vosil_bv_quick', S.quick ? '1' : '0'); } catch (e) { /* abaikan */ } if (S.held && S.held.idx < 0) { clearGhost(); resetExt(); } say(S.quick ? 'bv_quick_on' : 'bv_quick_off'); }
   function cancel() { S.held = null; clearGhost(); resetExt(); placeSel(); ui(); }
-  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.padMode = 'add'; S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0 }; placeSel(); ui(); }
+  const stockOf = (type) => (S.b.inv || []).filter((e) => e.type === type).length;
+  function arm(type) { if (S.held && S.held.type === type && S.held.idx < 0) { cancel(); return; } clearGhost(); resetExt(); S.padMode = 'add'; S.sel = -1; S.held = { type, idx: -1, r: type === 'wall' ? S.lastR : 0, stock: stockOf(type) > 0 }; placeSel(); ui(); }
   function move() { const it = S.b.items[S.sel]; if (!it) return; clearGhost(); S.held = { type: it.type, idx: S.sel, r: it.r || 0 }; placeSel(); setGhost(it.x, it.y); }
-  function del() { const it = S.b.items[S.sel]; if (!it || it.type === 'hall') return; const id = it.id; S.sel = -1; dispatch({ a: 'remove', id }); placeSel(); ui(); }
+  function del() { const it = S.b.items[S.sel]; if (!it || it.type === 'hall') return; const id = it.id, stored = it.lv > 0; if (dispatch({ a: 'remove', id })) { S.sel = -1; if (stored) say('bv_stored'); } placeSel(); ui(); }
   function upgrade() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'upgrade', id: it.id }); }
   function collect() { const it = S.b.items[S.sel]; if (it) dispatch({ a: 'collect', id: it.id }); }
   function collectAll() { dispatch({ a: 'collectAll' }); }
@@ -932,6 +952,37 @@ const BaseView = (() => {
     const it = S.b.items[S.sel]; if (it && it.type === 'wall') dispatch({ a: 'rot', id: it.id });
   }
   // ---------- halaman Riwayat war & Top Pemain (satu halaman penuh, S.pgOpen = 'hist' | 'top') ----------
+  // ---------- Advance: susunan base (aktif / tersembunyi) ----------
+  const layOf = () => (S.b && S.b.lay) || { a: 1, n: 3, p: {}, cd: 0 };
+  function enterDraft(slot) {
+    if (!S.online) { pgSay(tr('bv_need_online')); return; } if (S.q.length || S.inflight) { pgSay(tr('top_why_busy')); return; }
+    const L = layOf(); if (slot === L.a) return;
+    const orig = posOf(S.b), pos = Object.assign({}, orig, L.p && L.p[slot] ? clone(L.p[slot]) : {});
+    S.draft = { s: slot, orig, pos }; S.pgOpen = false; S.sel = -1; S.held = null; clearGhost(); rebuild(true); placeSel(); ui();
+  }
+  function leaveDraft() { const d = S.draft; if (!d) return null; applyPos(S.b, d.orig); S.draft = null; S.rsig = null; rebuild(true); placeSel(); ui(); return d; }
+  function saveDraft() {
+    const d = S.draft; if (!d) return; const t = clone(S.b), r = logic.apply(t, { a: 'laySave', s: d.s, pos: d.pos }, now());
+    if (!r.ok) { say('bv_err_' + r.error); return; }
+    leaveDraft(); if (dispatch({ a: 'laySave', s: d.s, pos: d.pos })) say('adv_saved', { n: d.s });
+  }
+  function useLayout(slot) {
+    if (dispatch({ a: 'layUse', s: slot })) { S.rsig = null; rebuild(true); say('adv_used', { n: slot }); renderPg(); }
+    else pgSay(S.msg || tr('bv_err_bad_cd'));
+  }
+  function renderAdv(root, el) {
+    $('bvPgT').textContent = tr('adv_title'); $('bvPgS').textContent = '';
+    const L = layOf(); root.appendChild(el('pgN', tr('adv_hint')));
+    for (let k = 1; k <= L.n; k++) {
+      const act = k === L.a, r = el('pgRow' + (act ? ' me' : '')); r.appendChild(el('rk', '#' + k)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', tr('adv_slot', { n: k }) + ' · ' + tr(act ? 'adv_active' : 'adv_hidden')));
+      const left = (L.cd || 0) - now(); if (!act && left > 0) { const sm = document.createElement('small'); sm.textContent = tr('adv_cd', { t: fmtT(left) }); tx.appendChild(sm); } r.appendChild(tx);
+      if (!act) { r.appendChild(clBtn(tr('adv_edit'), () => enterDraft(k))); const b2 = clBtn(tr('adv_use'), () => useLayout(k)); if (left > 0) b2.classList.add('dim'); r.appendChild(b2); }
+      root.appendChild(r);
+    }
+    root.appendChild(el('pgH', tr('adv_inv'))); const inv = S.b.inv || [];
+    if (!inv.length) root.appendChild(el('pgN', tr('adv_inv_empty')));
+    else { const g = {}; inv.forEach((e) => { const k = e.type + ':' + e.lv; g[k] = (g[k] || 0) + 1; }); Object.keys(g).forEach((k) => { const [t, lv] = k.split(':'), r = el('pgRow'); r.appendChild(el('rk', '📦')); const tx = el('tx', ''); tx.appendChild(clEl('span', '', tr('bd_' + t) + ' · Lv ' + lv + ' ×' + g[k])); r.appendChild(tx); root.appendChild(r); }); }
+  }
   function openPg(kind) {
     if (S.held) cancel(); S.trOpen = S.warOpen = S.armyOpen = S.clOpen = S.plOpen = false; S.sel = -1; placeSel(); S.pgOpen = kind || false; ui(); if (!S.pgOpen) return;
     if (kind === 'top') { S.topList = undefined; renderPg(); fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { S.topList = j && j.ok ? j : null; S.topAt = now(); renderPg(); }).catch(() => { S.topList = null; renderPg(); }); } else renderPg();
@@ -957,6 +1008,7 @@ const BaseView = (() => {
   }
   function renderPg() {
     const root = $('bvPgBody'); if (!root || !S.pgOpen) return; root.textContent = ''; const el = (c, t) => clEl('div', c, t);
+    if (S.pgOpen === 'adv') { renderAdv(root, el); return; }
     $('bvPgT').textContent = tr(S.pgOpen === 'top' ? 'top_title' : 'hs_title'); $('bvPgS').textContent = '';
     if (S.pgOpen === 'hist') {
       const row = (e, att) => {
@@ -1132,14 +1184,14 @@ const BaseView = (() => {
     const bar = $('bvBar'); if (!bar || !S.b) return;
     const b = S.b, hLv = logic.hallLv(b), cap = logic.capOf(b);
     if (!bar.firstChild) {
-      ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + bIco(t) + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock')) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
+      ORDER.forEach((t) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'bvB'; x.dataset.t = t; x.innerHTML = '<i>' + bIco(t) + '</i><span class="n"></span><em></em><u></u>'; x.addEventListener('click', () => { if (x.classList.contains('lock') && !stockOf(t)) { const o = (cfg.LIMITS[t] || []).findIndex((v) => v > 0) + 1; say('bv_locked_hint', { n: o || 2 }); return; } arm(t); }); bar.appendChild(x); });
     }
     try { const bh = bar.offsetHeight; if (bh > 0) $('basePage').style.setProperty('--barh', bh + 'px'); } catch (e) { /* abaikan */ }
     [...bar.children].forEach((x) => {
       { const ie = x.firstChild, ic = bIco(x.dataset.t); if (ie && ie.dataset && ie.dataset.k !== (ic.charAt(0) === '<' ? 'i' : 'e')) { ie.dataset.k = ic.charAt(0) === '<' ? 'i' : 'e'; ie.innerHTML = ic; } }   // gambar baru selesai dimuat -> ganti emoji di bar
       const t = x.dataset.t, lim = cfg.limitFor(t, hLv), n = b.items.filter((i) => i.type === t).length, L = cfg.levelOf(t, 1), bc = cfg.buyCost(t, n, hLv), poor = !cfg.canAfford(b.res, bc);
-      x.querySelector('.n').textContent = tr('bd_' + t); x.querySelector('em').textContent = lim ? n + '/' + lim : '🔒'; x.querySelector('u').textContent = costStr(bc);
-      x.classList.toggle('lock', !lim); x.classList.toggle('full', !!lim && n >= lim); x.classList.toggle('poor', !!lim && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
+      x.querySelector('.n').textContent = tr('bd_' + t); const sk = stockOf(t); x.querySelector('em').textContent = lim ? (n + sk) + '/' + lim + (sk ? ' · ' + tr('bv_stock', { n: sk }) : '') : '🔒'; x.querySelector('u').textContent = sk ? '🆓' : costStr(bc);
+      x.classList.toggle('lock', !lim && !sk); x.classList.toggle('full', !!lim && n + sk >= lim && !sk); x.classList.toggle('poor', !!lim && !sk && n < lim && poor); x.classList.toggle('on', !!S.held && S.held.type === t && S.held.idx < 0);
     });
     ['meat', 'wood', 'stone'].forEach((k) => { const e = $('bvR_' + k); if (e) { { const ic = rIco(k), tx = ' ' + Math.floor(b.res[k]) + '/' + cap; if (ic.charAt(0) === '<') e.innerHTML = ic + tx; else e.textContent = ic + tx; } e.classList.toggle('full', b.res[k] >= cap); } });
     { const nb = logic.busy(b); $('bvBuilders').textContent = nb ? tr('bv_building', { n: nb, m: cfg.builderCount(logic.hallLv(b)) }) : '🦴 ' + cfg.builderCount(logic.hallLv(b)) + '/' + cfg.builderCount(logic.hallLv(b)); $('bvBuilders').classList.toggle('busy', nb > 0); }
@@ -1151,8 +1203,10 @@ const BaseView = (() => {
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
-    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top');
+    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top'); $('bvAdvBtn').textContent = tr('adv_btn');
     if (S.pgOpen && (held || it || S.bt)) S.pgOpen = false; $('bvPg').classList.toggle('hidden', !S.pgOpen); if (S.plOpen && (held || it || S.bt)) S.plOpen = S.pgOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('basePage').classList.toggle('pnOpen', !!(warOn || armyOn || S.clOpen || S.plOpen || S.pgOpen)); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
+    { const dr = !!S.draft; $('basePage').classList.toggle('draft', dr); $('bvDraft').classList.toggle('hidden', !dr); if (dr) { $('bvDraftT').textContent = tr('adv_edit_t', { n: S.draft.s }); $('bvDraftSave').textContent = tr('adv_save'); $('bvDraftX').textContent = tr('adv_cancel'); }
+      $('bvDone').classList.toggle('hidden', !(S.quick && !dr && ((held && held.idx < 0) || (it && !held)))); $('bvDone').textContent = tr('bv_done'); }
     let info = '';
     if (held) {
       const gi = S.ghost; { const ic = bIco(held.type), tx = ' ' + tr('bd_' + held.type) + (gi && !gi.ok ? ' · ⚠ ' + tr('bv_err_' + gi.why) : ''); if (ic.charAt(0) === '<') $('bvSelName').innerHTML = ic + tx; else $('bvSelName').textContent = ic + tx; }
@@ -1166,12 +1220,12 @@ const BaseView = (() => {
       else if (L && L.rate) info = RICON[B.res] + ' ' + Math.floor(it.buf) + '/' + L.buf + ' · +' + L.rate + '/' + tr('bv_hour');
       else if (L && B.kind === 'def') { const nx = it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null, f = (v) => String(Math.round(v * 10) / 10); info = it.type === 'trap' ? tr('bv_spec_trap', { a: f(L.area), d: L.dmg, s: f(L.stun), n: nx ? ' → ' + f(nx.area) : '' }) : tr(L.splash ? 'bv_spec_fire' : 'bv_spec_def', { r: f(L.range), n: nx ? ' → ' + f(nx.range) : '', d: L.dps, h: L.hp, a: f(L.splash || 0) }); }
       else info = it.type === 'hall' ? tr('bv_cap', { n: cap }) : '';
-      hide('bvTrain', !(it.type === 'camp' && it.lv > 0)); hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall'); hide('bvRotB', it.type !== 'wall');
+      hide('bvTrain', !(it.type === 'camp' && it.lv > 0)); hide('bvPad', false); hide('bvModes', true); hide('bvFill', true); padLabels(false, null); hide('bvOk', true); hide('bvCancel', true); hide('bvMove', false); hide('bvDel', it.type === 'hall' || !!S.draft); hide('bvRotB', it.type !== 'wall');
       const next = it.lv > 0 && !it.up && it.lv < cfg.maxLevel(it.type) ? cfg.levelOf(it.type, it.lv + 1) : null;
-      hide('bvUp', !next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type)));
+      hide('bvUp', !!S.draft || (!next && !(it.lv > 0 && !it.up && it.lv >= cfg.maxLevel(it.type))));
       if (next) { $('bvUp').textContent = '⬆ ' + tr('bv_up') + ' ' + costStr(next.cost) + (next.time ? ' ⏱' + fmtT(next.time * 1000) : ''); $('bvUp').classList.toggle('poor', !cfg.canAfford(b.res, next.cost) || next.need > hLv); }
       else if (it.lv > 0 && !it.up) { $('bvUp').textContent = '★ ' + tr('bv_max'); $('bvUp').classList.add('poor'); }
-      hide('bvCollect', !(L && L.rate && it.buf >= 1)); if (L && L.rate) $('bvCollect').textContent = '🧺 ' + tr('bv_collect', { n: Math.floor(it.buf) });
+      hide('bvCollect', !!S.draft || !(L && L.rate && it.buf >= 1)); if (S.draft) hide('bvTrain', true); if (L && L.rate) $('bvCollect').textContent = '🧺 ' + tr('bv_collect', { n: Math.floor(it.buf) });
     }
     $('bvInfo').textContent = info;
     $('bvHint').textContent = performance.now() < S.msgT ? S.msg : tr(qk ? 'bv_quick_hint' : 'bv_hint');
@@ -1233,7 +1287,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
@@ -1266,5 +1320,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _prep: (id) => prepBattle(id), _ui: () => ui() };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _prep: (id) => prepBattle(id), _ui: () => ui(), _setGhost: (x, y) => setGhost(x, y), _enterDraft: (k) => enterDraft(k), _saveDraft: () => saveDraft() };
 })();

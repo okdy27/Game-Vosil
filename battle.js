@@ -55,7 +55,7 @@ export function simulate(army, target, deploy, seed, opts) {
       const [dk, c] = pop(); if (dk > f[c]) continue; const cx = (c % NN) - PAD, cz = ((c / NN) | 0) - PAD, wc = wallIdx[c] >= 0;
       if (wc && !breach) continue;
       for (const [dx, dz] of NB) {
-        const nx = cx + dx, nz = cz + dz, n = cellI(nx, nz); if (n < 0) continue;
+        const nx = cx + dx, nz = cz + dz, n = cellI(nx, nz); if (n < 0) continue; if (!breach && wallIdx[n] >= 0) continue;            // mode tertutup: pagar bukan jalan
         if (dx && dz && (wallIdx[cellI(cx + dx, cz)] >= 0 || wallIdx[cellI(cx, cz + dz)] >= 0)) continue;       // tidak boleh memotong sudut pagar
         const nd = dk + (dx && dz ? 14 : 10) + (wc ? WALLC : 0); if (nd < f[n]) { f[n] = nd; push(nd, n); }
       }
@@ -71,12 +71,12 @@ export function simulate(army, target, deploy, seed, opts) {
     return bn;
   };
   const clearLine = (x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.25)); for (let s = 1; s < st; s++) if (wallCell(x0 + dx * s / st, z0 + dz * s / st)) return false; return true; };
-  const hold = (u, b) => {                                                                   // pemburu/penombak api selalu di belakang pembuka jalan terdepan (jarak ke sasaran lebih besar)
-    const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)); if (cu < 0) return false; let best = INF;
-    for (const o of U) { if (!o.alive || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const c = cellI(Math.floor(o.x), Math.floor(o.z)); if (c >= 0 && F[c] < best) best = F[c]; }
-    return best < INF && F[cu] <= best + 15;
+  const anchorOf = (u) => { let a = null, bd = 1e9; for (const o of U) { if (!o.alive || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const dd = hyp(o.x - u.x, o.z - u.z); if (dd < bd) { bd = dd; a = o; } } return a; };
+  const hold = (u, b, a) => {                                                                // pemburu/penombak api mengikuti pembuka jalan terdekat & tidak boleh melewatinya (jarak ke sasaran harus lebih besar)
+    if (!a) return false; const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)), ca = cellI(Math.floor(a.x), Math.floor(a.z)); if (cu < 0 || ca < 0) return false;
+    return F[cu] <= F[ca] + 15;
   };
-  const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l), nx = u.x + dx / l * st, nz = u.z + dz / l * st; u.yaw = Math.atan2(dx, dz); if (wallCell(nx, nz)) return; u.x = nx; u.z = nz; };   // tidak pernah masuk sel pagar
+  const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l), nx = u.x + dx / l * st, nz = u.z + dz / l * st; u.yaw = Math.atan2(dx, dz); if (!wallCell(nx, nz)) { u.x = nx; u.z = nz; } else if (!wallCell(nx, u.z)) u.x = nx; else if (!wallCell(u.x, nz)) u.z = nz; };   // menyusuri pagar bila terhalang   // tidak pernah masuk sel pagar
   const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear(); };
   snap();
   while (t < BATTLE.maxSec) {
@@ -107,12 +107,13 @@ export function simulate(army, target, deploy, seed, opts) {
       }
       const ranged = u.t === 'hunter' || u.t === 'flame';
       u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
+      let anc = null; if (ranged && lead) { anc = anchorOf(u); if (anc && anc.tgt >= 0 && B[anc.tgt] && B[anc.tgt].alive) u.tgt = anc.tgt; }          // penembak menyerang sasaran yang sama dengan pembuka jalan di dekatnya
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
       if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
         if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
-      else if (ranged && lead && hold(u, b)) { /* penembak menunggu di belakang pembuka jalan */ }
+      else if (ranged && lead && hold(u, b, anc)) { /* penembak menunggu di belakang pembuka jalan */ }
       else if (clearLine(u.x, u.z, b.cx, b.cz)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
       else {                                                                               // pagar menghalangi: bila ADA jalan terbuka (celah / pagar yang sudah roboh) ikuti jalan itu, TIDAK memakan pagar lagi; bila benar-benar tertutup, robohkan satu pagar bersama
         let nx = stepTo(bldField(b, false), u.x, u.z), viaWall = false; if (!nx) { nx = stepTo(bldField(b, true), u.x, u.z); viaWall = true; }

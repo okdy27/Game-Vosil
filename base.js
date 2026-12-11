@@ -887,7 +887,13 @@ const BaseView = (() => {
     if (S.held) {
       const s = cfg.BUILDINGS[S.held.type].size, x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2)));
       if (S.ghost && S.ghost.ok && S.ghost.x === x && S.ghost.y === y) confirm(); else setGhost(x, y);
-    } else { S.sel = itemAt(c.x, c.y); placeSel(); ui(); }
+    } else {
+      const hit = itemAt(c.x, c.y), cur = S.b.items[S.sel];
+      if (hit < 0 && cur && cur.lv >= 0) {                                              // mode cepat: bangunan terpilih + ketuk petak kosong = pilih tujuan pindah (ketuk lagi di tujuan yang sama untuk memastikan)
+        move(); const s = cfg.BUILDINGS[cur.type].size, x = Math.max(0, Math.min(cfg.GRID.w - s, c.x - Math.floor(s / 2))), y = Math.max(0, Math.min(cfg.GRID.h - s, c.y - Math.floor(s / 2))); setGhost(x, y); return;
+      }
+      S.sel = hit; placeSel(); ui();
+    }
   }
   function confirm() {
     if (!S.held || !S.ghost || !S.ghost.ok) return;

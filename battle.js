@@ -71,6 +71,11 @@ export function simulate(army, target, deploy, seed, opts) {
     return bn;
   };
   const clearLine = (x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.25)); for (let s = 1; s < st; s++) if (wallCell(x0 + dx * s / st, z0 + dz * s / st)) return false; return true; };
+  const hold = (u, b) => {                                                                   // pemburu/penombak api selalu di belakang pembuka jalan terdepan (jarak ke sasaran lebih besar)
+    const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)); if (cu < 0) return false; let best = INF;
+    for (const o of U) { if (!o.alive || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const c = cellI(Math.floor(o.x), Math.floor(o.z)); if (c >= 0 && F[c] < best) best = F[c]; }
+    return best < INF && F[cu] <= best + 15;
+  };
   const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l), nx = u.x + dx / l * st, nz = u.z + dz / l * st; u.yaw = Math.atan2(dx, dz); if (wallCell(nx, nz)) return; u.x = nx; u.z = nz; };   // tidak pernah masuk sel pagar
   const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear(); };
   snap();
@@ -78,6 +83,7 @@ export function simulate(army, target, deploy, seed, opts) {
     const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
     if (alive.every((u) => u.steal && !u.flee && u.tgt < 0 && u.idle > 3)) break;                                    // tinggal pencuri yang terhalang pagar: tidak ada yang bisa dilakukan
     if (wDirty && tick % 10 === 0) { fcache = new Map(); wDirty = false; }
+    const lead = alive.some((u) => u.t === 'raptor' || u.t === 'trike' || u.t === 'rex');                      // masih ada pembuka jalan?
     for (const u of alive) {
       u.atk = false; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
       if (u.steal) {                                                                         // pencuri: sasaran = bangunan penghasil bahannya (cadangan: gudang, lalu apa saja); TIDAK bisa menembus pagar
@@ -99,18 +105,23 @@ export function simulate(army, target, deploy, seed, opts) {
         else { const nx = stepTo(bldField(bt2, false), u.x, u.z); if (nx) moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed); }
         continue;
       }
+      const ranged = u.t === 'hunter' || u.t === 'flame';
       u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
       if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
         if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
+      else if (ranged && lead && hold(u, b)) { /* penembak menunggu di belakang pembuka jalan */ }
       else if (clearLine(u.x, u.z, b.cx, b.cz)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
-      else {                                                                               // pagar menghalangi: ikuti jalur (lewat celah / pagar roboh); bila harus, robohkan SATU pagar di depan lalu terus masuk
-        const nx = stepTo(bldField(b, true), u.x, u.z);
+      else {                                                                               // pagar menghalangi: bila ADA jalan terbuka (celah / pagar yang sudah roboh) ikuti jalan itu, TIDAK memakan pagar lagi; bila benar-benar tertutup, robohkan satu pagar bersama
+        let nx = stepTo(bldField(b, false), u.x, u.z), viaWall = false; if (!nx) { nx = stepTo(bldField(b, true), u.x, u.z); viaWall = true; }
         if (!nx) moveTo(u, b.cx, b.cz, u.speed);
-        else if (wallIdx[nx.n] >= 0) { let w = B[wallIdx[nx.n]]; if (breach < 0 || !B[breach].alive) breach = w.i; else if (breach !== w.i && clearLine(u.x, u.z, B[breach].cx, B[breach].cz)) { w = B[breach]; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } }   // semua pasukan memakai satu pagar yang sama sebagai celah masuk
-          w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; wDirty = true; shots.delete(w.i); } }
+        else if (viaWall && wallIdx[nx.n] >= 0) {
+          if (ranged && lead) continue;                                                    // pemburu / penombak api tidak merobohkan pagar selama ada pembuka jalan
+          let w = B[wallIdx[nx.n]]; if (breach < 0 || !B[breach].alive) breach = w.i; else if (breach !== w.i && clearLine(u.x, u.z, B[breach].cx, B[breach].cz)) { w = B[breach]; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } }   // semua pasukan memakai satu pagar yang sama sebagai celah masuk
+          w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; wDirty = true; shots.delete(w.i); }
+        }
         else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
       }
     }

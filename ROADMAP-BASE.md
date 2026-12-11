@@ -98,3 +98,4 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - 2026-12-10c: bv_thief_attack satu suara saja (jeda ~4 dtk, tidak menumpuk walau banyak pencuri).
 - 2026-12-11a: Pengumpul Daging & Tambang Batu 1x1; batas bangunan diperlambat (fokus naik level); menara maks 4 sampai TH9 (TH5=4); membeli bangunan tambahan (pengumpul/menara) = 3 bahan, sangat mahal, naik tiap tambahan (buyCost, item.pc untuk refund).
 - Pertempuran: pagar memblokir semua pasukan (jalur Dijkstra); pasukan merobohkan satu pagar bersama lalu lewat; pencuri tak bisa menembus pagar & menunggu di barisan pemburu; maks 3 menit; tombol Lewati dihapus.
+- 2026-12-11b: jalan terbuka selalu dipakai (tidak memakan pagar lagi); pemburu & penombak api selalu di belakang pembuka jalan (raptor/trike/rex), jalan biasa bila tidak ada pembuka jalan.

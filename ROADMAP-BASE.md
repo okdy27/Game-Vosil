@@ -115,3 +115,6 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## 2026-12-13a — Animasi runtuh bangunan (war)
 - Runtuh: bangunan bergetar lalu amblas (0,45 dtk), debu memudar, puing terlempar (gravitasi), cincin kejut, asap lama untuk bangunan besar, lalu tumpukan puing permanen (satu InstancedMesh, 1 draw call, maks 360 puing).
 - Hemat: batas efek 80 (36 di kualitas rendah), puing & debu dikurangi di kualitas rendah, semua material klon dibuang saat selesai; dibungkus try/catch agar tak mengganggu war.
+
+## 2026-12-13b — Ledakan saat bangunan hancur
+- Bola api (aditif) + inti terang membesar cepat lalu padam, percikan bara melesat (gravitasi). Pagar: ledakan kecil; bangunan besar: lebih banyak bara. Kualitas rendah: tanpa inti, bara sedikit. Batas efek 100 (40 rendah).

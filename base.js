@@ -625,10 +625,19 @@ const BaseView = (() => {
   // ---------- efek runtuh bangunan (ringan): debu yang memudar, puing terlempar, cincin kejut, lalu tumpukan puing permanen ----------
   const RUBC = { wall: [0x8a8478, 0x6f695e], wood: [0x8d6e63, 0x6d4c41], meat: [0x8d5a4a, 0x6d4c41], stone: [0x9e9e9e, 0x757575], store: [0x8d6e63, 0x9e9e9e], camp: [0x8d6e63, 0x6d4c41], tower: [0x9e9e9e, 0x616161], fire: [0x5d4037, 0x3e2723], hall: [0xa1887f, 0x9e9e9e] };
   const rubC = (t) => RUBC[t] || [0x9e9e9e, 0x757575];
-  function dbrAdd(f) { const bt = S.bt; if (bt.dbr.length >= ((S.ql || 0) >= 2 ? 36 : 80)) { if (f.mat) f.mat.dispose(); return; } bt.g.add(f.mesh); bt.dbr.push(f); }
+  function dbrAdd(f) { const bt = S.bt; if (bt.dbr.length >= ((S.ql || 0) >= 2 ? 40 : 100)) { if (f.mat) f.mat.dispose(); return; } bt.g.add(f.mesh); bt.dbr.push(f); }
   function collapseFx(o) {
     const bt = S.bt, T = S.T, q = o.q, s = q.s, cx = q.x + s / 2, cz = q.y + s / 2, low = (S.ql || 0) >= 2, wall = q.type === 'wall', big = q.type === 'hall' || q.type === 'tower' || s >= 3, cols = rubC(q.type), R = Math.random;
     const nd = wall ? 2 : (low ? 3 : 5) + (big ? 2 : 0), nc = wall ? 3 : low ? 4 : 8, base = new T.Color(cols[0]).lerp(new T.Color(0xd7ccc8), 0.55);
+    { /* ledakan: bola api oranye + inti putih-kuning yang membesar cepat lalu padam, dan percikan bara yang melesat */
+      const fs = wall ? 0.7 : 1 + Math.sqrt(s) * 0.55;
+      [[0xff7a1a, 1.0, 0.34, 0.85], [0xfff1b0, 0.55, 0.22, 0.95]].forEach(([col, k, life, op], j) => {
+        if (j === 1 && low) return; const mat = bt.mat.dustB.clone(); mat.color.setHex(col); mat.opacity = op; if (T.AdditiveBlending) mat.blending = T.AdditiveBlending;
+        const m = new T.Mesh(bt.geo.bl, mat); m.position.set(cx, 0.5 + s * 0.15, cz); m.scale.setScalar(0.2); dbrAdd({ mesh: m, mat, kind: 'flash', t: 0, life, s0: fs * k * 2.4, op });
+      });
+      const ne = wall ? 2 : low ? 3 : big ? 12 : 7;
+      for (let i = 0; i < ne; i++) { const m = new T.Mesh(bt.geo.sp, bt.mat.spark), a = R() * 6.283, v = 1.5 + R() * 2.6; m.position.set(cx, 0.5, cz); m.scale.setScalar(0.35 + R() * 0.35); dbrAdd({ mesh: m, kind: 'ember', t: 0, life: 0.55 + R() * 0.45, vx: Math.cos(a) * v, vy: 3 + R() * 3.5, vz: Math.sin(a) * v, s0: m.scale.x }); }
+    }
     for (let i = 0; i < nd; i++) {
       const mat = bt.mat.dustB.clone(); mat.color.copy(base); const m = new T.Mesh(bt.geo.du, mat), a = R() * 6.283, r = R() * s * 0.4;
       m.position.set(cx + Math.cos(a) * r, 0.25 + R() * 0.3, cz + Math.sin(a) * r); const sc0 = 0.7 + Math.sqrt(s) * 0.45; m.scale.setScalar(sc0 * 0.5);
@@ -646,8 +655,10 @@ const BaseView = (() => {
     const bt = S.bt; if (!bt || !bt.dbr) return;
     for (let i = bt.dbr.length - 1; i >= 0; i--) {
       const f = bt.dbr[i], m = f.mesh; f.t += dt; if (f.t < 0) continue; const k = f.t / f.life;
-      if (k >= 1 || (f.kind === 'chunk' && m.position.y <= 0.05)) { bt.g.remove(m); if (f.mat) f.mat.dispose(); bt.dbr.splice(i, 1); continue; }
-      if (f.kind === 'chunk') { f.vy -= 9.5 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt; }
+      if (k >= 1 || ((f.kind === 'chunk' || f.kind === 'ember') && m.position.y <= 0.05)) { bt.g.remove(m); if (f.mat) f.mat.dispose(); bt.dbr.splice(i, 1); continue; }
+      if (f.kind === 'flash') { const e = 1 - Math.pow(1 - k, 3); m.scale.setScalar(0.2 + f.s0 * e); f.mat.opacity = f.op * (1 - k * k); }
+      else if (f.kind === 'ember') { f.vy -= 8 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.scale.setScalar(f.s0 * (1 - k * 0.8)); }
+      else if (f.kind === 'chunk') { f.vy -= 9.5 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt; }
       else if (f.kind === 'ring') { m.scale.setScalar((0.6 + k * 1.9) * f.s0); f.mat.opacity = f.op * (1 - k); }
       else { const d = 1 - Math.min(1, dt * 1.4); f.vx *= d; f.vz *= d; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.scale.setScalar(f.s0 * (0.55 + 1.2 * Math.sqrt(k))); f.mat.opacity = f.op * Math.pow(1 - k, 1.3); }
     }

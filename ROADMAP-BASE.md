@@ -111,3 +111,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - 3 susunan tampil sebagai kartu mini-map; ketuk kartu = masuk mengatur susunan itu (aktif = kembali ke base). Tombol "Aktifkan" di kartu.
 - Mode atur: pindah/putar/copot/pasang ulang dari bar bawah; "Copot semua" mengembalikan semua bangunan ke menu (balai tetap). Tersimpan sebagai null di susunan; saat diaktifkan yang belum dipasang ditempatkan otomatis.
 - server/app.js tidak berubah; base-logic.js (laySave null) wajib ikut diganti.
+
+## 2026-12-13a — Animasi runtuh bangunan (war)
+- Runtuh: bangunan bergetar lalu amblas (0,45 dtk), debu memudar, puing terlempar (gravitasi), cincin kejut, asap lama untuk bangunan besar, lalu tumpukan puing permanen (satu InstancedMesh, 1 draw call, maks 360 puing).
+- Hemat: batas efek 80 (36 di kualitas rendah), puing & debu dikurangi di kualitas rendah, semua material klon dibuang saat selesai; dibungkus try/catch agar tak mengganggu war.

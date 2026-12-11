@@ -566,8 +566,8 @@ const BaseView = (() => {
     const T = S.T, g = new T.Group(), bt = { sim, t: 0, i: 0, fi: -1, done: false, g, bld: [], un: [], fx: [] };
     hideBase(); S.bt = bt;
     bt.bld = fillScene(g, sim.buildings);
-    bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6) };
-    bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }) };
+    bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6), ch: new T.BoxGeometry(0.2, 0.14, 0.2), rg: (() => { const rg = new T.RingGeometry(0.5, 0.66, 20); if (rg.rotateX) rg.rotateX(-Math.PI / 2); return rg; })(), ru: new T.BoxGeometry(1, 1, 1) }; bt.dbr = []; bt.rub = null;
+    bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }), ru: new T.MeshLambertMaterial({ color: 0xffffff }), chA: new T.MeshLambertMaterial({ color: 0x9a948c }), chB: new T.MeshLambertMaterial({ color: 0x6d4c41 }), dustB: new T.MeshBasicMaterial({ color: 0xbcaaa4, transparent: true, opacity: 0.5, depthWrite: false }) };
     sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
     S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
   }
@@ -622,6 +622,48 @@ const BaseView = (() => {
       else { m.position.set(f.fx + (f.tx - f.fx) * k, f.fy + (f.ty - f.fy) * k + Math.sin(k * Math.PI) * f.arc, f.fz + (f.tz - f.fz) * k); if (m.lookAt) m.lookAt(f.tx, f.ty, f.tz); }
     }
   }
+  // ---------- efek runtuh bangunan (ringan): debu yang memudar, puing terlempar, cincin kejut, lalu tumpukan puing permanen ----------
+  const RUBC = { wall: [0x8a8478, 0x6f695e], wood: [0x8d6e63, 0x6d4c41], meat: [0x8d5a4a, 0x6d4c41], stone: [0x9e9e9e, 0x757575], store: [0x8d6e63, 0x9e9e9e], camp: [0x8d6e63, 0x6d4c41], tower: [0x9e9e9e, 0x616161], fire: [0x5d4037, 0x3e2723], hall: [0xa1887f, 0x9e9e9e] };
+  const rubC = (t) => RUBC[t] || [0x9e9e9e, 0x757575];
+  function dbrAdd(f) { const bt = S.bt; if (bt.dbr.length >= ((S.ql || 0) >= 2 ? 36 : 80)) { if (f.mat) f.mat.dispose(); return; } bt.g.add(f.mesh); bt.dbr.push(f); }
+  function collapseFx(o) {
+    const bt = S.bt, T = S.T, q = o.q, s = q.s, cx = q.x + s / 2, cz = q.y + s / 2, low = (S.ql || 0) >= 2, wall = q.type === 'wall', big = q.type === 'hall' || q.type === 'tower' || s >= 3, cols = rubC(q.type), R = Math.random;
+    const nd = wall ? 2 : (low ? 3 : 5) + (big ? 2 : 0), nc = wall ? 3 : low ? 4 : 8, base = new T.Color(cols[0]).lerp(new T.Color(0xd7ccc8), 0.55);
+    for (let i = 0; i < nd; i++) {
+      const mat = bt.mat.dustB.clone(); mat.color.copy(base); const m = new T.Mesh(bt.geo.du, mat), a = R() * 6.283, r = R() * s * 0.4;
+      m.position.set(cx + Math.cos(a) * r, 0.25 + R() * 0.3, cz + Math.sin(a) * r); const sc0 = 0.7 + Math.sqrt(s) * 0.45; m.scale.setScalar(sc0 * 0.5);
+      dbrAdd({ mesh: m, mat, kind: 'dust', t: -R() * 0.12, life: 0.9 + R() * 0.6, vx: Math.cos(a) * (0.5 + R() * 0.7), vy: 0.5 + R() * 0.7, vz: Math.sin(a) * (0.5 + R() * 0.7), s0: sc0, op: 0.5 });
+    }
+    for (let i = 0; i < nc; i++) {
+      const mat = i % 2 ? bt.mat.chA : bt.mat.chB; if (!mat) break; const m = new T.Mesh(bt.geo.ch, mat), a = R() * 6.283, v = 1.2 + R() * 1.6 + s * 0.25;
+      m.position.set(cx + Math.cos(a) * s * 0.25, 0.4 + R() * s * 0.5, cz + Math.sin(a) * s * 0.25); m.scale.setScalar((0.6 + R() * 0.9) * (0.7 + Math.sqrt(s) * 0.3)); m.rotation.set(R() * 3, R() * 3, R() * 3);
+      dbrAdd({ mesh: m, kind: 'chunk', t: 0, life: 1.4, vx: Math.cos(a) * v, vy: 2.2 + R() * 2.4, vz: Math.sin(a) * v, sx: (R() - 0.5) * 12, sz: (R() - 0.5) * 12 });
+    }
+    if (!wall && !low) { const mat = bt.mat.dustB.clone(); mat.color.setHex(0xd7ccc8); mat.opacity = 0.45; const m = new T.Mesh(bt.geo.rg, mat); m.position.set(cx, 0.12, cz); dbrAdd({ mesh: m, mat, kind: 'ring', t: 0, life: 0.45, s0: s, op: 0.45 }); }
+    if (big) { const mat = bt.mat.dustB.clone(); mat.color.setHex(0x8d8680); const m = new T.Mesh(bt.geo.du, mat); m.position.set(cx, 0.6, cz); m.scale.setScalar(s * 0.5); dbrAdd({ mesh: m, mat, kind: 'smoke', t: 0, life: 2.6, vx: 0.08, vy: 0.55, vz: 0.05, s0: s * 0.55, op: 0.4 }); }
+  }
+  function dbrUpdate(dt) {
+    const bt = S.bt; if (!bt || !bt.dbr) return;
+    for (let i = bt.dbr.length - 1; i >= 0; i--) {
+      const f = bt.dbr[i], m = f.mesh; f.t += dt; if (f.t < 0) continue; const k = f.t / f.life;
+      if (k >= 1 || (f.kind === 'chunk' && m.position.y <= 0.05)) { bt.g.remove(m); if (f.mat) f.mat.dispose(); bt.dbr.splice(i, 1); continue; }
+      if (f.kind === 'chunk') { f.vy -= 9.5 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt; }
+      else if (f.kind === 'ring') { m.scale.setScalar((0.6 + k * 1.9) * f.s0); f.mat.opacity = f.op * (1 - k); }
+      else { const d = 1 - Math.min(1, dt * 1.4); f.vx *= d; f.vz *= d; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.scale.setScalar(f.s0 * (0.55 + 1.2 * Math.sqrt(k))); f.mat.opacity = f.op * Math.pow(1 - k, 1.3); }
+    }
+  }
+  function addRubble(o) {
+    const bt = S.bt, T = S.T, q = o.q, s = q.s, R = Math.random; if (!T.InstancedMesh) return;
+    if (!bt.rub) { const im = new T.InstancedMesh(bt.geo.ru, bt.mat.ru, 360); im.count = 0; im.frustumCulled = false; bt.rub = im; bt.rubN = 0; bt.g.add(im); try { const c = new T.Color(0x9e9e9e); im.setColorAt(0, c); } catch (e) { /* tanpa warna per-instans */ } }
+    const low = (S.ql || 0) >= 2, n0 = q.type === 'wall' ? 2 : s <= 1 ? 3 : s <= 2 ? 5 : 9, n = low ? Math.ceil(n0 * 0.6) : n0; if (bt.rubN + n > 360) return;
+    const cols = rubC(q.type), d = new T.Object3D(), c = new T.Color();
+    for (let i = 0; i < n; i++) {
+      const h = 0.05 + R() * 0.1, w = (0.16 + R() * 0.3) * Math.min(1.3, 0.7 + s * 0.2), z = (0.12 + R() * 0.3) * Math.min(1.3, 0.7 + s * 0.2);
+      d.position.set(q.x + s * (0.1 + R() * 0.8), h / 2, q.y + s * (0.1 + R() * 0.8)); d.rotation.set(0, R() * 3.14, 0); d.scale.set(w, h, z); d.updateMatrix();
+      bt.rub.setMatrixAt(bt.rubN, d.matrix); try { c.setHex(cols[i % cols.length]).multiplyScalar(0.75 + R() * 0.3); bt.rub.setColorAt(bt.rubN, c); } catch (e) { /* abaikan */ } bt.rubN++;
+    }
+    bt.rub.count = bt.rubN; bt.rub.instanceMatrix.needsUpdate = true; if (bt.rub.instanceColor) bt.rub.instanceColor.needsUpdate = true;
+  }
   function exitBattle(rb) {
     const bt = S.bt; if (!bt) return; S.scene.remove(bt.g); disposeGroup(bt.g); try { if (bt.geo) Object.keys(bt.geo).forEach((k) => bt.geo[k].dispose()); if (bt.mat) Object.keys(bt.mat).forEach((k) => bt.mat[k].dispose()); } catch (e) { /* abaikan */ } S.bt = null; S.rsig = null; try { ownLand(); } catch (e) { /* abaikan */ } S.world.visible = true; if (S.vg) S.vg.visible = true; if (S.tg) S.tg.visible = true;
     $('basePage').classList.remove('bt', 'prep', 'visit'); $('bvBtRes').classList.add('hidden'); $('bvBtCards').classList.remove('on'); bgm(S.on ? 'base' : 'off'); if (rb !== false) { rebuild(); ui(); }
@@ -647,7 +689,7 @@ const BaseView = (() => {
     let i = bt.i; while (i < F.length - 2 && F[i + 1].t <= bt.t) i++; bt.i = i; const a = F[i], c = F[Math.min(F.length - 1, i + 1)], k = c.t > a.t ? Math.min(1, (bt.t - a.t) / (c.t - a.t)) : 0;
     const face = Math.atan2(S.cam.position.x - cfg.GRID.w / 2, S.cam.position.z - cfg.GRID.h / 2);
     if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; const ua2 = a.u[uid]; if (q && u && ua2 && (ua2[4] === 1 || (u.dying > 0 && u.dying < 0.3 + 1e-6)) && u.tp.g.visible) { const p = u.tp.g.position; if (Math.hypot(p.x - (q.x + q.s / 2), p.z - (q.y + q.s / 2)) > (rangeOf(q.type, q.lv) || 99) + 1.5) return; /* menara hanya menembak musuh yang tampak hidup & dalam jangkauan */ if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6, 'fire'); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7, 'tower'); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1, 'trap'); } }); } }
-    fxUpdate(dt);
+    fxUpdate(dt); dbrUpdate(dt);
     const cnt = {};
     bt.un.forEach((o, j) => {
       const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k, z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6];
@@ -674,8 +716,9 @@ const BaseView = (() => {
     let dead = 0, tot = 0, hall = false;
     bt.bld.forEach((o, j) => {
       const hp = a.b[j] + (c.b[j] - a.b[j]) * k, f = hp / o.q.max, counted = o.q.type !== 'wall' && o.q.type !== 'trap'; if (counted) { tot++; if (hp <= 0) { dead++; if (o.q.type === 'hall') hall = true; } }
-      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; if (o.rg) o.rg.visible = false; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1, o.q.type); for (let q = 0; q < 6; q++) fxAdd('dust', o.q.x + o.q.s * (0.2 + Math.random() * 0.6), 0.3, o.q.y + o.q.s * (0.2 + Math.random() * 0.6)); }
-      o.m.scale.y = hp <= 0 ? Math.max(0.12, 1 - (bt.t - o.dead) / 0.4) : 1; const hit = hp > 0 && a.b[j] > c.b[j]; o.m.position.set(o.q.x + (hit ? Math.sin(bt.t * 70) * 0.03 : 0), 0, o.q.y + (hit ? Math.cos(bt.t * 63) * 0.03 : 0)); o.bar.visible = hp > 0 && f < 1 && counted; o.bar.scale.x = o.q.s * 0.9 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
+      if (hp <= 0 && o.dead === undefined) { o.dead = bt.t; if (o.rg) o.rg.visible = false; snd('collapse', o.q.x + o.q.s / 2, o.q.y + o.q.s / 2, o.q.type === 'wall' ? 0.4 : 1, o.q.type); try { collapseFx(o); } catch (e) { S.lastErr = e; } }
+      let dy = 0, shk = 0; if (o.dead !== undefined) { const ag = bt.t - o.dead, kk = Math.min(1, ag / 0.45), e = kk * kk; o.m.scale.y = Math.max(0.05, 1 - e * 0.95); dy = -e * 0.3; shk = (1 - kk) * 0.06 * Math.sin(bt.t * 90); if (ag >= 0.45 && !o.rub) { o.rub = true; o.m.visible = false; try { addRubble(o); } catch (e) { S.lastErr = e; } } } else o.m.scale.y = 1;
+      const hit = hp > 0 && a.b[j] > c.b[j]; o.m.position.set(o.q.x + shk + (hit ? Math.sin(bt.t * 70) * 0.03 : 0), dy, o.q.y + (hit ? Math.cos(bt.t * 63) * 0.03 : 0)); o.bar.visible = hp > 0 && f < 1 && counted; o.bar.scale.x = o.q.s * 0.9 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
     const pct = tot ? dead / tot : 0, stars = (pct >= 0.5 ? 1 : 0) + (hall ? 1 : 0) + (pct >= 1 ? 1 : 0);
     $('bvBtTime').textContent = '⏱ ' + fmtT(Math.max(0, cfg.BATTLE.maxSec - bt.t) * 1000); $('bvBtStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + Math.round(pct * 100) + '%';

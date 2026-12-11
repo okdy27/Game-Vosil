@@ -3,6 +3,7 @@
 import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid } from './base-config.js';
 
 const rng = (s) => () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hyp = (a, b) => Math.sqrt(a * a + b * b);
 export const npcById = (id) => NPC_BASES.find((n) => n.id === id) || null;
 export const COUNTED = (type) => type !== 'wall' && type !== 'trap';            // bangunan yang dihitung untuk persen kehancuran
 
@@ -16,7 +17,8 @@ export function edgePoint(x, z) {
 }
 export const sideToPts = (side) => { const m = MID(), hi = EDGE.hi; return [[[m, EDGE.lo], [hi, m], [m, hi], [EDGE.lo, m]][side & 3]]; };
 export const gridOfItems = (items) => { const h = (items || []).find((i) => i.type === 'hall'); return gridFor(h ? Math.max(1, h.lv) : 1); };
-export function simulate(army, target, deploy, seed) {
+export function simulate(army, target, deploy, seed, opts) {
+  const WF = !(opts && opts.noFrames);                                                       // noFrames: hanya hasil (server / pembukuan), tanpa rekaman animasi -> jauh lebih hemat CPU
   const npc = typeof target === 'string' ? npcById(target) : target; if (!npc) return null; const npcId = npc.id; useGrid(gridOfItems(npc.items));
   const R = rng(seed >>> 0), dt = BATTLE.dt;
   const B = npc.items.map((it, i) => { const L = levelOf(it.type, it.lv), S = BUILDINGS[it.type].size; return { i, type: it.type, lv: it.lv, x: it.x, y: it.y, s: S, cx: it.x + S / 2, cz: it.y + S / 2, hp: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), max: Math.round(L.hp * (it.type === 'trap' ? 1 : (npc.hpMul || 1))), alive: true, dps: (L.dps || 0) * (npc.dpsMul || 1), range: L.range || 0, dmg: L.dmg || 0, splash: L.splash || 0, stun: L.stun || 0, area: L.area || 2.0 }; });
@@ -30,42 +32,94 @@ export function simulate(army, target, deploy, seed) {
     U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
   });
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false; const stolen = { meat: 0, wood: 0, stone: 0 }, claimed = { meat: 0, wood: 0, stone: 0 };
-  const edgeDist = (u, b) => Math.max(0, Math.hypot(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
+  const edgeDist = (u, b) => Math.max(0, hyp(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
   const wallAt = (x, z) => B.find((b) => b.alive && b.type === 'wall' && x >= b.x && x < b.x + 1 && z >= b.y && z < b.y + 1);
-  const pick = (u) => {                                                                     // sasaran: bangunan terdekat; pagar yang menghalangi garis lurus ikut diserang
-    let best = null, bd = 1e9; for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = Math.hypot(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
-    if (!best) return -1; const dx = best.cx - u.x, dz = best.cz - u.z, len = Math.hypot(dx, dz), steps = Math.floor(len / 0.4);
-    for (let s = 1; s < steps; s++) { const px = u.x + dx * s / steps, pz = u.z + dz * s / steps; if (u.range > 3.5 && Math.hypot(px - u.x, pz - u.z) > 0) { /* pemanah jarak jauh menembak melewati pagar; penombak api (jangkauan 3) tertahan pagar */ break; } const w = wallAt(px, pz); if (w) return w.i; }
-    return best.i;
+  const DEF = B.filter((b) => b.type === 'tower' || b.type === 'fire' || b.type === 'trap');
+  const pick = (u) => {                                                                     // sasaran: bangunan (bukan pagar) terdekat; pagar ditangani oleh jalur gerak
+    let best = null, bd = 1e9; for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = hyp(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
+    return best ? best.i : -1;
   };
-  const snap = () => frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear();
+  // ---- jalur gerak: pagar memblokir SEMUA pasukan. Pasukan biasa boleh merobohkan pagar (biaya jalur tinggi = lebih suka lewat celah / pagar yang sudah roboh); pencuri tidak bisa merobohkan ----
+  const PAD = 2, NN = GRID.w + 2 * PAD, WALLC = 100, INF = 1e9;
+  const cellI = (cx, cz) => (cx >= -PAD && cx < GRID.w + PAD && cz >= -PAD && cz < GRID.h + PAD ? (cz + PAD) * NN + (cx + PAD) : -1);
+  const wallIdx = new Int16Array(NN * NN).fill(-1); for (const b of B) if (b.type === 'wall') { const c = cellI(Math.floor(b.x), Math.floor(b.y)); if (c >= 0) wallIdx[c] = b.i; }
+  const wallCell = (x, z) => { const c = cellI(Math.floor(x), Math.floor(z)); return c >= 0 && wallIdx[c] >= 0; };
+  let fcache = new Map(), wDirty = false, breach = -1;
+  const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const buildField = (srcs, breach) => {                                                   // jarak (Dijkstra) ke sumber; sel pagar = biaya tinggi (breach) atau tertutup
+    const f = new Float32Array(NN * NN).fill(INF), hk = [], hv = [];
+    const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const q = (i - 1) >> 1; if (hk[q] <= k) break; hk[i] = hk[q]; hv[i] = hv[q]; i = q; } hk[i] = k; hv[i] = v; };
+    const pop = () => { const rk = hk[0], rv = hv[0], lk = hk.pop(), lv = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hk[c + 1] < hk[c]) c++; if (hk[c] >= lk) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = lk; hv[i] = lv; } return [rk, rv]; };
+    for (const c of srcs) if (c >= 0) { f[c] = 0; push(0, c); }
+    while (hk.length) {
+      const [dk, c] = pop(); if (dk > f[c]) continue; const cx = (c % NN) - PAD, cz = ((c / NN) | 0) - PAD, wc = wallIdx[c] >= 0;
+      if (wc && !breach) continue;
+      for (const [dx, dz] of NB) {
+        const nx = cx + dx, nz = cz + dz, n = cellI(nx, nz); if (n < 0) continue;
+        if (dx && dz && (wallIdx[cellI(cx + dx, cz)] >= 0 || wallIdx[cellI(cx, cz + dz)] >= 0)) continue;       // tidak boleh memotong sudut pagar
+        const nd = dk + (dx && dz ? 14 : 10) + (wc ? WALLC : 0); if (nd < f[n]) { f[n] = nd; push(nd, n); }
+      }
+    }
+    return f;
+  };
+  const fieldOf = (key, mk, breach) => { const k = key + (breach ? 'b' : 'k'); let f = fcache.get(k); if (!f) { f = buildField(mk(), breach); fcache.set(k, f); } return f; };
+  const bldField = (b, breach) => fieldOf(b.i, () => { const o = []; for (let x = Math.floor(b.x); x < Math.ceil(b.x + b.s); x++) for (let z = Math.floor(b.y); z < Math.ceil(b.y + b.s); z++) o.push(cellI(x, z)); return o; }, breach);
+  const exitField = () => fieldOf('exit', () => { const o = []; for (let z = -PAD; z < GRID.h + PAD; z++) for (let x = -PAD; x < GRID.w + PAD; x++) if (x < 0 || z < 0 || x >= GRID.w || z >= GRID.h) o.push(cellI(x, z)); return o; }, false);
+  const stepTo = (f, x, z) => {                                                            // sel tetangga dengan jarak lebih kecil (null = buntu)
+    const cx = Math.floor(x), cz = Math.floor(z), c = cellI(cx, cz); if (c < 0 || f[c] >= INF) return null; let bd = f[c], bn = null;
+    for (const [dx, dz] of NB) { const n = cellI(cx + dx, cz + dz); if (n < 0) continue; if (dx && dz && (wallIdx[cellI(cx + dx, cz)] >= 0 || wallIdx[cellI(cx, cz + dz)] >= 0)) continue; if (f[n] < bd - 0.01) { bd = f[n]; bn = { x: cx + dx, z: cz + dz, n }; } }
+    return bn;
+  };
+  const clearLine = (x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.25)); for (let s = 1; s < st; s++) if (wallCell(x0 + dx * s / st, z0 + dz * s / st)) return false; return true; };
+  const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l), nx = u.x + dx / l * st, nz = u.z + dz / l * st; u.yaw = Math.atan2(dx, dz); if (wallCell(nx, nz)) return; u.x = nx; u.z = nz; };   // tidak pernah masuk sel pagar
+  const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear(); };
   snap();
   while (t < BATTLE.maxSec) {
     const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
+    if (alive.every((u) => u.steal && !u.flee && u.tgt < 0 && u.idle > 3)) break;                                    // tinggal pencuri yang terhalang pagar: tidak ada yang bisa dilakukan
+    if (wDirty && tick % 10 === 0) { fcache = new Map(); wDirty = false; }
     for (const u of alive) {
-      u.atk = false; if (u.stun > 0) { u.stun -= dt; continue; }
-      if (u.steal) {                                                                         // pencuri: sasaran = bangunan penghasil bahannya (cadangan: gudang, lalu apa saja); pagar dilompati
-        if (u.flee) { const dx = u.ex - u.x, dz = u.ez - u.z, l = Math.hypot(dx, dz); if (l < 0.35) { u.alive = false; u.esc = true; stolen[u.steal.res] += u.carry; continue; } const st = u.speed * 1.15 * dt; u.x += dx / l * Math.min(st, l); u.z += dz / l * Math.min(st, l); u.yaw = Math.atan2(dx, dz); continue; }
-        let bt2 = null, bd2 = 1e9; for (const pass of [u.steal.res, 'store', '*']) { for (const q of B) { if (!q.alive || (pass === '*' ? !COUNTED(q.type) : q.type !== pass)) continue; const dd = Math.hypot(q.cx - u.x, q.cz - u.z); if (dd < bd2) { bd2 = dd; bt2 = q; } } if (bt2) break; }
-        if (!bt2) continue; u.tgt = bt2.i; const d2 = edgeDist(u, bt2);
+      u.atk = false; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
+      if (u.steal) {                                                                         // pencuri: sasaran = bangunan penghasil bahannya (cadangan: gudang, lalu apa saja); TIDAK bisa menembus pagar
+        u.re -= dt;
+        if (u.flee) { if (hyp(u.ex - u.x, u.ez - u.z) < 0.35) { u.alive = false; u.esc = true; stolen[u.steal.res] += u.carry; continue; } if (!u.out && (u.x < 0 || u.z < 0 || u.x >= GRID.w || u.z >= GRID.h)) { u.out = true; const e = edgePoint(u.x, u.z); u.ex = e.x; u.ez = e.z; } if (u.out) { moveTo(u, u.ex, u.ez, u.speed * 1.15); continue; } const nx = stepTo(exitField(), u.x, u.z); if (nx) moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed * 1.15); else moveTo(u, u.ex, u.ez, u.speed * 1.15); continue; }
+        if (u.re <= 0 || u.tgt < 0 || !B[u.tgt].alive) {
+          u.re = 1; u.tgt = -1; const c0 = cellI(Math.floor(u.x), Math.floor(u.z));
+          for (const pass of [u.steal.res, 'store', '*']) { const cand = []; for (const q of B) { if (!q.alive || (pass === '*' ? !COUNTED(q.type) : q.type !== pass)) continue; cand.push([hyp(q.cx - u.x, q.cz - u.z), q]); } cand.sort((a, b) => a[0] - b[0]); let bq = null; for (const [, q] of cand) if (c0 >= 0 && bldField(q, false)[c0] < INF) { bq = q; break; } if (bq) { u.tgt = bq.i; break; } }
+        }
+        if (u.tgt < 0) {                                                                      // terhalang pagar: berdiri di barisan pemburu (atau pasukan lain) menunggu pagar dijebol
+          u.idle = (u.idle || 0) + dt; let ref = null, rd = 1e9; for (const o of U) { if (!o.alive || o.steal) continue; const dd = hyp(o.x - u.x, o.z - u.z) - (o.t === 'hunter' ? 5 : 0); if (dd < rd) { rd = dd; ref = o; } }
+          if (ref && hyp(ref.x - u.x, ref.z - u.z) > 0.7 + (u.id % 4) * 0.25) moveTo(u, ref.x, ref.z, u.speed);
+          continue;
+        }
+        u.idle = 0; const bt2 = B[u.tgt], d2 = edgeDist(u, bt2);
         if (d2 <= 0.7) { u.atk = true; u.yaw = Math.atan2(bt2.cx - u.x, bt2.cz - u.z); u.work += dt; if (u.work >= 1.5) { const avail = Math.max(0, Math.floor((npc.loot[u.steal.res] || 0) * 0.6) - claimed[u.steal.res]);   // total curian maks 60% simpanan sasaran
         u.carry = Math.min(u.steal.amt, avail); claimed[u.steal.res] += u.carry; const e = edgePoint(u.x, u.z); u.ex = e.x; u.ez = e.z; u.flee = true; u.tgt = -1; } }
-        else { const dx = bt2.cx - u.x, dz = bt2.cz - u.z, l = Math.hypot(dx, dz) || 1, st = Math.min(u.speed * dt, d2); u.x += dx / l * st; u.z += dz / l * st; u.yaw = Math.atan2(dx, dz); }
+        else if (clearLine(u.x, u.z, bt2.cx, bt2.cz)) moveTo(u, bt2.cx, bt2.cz, Math.min(u.speed, d2 / dt));
+        else { const nx = stepTo(bldField(bt2, false), u.x, u.z); if (nx) moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed); }
         continue;
       }
       u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
       if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
-        if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (Math.hypot(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
+        if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
-      else { const dx = b.cx - u.x, dz = b.cz - u.z, l = Math.hypot(dx, dz) || 1, st = Math.min(u.speed * dt, d); u.x += dx / l * st; u.z += dz / l * st; u.yaw = Math.atan2(dx, dz); }
+      else if (clearLine(u.x, u.z, b.cx, b.cz)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
+      else {                                                                               // pagar menghalangi: ikuti jalur (lewat celah / pagar roboh); bila harus, robohkan SATU pagar di depan lalu terus masuk
+        const nx = stepTo(bldField(b, true), u.x, u.z);
+        if (!nx) moveTo(u, b.cx, b.cz, u.speed);
+        else if (wallIdx[nx.n] >= 0) { let w = B[wallIdx[nx.n]]; if (breach < 0 || !B[breach].alive) breach = w.i; else if (breach !== w.i && clearLine(u.x, u.z, B[breach].cx, B[breach].cz)) { w = B[breach]; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } }   // semua pasukan memakai satu pagar yang sama sebagai celah masuk
+          w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; wDirty = true; shots.delete(w.i); } }
+        else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
+      }
     }
-    for (const b of B) {
+    for (const b of DEF) {
       if (!b.alive) continue;
-      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = Math.hypot(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (Math.hypot(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
-      else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < (b.range || 1.0)); if (hit.length) { b.alive = false; blasts.push(b.i); for (const u of U) if (u.alive && Math.hypot(u.x - b.cx, u.z - b.cz) < b.area) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
+      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = hyp(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (hyp(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
+      else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && hyp(u.x - b.cx, u.z - b.cz) < (b.range || 1.0)); if (hit.length) { b.alive = false; blasts.push(b.i); for (const u of U) if (u.alive && hyp(u.x - b.cx, u.z - b.cz) < b.area) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
     }
+    if (tick % 5 === 0) for (const w of B) if (w.type === 'wall' && !w.alive) { const c = cellI(Math.floor(w.x), Math.floor(w.y)); if (c >= 0 && wallIdx[c] >= 0) { wallIdx[c] = -1; wDirty = true; } }   // pagar yang roboh karena percikan api
     t += dt; tick++; if (tick % BATTLE.frameEvery === 0) snap();
   }
   snap();

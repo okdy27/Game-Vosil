@@ -91,3 +91,10 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - 2026-12-09b: bug serangan ke-2 macet: `S.q` dipakai ganda (antrean aksi & level kualitas) -> setelah penurun kualitas otomatis, antrean jadi string dan dispatch gagal. Level kualitas dipindah ke `S.ql`.
 - 2026-12-09c: rebuild() dilewati bila bangunan/pasukan tak berubah (hemat CPU, memori); geometri/material efek perang dibuang setelah perang; anak panah menara hanya digambar ke musuh yang tampak hidup & dalam jangkauan; HP pencuri 40 -> 150.
 - Usulan (belum dikerjakan): level pasukan mengikuti level Kamp (+HP/serangan per level) agar tidak rapuh melawan TH tinggi.
+- 2026-12-09d: musik perang: file diganti (48 kHz, -6 dB agar tidak menekan kompresor/limiter master -> kresek); AudioContext latencyHint 'playback'.
+- 2026-12-09e: suara panah diredam (maks 2 serentak, makin banyak pemanah makin samar); pasukan gugur memakai hunter_die.ogg (fallback sintesis).
+- 2026-12-10a: file suara Base buatan pengguna: bv_<siapa>_<kejadian>.ogg (lihat daftar di balasan); fallback sintesis.
+- 2026-12-10b: bv_rex/raptor/fire attack diputar sesekali (jeda 2-3 dtk); suara pasukan dikecilkan di bawah musik perang.
+- 2026-12-10c: bv_thief_attack satu suara saja (jeda ~4 dtk, tidak menumpuk walau banyak pencuri).
+- 2026-12-11a: Pengumpul Daging & Tambang Batu 1x1; batas bangunan diperlambat (fokus naik level); menara maks 4 sampai TH9 (TH5=4); membeli bangunan tambahan (pengumpul/menara) = 3 bahan, sangat mahal, naik tiap tambahan (buyCost, item.pc untuk refund).
+- Pertempuran: pagar memblokir semua pasukan (jalur Dijkstra); pasukan merobohkan satu pagar bersama lalu lewat; pencuri tak bisa menembus pagar & menunggu di barisan pemburu; maks 3 menit; tombol Lewati dihapus.

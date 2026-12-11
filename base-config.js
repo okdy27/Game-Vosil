@@ -17,8 +17,8 @@ export const HALL_MAX = 40;
 const ext = (a, step, every) => { const o = a.slice(); for (let l = a.length; l < HALL_MAX; l++) o.push(a[a.length - 1] + Math.round(((l - a.length + 1) / every)) * step); return o; };   // TH11..20: naik pelan
 export const LIMITS = {
   hall: ext([1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 0, 1),
-  meat: ext([2, 3, 4, 4, 5, 5, 6, 6, 7, 7], 1, 3), wood: ext([2, 3, 4, 4, 5, 5, 6, 6, 7, 7], 1, 3), stone: ext([0, 2, 3, 4, 4, 5, 5, 6, 6, 7], 1, 3),
-  store: ext([1, 2, 3, 3, 4, 4, 5, 5, 6, 6], 1, 6), fire: ext([0, 0, 1, 1, 2, 2, 2, 3, 3, 3], 1, 6), tower: ext([1, 2, 4, 5, 6, 6, 7, 7, 8, 8], 1, 6), wall: ext([10, 25, 50, 60, 70, 80, 90, 100, 110, 120], 3, 1), camp: ext([1, 1, 2, 2, 3, 3, 4, 4, 5, 5], 1, 6), trap: ext([0, 2, 4, 5, 6, 7, 8, 9, 10, 10], 1, 6),
+  meat: ext([2, 2, 3, 3, 3, 4, 4, 4, 5, 5], 1, 6), wood: ext([2, 2, 3, 3, 3, 4, 4, 4, 5, 5], 1, 6), stone: ext([0, 1, 2, 2, 3, 3, 3, 4, 4, 4], 1, 6),
+  store: ext([1, 2, 2, 3, 3, 3, 4, 4, 4, 5], 1, 8), fire: ext([0, 0, 1, 1, 1, 2, 2, 2, 2, 3], 1, 8), tower: ext([1, 2, 3, 3, 4, 4, 4, 4, 4, 5], 1, 8), wall: ext([10, 25, 50, 60, 70, 80, 90, 100, 110, 120], 3, 1), camp: ext([1, 1, 2, 2, 3, 3, 4, 4, 5, 5], 1, 6), trap: ext([0, 2, 4, 5, 6, 7, 8, 9, 10, 10], 1, 6),
 };
 
 // cost = bahan untuk naik KE level itu, time = detik pembangunan/upgrade, hp = nyawa bangunan.
@@ -37,7 +37,7 @@ function hallLevels() {
 }
 export const BUILDINGS = {
   hall: { name: 'Pondok Utama', size: 4, kind: 'core', lv: hallLevels() },
-  meat: { name: 'Pengumpul Daging', size: 2, kind: 'prod', res: 'meat', lv: [
+  meat: { name: 'Pengumpul Daging', size: 1, kind: 'prod', res: 'meat', lv: [
     { cost: { wood: 80 }, time: 20, hp: 200, need: 1, rate: 80, buf: 800 },
     { cost: { wood: 250 }, time: 300, hp: 280, need: 1, rate: 120, buf: 1200 },
     { cost: { wood: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 175, buf: 1800 },
@@ -47,7 +47,7 @@ export const BUILDINGS = {
     { cost: { meat: 250 }, time: 300, hp: 280, need: 1, rate: 120, buf: 1200 },
     { cost: { meat: 700, stone: 150 }, time: 1800, hp: 380, need: 2, rate: 175, buf: 1800 },
   ] },
-  stone: { name: 'Tambang Batu', size: 2, kind: 'prod', res: 'stone', lv: [
+  stone: { name: 'Tambang Batu', size: 1, kind: 'prod', res: 'stone', lv: [
     { cost: { wood: 300, meat: 200 }, time: 900, hp: 260, need: 2, rate: 32, buf: 400 },
     { cost: { wood: 700, meat: 500 }, time: 3600, hp: 360, need: 2, rate: 54, buf: 700 },
     { cost: { wood: 1500, meat: 1100 }, time: 10800, hp: 480, need: 3, rate: 81, buf: 1000 },
@@ -98,6 +98,14 @@ grow('fire', 10, (p) => ({ dps: Math.round(p.dps * 1.06 * 10) / 10, range: Math.
 grow('wall', 10, (p) => ({ hp: Math.round(p.hp * 1.1) }));
 grow('trap', 10, (p) => ({ dmg: Math.round(p.dmg * 1.2), stun: Math.round((p.stun + 0.1) * 10) / 10, range: Math.round((p.range + 0.02) * 100) / 100, area: Math.round((p.area + 0.1) * 100) / 100 }));
 
+// Harga MEMBELI bangunan baru (level 1). Beberapa pertama murah (agar pemain baru bisa mulai); selebihnya SANGAT MAHAL & memakai ketiga bahan, naik tiap tambahan.
+// Cara utama berkembang = menaikkan level bangunan, bukan menambah jumlah. Dibatasi 60% kapasitas simpanan Pondok agar tetap mungkin dibeli.
+export const PREMIUM = { meat: { free: 2, ref: 800 }, wood: { free: 2, ref: 800 }, stone: { free: 1, ref: 800 }, tower: { free: 1, ref: 1500 } };
+export function buyCost(type, owned, hLv) {
+  const L = BUILDINGS[type].lv[0], P = PREMIUM[type]; if (!P || owned < P.free) return L.cost;
+  const cap = BUILDINGS.hall.lv[Math.min(Math.max(1, hLv), HALL_MAX) - 1].cap, v = Math.round(Math.min(P.ref * Math.pow(1.7, owned - P.free), cap * 0.6) / 5) * 5;
+  return { meat: v, wood: v, stone: Math.round(v * 0.4 / 5) * 5 };
+}
 export const maxLevel = (type) => BUILDINGS[type].lv.length;
 export const levelOf = (type, lv) => BUILDINGS[type].lv[lv - 1] || null;
 export const limitFor = (type, hallLv) => (LIMITS[type] || [0])[Math.min(hallLv, HALL_MAX) - 1] || 0;
@@ -144,7 +152,7 @@ export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex', 'thiefm
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk
 
 // ---- Serang basis NPC (Fase 5) ----
-export const BATTLE = { maxSec: 90, dt: 0.1, frameEvery: 5, loot: 1, cooldownSec: 1200 };
+export const BATTLE = { maxSec: 180, dt: 0.1, frameEvery: 5, loot: 1, cooldownSec: 1200 };
 export const TROOP_SPEED = { raptor: 3.2, hunter: 2.4, flame: 2.3, trike: 2.0, rex: 2.1, thiefm: 3.6, thiefw: 3.6, thiefs: 3.6 };
 // pagar persegi mengelilingi area [x0..x1] x [y0..y1], dengan celah (gap) berupa daftar "x,y"
 const ring = (x0, y0, x1, y1, lv = 1, gap = []) => { const o = []; for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) o.push([x, y]); for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) o.push([x, y]); return o.filter(([x, y]) => !gap.includes(x + ',' + y)).map(([x, y]) => ({ type: 'wall', lv, x, y })); };

@@ -1,7 +1,7 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
 import { simulate, npcById } from './battle.js';
-import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLINE_CAP_H, limitFor, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
+import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLINE_CAP_H, limitFor, buyCost, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE } from './base-config.js';
 
 export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
@@ -94,10 +94,11 @@ function buildOne(b, type, x, y, r, t) {
   const hLv = hallLv(b), L = levelOf(type, 1);
   if (L.need > hLv) return { ok: false, error: 'bad_locked' };
   const why = whyNot(b.items, type, x, y, hLv); if (why) return { ok: false, error: 'bad_' + why };
-  if (!canAfford(b.res, L.cost)) return { ok: false, error: 'no_res' };
+  const cost = buyCost(type, b.items.filter((i) => i.type === type).length, hLv);
+  if (!canAfford(b.res, cost)) return { ok: false, error: 'no_res' };
   if (L.time > 0 && busy(b) >= builderCount(hLv)) return { ok: false, error: 'no_builder' };
-  pay(b.res, L.cost);
-  b.items.push({ id: b.seq++, type, lv: L.time > 0 ? 0 : 1, x, y, r: rot(r), up: L.time > 0 ? { to: 1, at: t + L.time * 1000 } : 0, col: t, buf: 0 });
+  pay(b.res, cost);
+  const ni = { id: b.seq++, type, lv: L.time > 0 ? 0 : 1, x, y, r: rot(r), up: L.time > 0 ? { to: 1, at: t + L.time * 1000 } : 0, col: t, buf: 0 }; if (cost !== L.cost) ni.pc = cost; b.items.push(ni);
   return { ok: true };
 }
 // pratinjau deretan: tiap petak berhasil/gagal (berurutan, bahan & tukang dihitung kumulatif). Tidak mengubah b.
@@ -136,7 +137,7 @@ export function apply(b, a, t) {
     case 'remove': {
       if (!it || it.type === 'hall') return { ok: false, error: 'bad_item' };
       if (it.type === 'camp' && it.lv > 0 && armyUsed(b) > armyCap(b) - levelOf('camp', it.lv).troops) return { ok: false, error: 'bad_army' };     // pasukan masih butuh Kamp ini
-      if (it.lv === 0 && it.up) { const c = levelOf(it.type, 1).cost; for (const k in c) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + c[k]); }     // batal membangun: bahan kembali penuh
+      if (it.lv === 0 && it.up) { const c = it.pc || levelOf(it.type, 1).cost; for (const k in c) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + c[k]); }     // batal membangun: bahan kembali penuh
       b.items.splice(idx, 1); return { ok: true };
     }
     case 'upgrade': {
@@ -180,7 +181,7 @@ export function apply(b, a, t) {
       if (!Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
       const use = useOf(b, a.use); if (!Object.keys(use).length) return { ok: false, error: 'no_army' };
       if (!b.nl) b.nl = {}; if ((b.nl[npc.id] || 0) > t) return { ok: false, error: 'cooldown' };
-      const sim = simulate(use, npc.id, dep, seed), r = sim.result;
+      const sim = simulate(use, npc.id, dep, seed, { noFrames: true }), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.nl[npc.id] = t + BATTLE.cooldownSec * 1000; b.last = { npc: npc.id, stars: r.stars, t };
       award(b, t, (r.stars || 0) * BASE_PTS.starNpc);
@@ -191,7 +192,7 @@ export function apply(b, a, t) {
       const sc = b.sc, seed = intOf(a.seed); if (!sc || !(sc.exp > t)) return { ok: false, error: 'no_scout' };
       if (!Array.isArray(a.pts) || a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
       const use = useOf(b, a.use); if (!Object.keys(use).length) return { ok: false, error: 'no_army' };
-      const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed), r = sim.result;
+      const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed, { noFrames: true }), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
       award(b, t, (r.stars || 0) * BASE_PTS.starPlayer);

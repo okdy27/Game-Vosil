@@ -148,6 +148,12 @@ export const TROOPS = {
   thiefw: { icon: '🦫', space: 1, cost: { meat: 25, wood: 15 }, time: 15, camp: 2, hp: 150, dmg: 3, range: 1, steal: { res: 'wood', amt: 120 } },
   thiefs: { icon: '🦡', space: 1, cost: { meat: 30, wood: 15, stone: 5 }, time: 18, camp: 2, hp: 150, dmg: 3, range: 1, steal: { res: 'stone', amt: 60 } },
 };
+// Level pasukan: dinaikkan di halaman khusus dengan bahan (tidak terkait level Kamp; Kamp hanya menambah SLOT pasukan). Lv 1..TROOP_MAXLV, tiap level +12% HP & serangan.
+export const TROOP_MAXLV = 10, TROOP_LV_STEP = 0.12;
+const TUP_BASE = { raptor: { meat: 120, wood: 40 }, hunter: { meat: 100, wood: 80 }, flame: { meat: 220, wood: 160, stone: 30 }, trike: { meat: 260, wood: 120, stone: 30 }, rex: { meat: 500, wood: 200, stone: 150 }, thiefm: { meat: 100, wood: 50 }, thiefw: { meat: 100, wood: 50 }, thiefs: { meat: 100, wood: 50, stone: 20 } };
+export const troopLv = (tl, k) => { const v = Math.floor(tl && tl[k]); return v >= 1 ? Math.min(TROOP_MAXLV, v) : 1; };
+export const troopMul = (lv) => 1 + TROOP_LV_STEP * (Math.max(1, Math.min(TROOP_MAXLV, lv | 0)) - 1);
+export const troopUpCost = (k, lv) => { const o = {}, B = TUP_BASE[k]; if (!B || lv >= TROOP_MAXLV) return null; for (const r in B) o[r] = Math.round(B[r] * Math.pow(lv, 1.4) / 5) * 5; return o; };
 export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex', 'thiefm', 'thiefw', 'thiefs'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk
 

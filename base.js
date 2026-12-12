@@ -498,7 +498,7 @@ const BaseView = (() => {
     prepFlags(); prepUi();
   }
   function prepGo() {
-    const bt = S.bt; if (!bt || !bt.prep || bt.visit) return; const pts = bt.pts.length ? bt.pts.slice() : battle.sideToPts(sideFacing()), id = bt.id, seed = Math.floor(Math.random() * 2147483647), use = armyUse(); if (!useCount(use)) { say('tr_none'); return; } const sim = battle.simulate(use, bt.npc, pts, seed);
+    const bt = S.bt; if (!bt || !bt.prep || bt.visit) return; const pts = bt.pts.length ? bt.pts.slice() : battle.sideToPts(sideFacing()), id = bt.id, seed = Math.floor(Math.random() * 2147483647), use = armyUse(); if (!useCount(use)) { say('tr_none'); return; } const sim = battle.simulate(use, bt.npc, pts, seed, { tl: S.b.tl });
     if (!sim || !dispatch(id === 'player' ? { a: 'attackP', pts, seed, use } : { a: 'attack', npc: id, pts, seed, use })) return;
     S.scene.remove(bt.g); disposeGroup(bt.g); S.bt = null; $('basePage').classList.remove('prep');
     try { enterBattle(sim); } catch (e) {                                     // gagal menampilkan pertempuran: jangan diam; beri tahu, pulihkan tampilan basis (serangan sudah tercatat)
@@ -568,7 +568,7 @@ const BaseView = (() => {
     bt.bld = fillScene(g, sim.buildings);
     bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6), ch: new T.BoxGeometry(0.2, 0.14, 0.2), rg: (() => { const rg = new T.RingGeometry(0.5, 0.66, 20); if (rg.rotateX) rg.rotateX(-Math.PI / 2); return rg; })(), ru: new T.BoxGeometry(1, 1, 1), rw: (() => { const g = new T.RingGeometry(0.86, 1, 40); if (g.rotateX) g.rotateX(-Math.PI / 2); return g; })(), gs: new T.BoxGeometry(0.05, 0.05, 1) }; bt.dbr = []; bt.rub = null;
     bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }), ru: new T.MeshLambertMaterial({ color: 0xffffff }), chA: new T.MeshLambertMaterial({ color: 0x9a948c }), chB: new T.MeshLambertMaterial({ color: 0x6d4c41 }), dustB: new T.MeshBasicMaterial({ color: 0xbcaaa4, transparent: true, opacity: 0.5, depthWrite: false }) };
-    sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
+    sim.units.forEach((u) => { const tp = mkTroop(u.t); tintTroop(tp.g, u.lv); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
     S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
   }
 
@@ -1306,11 +1306,34 @@ const BaseView = (() => {
       root.appendChild(row);
     });
     root.scrollTop = sl;
-    const f = S.pkFocus, F = cfg.TROOPS[f], info = $('pkInfo'); if (info) { info.textContent = ''; { const hd = clEl('div', 'pkNm'); hd.appendChild(icoEl(f, true)); hd.appendChild(clEl('span', '', ' ' + tr('tp_' + f))); info.appendChild(hd); } info.appendChild(clEl('div', 'pkSt', tr('tr_stats', { h: F.hp, d: F.steal ? '—' : F.dmg + (F.splash ? ' 💥' : ''), r: F.range, s: F.space }))); info.appendChild(clEl('b', '', tr('tr_how'))); info.appendChild(clEl('span', '', tr('ta_' + f, { a: F.steal ? F.steal.amt : '' }))); }
+    const f = S.pkFocus, F = cfg.TROOPS[f], info = $('pkInfo'); if (info) { info.textContent = ''; { const hd = clEl('div', 'pkNm'); hd.appendChild(icoEl(f, true)); hd.appendChild(clEl('span', '', ' ' + tr('tp_' + f))); info.appendChild(hd); } info.appendChild(clEl('div', 'pkSt', tr('tr_stats', { h: Math.round(F.hp * cfg.troopMul(cfg.troopLv(S.b.tl, f))), d: F.steal ? '—' : +(F.dmg * cfg.troopMul(cfg.troopLv(S.b.tl, f))).toFixed(1) + (F.splash ? ' 💥' : ''), r: F.range, s: F.space }))); info.appendChild(clEl('b', '', tr('tr_how'))); info.appendChild(clEl('span', '', tr('ta_' + f, { a: F.steal ? F.steal.amt : '' }))); }
     $('pkSum').textContent = tr('tr_sum', { n: useCount(cur), s: sp });
   }
   function openArmy(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = S.pgOpen = false; S.armyOpen = v !== false; placeSel(); ui(); }
   function trainTroop(type, n) { dispatch({ a: 'train', type, n }); }
+  // ---------- level pasukan (halaman khusus, memakai bahan; Kamp hanya menambah slot) ----------
+  const LV_COL = ['#90a4ae', '#26c6da', '#26c6da', '#ab47bc', '#ab47bc', '#ffca28', '#ffca28', '#ef5350', '#ef5350', '#fff59d'];
+  const lvCol = (lv) => LV_COL[Math.max(1, Math.min(10, lv)) - 1];
+  const LV_TINT = [0, 0x26c6da, 0x26c6da, 0xab47bc, 0xab47bc, 0xffca28, 0xffca28, 0xef5350, 0xef5350, 0xfff59d];
+  function tintTroop(g, lv) {                                              // perbedaan level hanya lewat sedikit perubahan warna (bahan digandakan agar tidak memengaruhi pasukan lain)
+    try { lv = Math.max(1, Math.min(10, lv | 0)); if (lv < 2 || !g || !g.traverse) return; const col = LV_TINT[lv - 1], amt = Math.min(0.55, 0.16 + 0.04 * (lv - 2)), seen = new Map();
+      g.traverse((m) => { if (!m.isMesh || !m.material || !m.material.color) return; let nm = seen.get(m.material); if (!nm) { nm = m.material.clone(); if (nm.color && nm.color.lerp) nm.color.lerp(new S.T.Color(col), amt); seen.set(m.material, nm); } m.material = nm; });
+    } catch (e) { /* warna saja: tidak boleh mengganggu perang */ }
+  }
+  function openTup(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = S.pgOpen = false; S.armyOpen = false; S.tupOpen = v !== false; placeSel(); ui(); }
+  function renderTup() {
+    const b = S.b, root = $('bvTupList'); if (!root) return; $('bvTupSub').textContent = tr('tup_sub');
+    if (!root.firstChild) cfg.TROOP_ORDER.forEach((k) => { const r = document.createElement('div'); r.className = 'tuRow'; r.dataset.k = k; r.innerHTML = '<i>' + icoHtml(k) + '</i><span class="nm"></span><span class="st"></span><span class="co"></span><button type="button"></button>'; r.querySelector('button').addEventListener('click', () => { const lv0 = cfg.troopLv(S.b.tl, k); if (dispatch({ a: 'tup', type: k })) say('tup_done', { t: tr('tp_' + k), l: lv0 + 1 }); }); root.appendChild(r); });
+    [...root.children].forEach((r) => {
+      const k = r.dataset.k, T = cfg.TROOPS[k], lv = cfg.troopLv(b.tl, k), max = lv >= cfg.TROOP_MAXLV, c = max ? null : cfg.troopUpCost(k, lv), m0 = cfg.troopMul(lv), m1 = cfg.troopMul(lv + 1);
+      r.style.setProperty('--lc', lvCol(lv)); r.classList.toggle('max', max);
+      { const nm = r.querySelector('.nm'); nm.textContent = tr('tp_' + k) + ' '; const em = document.createElement('em'); em.textContent = tr('tup_lv', { n: lv }) + '/' + cfg.TROOP_MAXLV; nm.appendChild(em); }
+      const hp0 = Math.round(T.hp * m0), hp1 = Math.round(T.hp * m1), d0 = +(T.dmg * m0).toFixed(1), d1 = +(T.dmg * m1).toFixed(1);
+      r.querySelector('.st').textContent = max ? tr('tup_hp', { a: hp0, b: hp0 }).replace('→' + hp0, ' ' + hp0) + (T.steal ? '' : '  ' + tr('tup_dm', { a: d0, b: d0 }).replace('→' + d0, ' ' + d0)) : tr('tup_hp', { a: hp0, b: hp1 }) + (T.steal ? '' : '  ' + tr('tup_dm', { a: d0, b: d1 }));
+      r.querySelector('.co').textContent = max ? tr('tup_max') : costStr(c);
+      const bt = r.querySelector('button'); bt.textContent = max ? '★' : tr('tup_up'); bt.disabled = max || !cfg.canAfford(b.res, c);
+    });
+  }
   function renderArmy() {
     const b = S.b, root = $('bvTroops'), cl = logic.campLv(b), used = logic.armyUsed(b), cap = logic.armyCap(b);
     $('bvArmyCap').textContent = tr('bv_army_cap', { a: used, b: cap });
@@ -1357,6 +1380,7 @@ const BaseView = (() => {
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
     const sh = (b.sh || 0) - now(); $('bvShield').classList.toggle('hidden', !(sh > 0)); if (sh > 0) $('bvShield').textContent = tr('bv_shield', { t: fmtT(sh) });
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
+    if (S.tupOpen && (held || it || S.bt || S.draft)) S.tupOpen = false; { const tp = $('bvTup'); if (tp) { tp.classList.toggle('hidden', !S.tupOpen); if (S.tupOpen) renderTup(); } }
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
     const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top'); $('bvAdvBtn').textContent = tr('adv_btn'); $('bvProfBtn').textContent = '👤 ' + tr('prof_btn');
@@ -1443,7 +1467,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvProfBtn', () => openProf(null)], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvTupBtn', () => openTup(true)], ['bvTupX', () => { S.tupOpen = false; S.armyOpen = true; ui(); }], ['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvProfBtn', () => openProf(null)], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
@@ -1454,6 +1478,7 @@ const BaseView = (() => {
     if (!S.on) return false;
     if (S.bt) { if (S.bt.prep) { exitBattle(true); return true; } return true; }          // saat perang berjalan, usapan tidak melakukan apa pun
     if (S.guideOpen) { openGuide(false); return true; }
+    if (S.tupOpen) { S.tupOpen = false; S.armyOpen = true; ui(); return true; }
     if (S.trOpen || S.warOpen || S.armyOpen || S.clOpen || S.plOpen || S.pgOpen) { S.trOpen = S.warOpen = S.armyOpen = S.clOpen = S.plOpen = S.pgOpen = false; ui(); return true; }
     if (S.held) { cancel(); return true; }
     const bk = $('bpBack'); if (bk && bk.click) { bk.click(); return true; } return false;

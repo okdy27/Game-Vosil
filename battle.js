@@ -1,6 +1,6 @@
 // Vosil Base - simulasi pertempuran (Fase 5). Fungsi MURNI & deterministik: klien (untuk animasi) dan server (hasil resmi) menjalankan kode yang sama.
 // Masukan: pasukan penyerang, id basis NPC, sisi masuk (0 utara, 1 timur, 2 selatan, 3 barat), seed. Keluaran: { result, frames }.
-import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid } from './base-config.js';
+import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid, troopLv, troopMul } from './base-config.js';
 
 const rng = (s) => () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
@@ -28,8 +28,8 @@ export function simulate(army, target, deploy, seed, opts) {
   const n = list.length, pts = (Array.isArray(deploy) ? deploy : sideToPts(deploy)).slice(0, 3).map((p) => edgePoint(p[0], p[1])); if (!pts.length) pts.push(edgePoint(MID(), EDGE.hi));
   const grp = pts.map(() => []); list.forEach((k, i) => grp[i % pts.length].push(i));
   list.forEach((k, i) => {
-    const T = TROOPS[k], pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(1.1, 20 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
-    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
+    const T = TROOPS[k], lv = troopLv(opts && opts.tl, k), mul = troopMul(lv), pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(1.1, 20 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
+    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: Math.round(T.hp * mul), max: Math.round(T.hp * mul), lv, dps: T.dmg * mul, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0, g: pi });
   });
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false; const stolen = { meat: 0, wood: 0, stone: 0 }, claimed = { meat: 0, wood: 0, stone: 0 };
   const edgeDist = (u, b) => Math.max(0, hyp(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
@@ -49,7 +49,7 @@ export function simulate(army, target, deploy, seed, opts) {
   const cellI = (cx, cz) => (cx >= -PAD && cx < GRID.w + PAD && cz >= -PAD && cz < GRID.h + PAD ? (cz + PAD) * NN + (cx + PAD) : -1);
   const wallIdx = new Int16Array(NN * NN).fill(-1); for (const b of B) if (b.type === 'wall') { const c = cellI(Math.floor(b.x), Math.floor(b.y)); if (c >= 0) wallIdx[c] = b.i; }
   const wallCell = (x, z) => { const c = cellI(Math.floor(x), Math.floor(z)); return c >= 0 && wallIdx[c] >= 0; };
-  let fcache = new Map(), wDirty = false, breach = -1;
+  let fcache = new Map(), wDirty = false; const breachG = {};
   const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const buildField = (srcs, breach) => {                                                   // jarak (Dijkstra) ke sumber; sel pagar = biaya tinggi (breach) atau tertutup
     const f = new Float32Array(NN * NN).fill(INF), hk = [], hv = [];
@@ -122,17 +122,18 @@ export function simulate(army, target, deploy, seed, opts) {
       let anc = null; if (ranged && lead) { anc = anchorOf(u); if (anc && anc.tgt >= 0 && B[anc.tgt] && B[anc.tgt].alive) setTgt(u, anc.tgt); }          // penembak menyerang sasaran yang sama dengan pembuka jalan di dekatnya
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
-      if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
+      if (d <= reach && ranged && lead && anc && !hold(u, b, anc)) { const da = hyp(anc.x - u.x, anc.z - u.z); if (da > 1.2) moveTo(u, anc.x, anc.z, u.speed * 0.8); }        // pemburu/penembak api tidak boleh di depan pembuka jalan: mundur dulu sampai dilindungi
+      else if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;
         if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
       else if (ranged && lead && hold(u, b, anc)) { /* penembak menunggu di belakang pembuka jalan */ }
       else if (clearLine(u.x, u.z, b.cx, b.cz)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
       else {                                                                               // pagar menghalangi: bila ADA jalan terbuka (celah / pagar yang sudah roboh) ikuti jalan itu, TIDAK memakan pagar lagi; bila benar-benar tertutup, robohkan satu pagar bersama
-        let nx = stepTo(bldField(b, false), u.x, u.z), viaWall = false; if (!nx) { nx = stepTo(bldField(b, true), u.x, u.z); viaWall = true; }
+        const nx = stepTo(bldField(b, true), u.x, u.z);                                    // jalur termurah: lewat celah bila dekat, atau langsung menjebol pagar terdekat bila memutar terlalu jauh
         if (!nx) moveTo(u, b.cx, b.cz, u.speed);
-        else if (viaWall && wallIdx[nx.n] >= 0) {
-          if (ranged && lead) continue;                                                    // pemburu / penombak api tidak merobohkan pagar selama ada pembuka jalan
-          let w = B[wallIdx[nx.n]]; if (breach < 0 || !B[breach].alive) breach = w.i; else if (breach !== w.i && clearLine(u.x, u.z, B[breach].cx, B[breach].cz)) { w = B[breach]; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } }   // semua pasukan memakai satu pagar yang sama sebagai celah masuk
+        else if (wallIdx[nx.n] >= 0) {
+          if (ranged && lead) { const an = anchorOf(u); if (an && hyp(an.x - u.x, an.z - u.z) > 1.5) moveTo(u, an.x, an.z, u.speed * 0.8); continue; }            // pemburu / penombak api tidak merobohkan pagar selama ada pembuka jalan
+          let w = B[wallIdx[nx.n]]; const bg = breachG[u.g]; if (bg && bg.alive && bg !== w && hyp(bg.cx - w.cx, bg.cz - w.cz) <= 3.2) { w = bg; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } } else if (!bg || !bg.alive) breachG[u.g] = w;     // satu titik masuk per rombongan
           w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; wDirty = true; shots.delete(w.i); }
         }
         else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
@@ -157,5 +158,5 @@ export function simulate(army, target, deploy, seed, opts) {
   const dead = B.filter((b) => COUNTED(b.type) && !b.alive).length, pct = total ? dead / total : 0, stars = (pct >= 0.5 ? 1 : 0) + (hallDown ? 1 : 0) + (pct >= 1 ? 1 : 0);
   const lost = {}; for (const u of U) if (!u.alive && !u.esc) lost[u.t] = (lost[u.t] || 0) + 1;
   const loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(npc.loot[k] || 0, Math.floor((npc.loot[k] || 0) * pct * BATTLE.loot) + stolen[k]);
-  return { result: { npc: npcId, stars, pct: +pct.toFixed(3), hall: hallDown, lost, loot, stolen, sec: +t.toFixed(1), n, pts: pts.map((p) => [+p.x.toFixed(2), +p.z.toFixed(2)]) }, frames, buildings: B.map((b) => ({ type: b.type, lv: b.lv, x: b.x, y: b.y, s: b.s, max: b.max })), units: U.map((u) => ({ id: u.id, t: u.t, max: u.max })) };
+  return { result: { npc: npcId, stars, pct: +pct.toFixed(3), hall: hallDown, lost, loot, stolen, sec: +t.toFixed(1), n, pts: pts.map((p) => [+p.x.toFixed(2), +p.z.toFixed(2)]) }, frames, buildings: B.map((b) => ({ type: b.type, lv: b.lv, x: b.x, y: b.y, s: b.s, max: b.max })), units: U.map((u) => ({ id: u.id, t: u.t, max: u.max, lv: u.lv })) };
 }

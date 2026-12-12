@@ -155,3 +155,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - battle.js: pasukan punya badan (radius rex 0,7 / trike 0,55 / raptor 0,36 / pemburu & api 0,28); yang tak muat saling dorong halus (tidak bertumpuk) dan mengantri; yang sedang menyerang bertahan. Kecepatan dihaluskan (anti gedek), histeresis pemburu/penembak api, jarak tipis dari pagar.
 - base.js: pemisah visual dihapus; posisi tampilan diikuti dengan penghalus (low-pass) dan arah hadap mengikuti arah jalan.
 - Catatan: hasil war rata-rata ~10% lebih lama (antrean); server ikut aturan baru lewat ../battle.js.
+
+## 2026-12-19a — Pembuka jalan melindungi penembak, jebol pagar langsung, level pasukan
+- battle.js: pemburu/penembak api tidak boleh lebih depan dari pembuka jalan (mundur bila terlalu maju, termasuk saat menyerang menara); jalur memakai biaya termurah: celah dekat dipakai, pagar rapat di sisi masuk langsung dijebol (satu titik masuk per rombongan titik serang) tanpa memutar jauh. Pasukan dengan level (opts.tl) memakai HP & serangan x(1+0,12*(lv-1)).
+- base-config.js: TROOP_MAXLV 10, troopLv/troopMul/troopUpCost. base-logic.js: aksi `tup`, `b.tl` (dinormalkan), serangan NPC/PvP server memakai level. Kamp hanya menambah SLOT pasukan (syarat level Kamp untuk membuka jenis pasukan tetap).
+- base.js + survival.html + lang.js: halaman "Level Pasukan" (tombol ⬆ Level di panel Pasukan), pasukan ber-level tampil dengan warna sedikit berbeda (Lv2-3 cyan, 4-5 ungu, 6-7 emas, 8-9 merah, 10 kuning pucat).

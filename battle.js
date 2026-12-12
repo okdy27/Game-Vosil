@@ -28,7 +28,7 @@ export function simulate(army, target, deploy, seed, opts) {
   const n = list.length, pts = (Array.isArray(deploy) ? deploy : sideToPts(deploy)).slice(0, 3).map((p) => edgePoint(p[0], p[1])); if (!pts.length) pts.push(edgePoint(MID(), EDGE.hi));
   const grp = pts.map(() => []); list.forEach((k, i) => grp[i % pts.length].push(i));
   list.forEach((k, i) => {
-    const T = TROOPS[k], pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(0.8, 8 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
+    const T = TROOPS[k], pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(1.1, 20 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
     U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: T.hp, max: T.hp, dps: T.dmg, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0 });
   });
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false; const stolen = { meat: 0, wood: 0, stone: 0 }, claimed = { meat: 0, wood: 0, stone: 0 };
@@ -79,9 +79,15 @@ export function simulate(army, target, deploy, seed, opts) {
   const anchorOf = (u) => { let a = null, bd = 1e9; for (const o of U) { if (!o.alive || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const dd = hyp(o.x - u.x, o.z - u.z); if (dd < bd) { bd = dd; a = o; } } return a; };
   const hold = (u, b, a) => {                                                                // pemburu/penombak api mengikuti pembuka jalan terdekat & tidak boleh melewatinya (jarak ke sasaran harus lebih besar)
     if (!a) return false; const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)), ca = cellI(Math.floor(a.x), Math.floor(a.z)); if (cu < 0 || ca < 0) return false;
-    return F[cu] <= F[ca] + 15;
+    const ok = F[cu] <= F[ca] + (u.hd ? 26 : 15); u.hd = ok; return ok;          // histeresis: tidak berganti diam/jalan setiap tick
   };
-  const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l), nx = u.x + dx / l * st, nz = u.z + dz / l * st; u.yaw = Math.atan2(dx, dz); if (!wallCell(nx, nz)) { u.x = nx; u.z = nz; } else if (!wallCell(nx, u.z)) u.x = nx; else if (!wallCell(u.x, nz)) u.z = nz; };   // menyusuri pagar bila terhalang   // tidak pernah masuk sel pagar
+  const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l); let vx = dx / l * st, vz = dz / l * st; if (u.pvx !== undefined && l > st * 2) { vx = u.pvx * 0.55 + vx * 0.45; vz = u.pvz * 0.55 + vz * 0.45; const vl = hyp(vx, vz); if (vl > 1e-6) { vx *= st / vl; vz *= st / vl; } } u.pvx = vx; u.pvz = vz; const nx = u.x + vx, nz = u.z + vz; u.yaw = Math.atan2(vx, vz);       // arah dihaluskan: tidak zig-zag / bergetar
+   if (!wallCell(nx, nz)) { u.x = nx; u.z = nz; } else if (!wallCell(nx, u.z)) u.x = nx; else if (!wallCell(u.x, nz)) u.z = nz; };   // menyusuri pagar bila terhalang   // tidak pernah masuk sel pagar
+  const sepL = [];
+  const SEPR = { rex: 0.7, trike: 0.55, raptor: 0.36, hunter: 0.28, flame: 0.28, thiefm: 0.28, thiefw: 0.28, thiefs: 0.28 };
+  const nearW = (x, z) => { const fx = x - Math.floor(x), fz = z - Math.floor(z); if (fx > 0.06 && fx < 0.94 && fz > 0.06 && fz < 0.94) return wallCell(x, z); return nearW2(x, z); };
+  const nearW2 = (x, z) => wallCell(x, z) || wallCell(x + 0.06, z) || wallCell(x - 0.06, z) || wallCell(x, z + 0.06) || wallCell(x, z - 0.06);                 // sisakan jarak tipis dari pagar agar badan tidak menempel/masuk
+  const nudge = (u, dx, dz) => { const nx = u.x + dx, nz = u.z + dz; if (!nearW(nx, nz)) { u.x = nx; u.z = nz; } else if (!nearW(nx, u.z)) u.x = nx; else if (!nearW(u.x, nz)) u.z = nz; };
   const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear(); };
   snap();
   while (t < BATTLE.maxSec) {
@@ -132,6 +138,13 @@ export function simulate(army, target, deploy, seed, opts) {
         else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
       }
     }
+    if (tick % 2 === 0) { /* tabrakan antar pasukan: tiap pasukan punya badan (radius); yang tidak muat TIDAK bertumpuk, melainkan saling dorong halus sehingga mengantri/berbaris. Yang sedang menyerang bertahan di tempat, yang masih berjalan mengalah. */
+      const S = sepL; S.length = 0; for (const u of U) if (u.alive && !u.esc) S.push(u); for (let i = 1; i < S.length; i++) { const v = S[i]; let j = i - 1; while (j >= 0 && S[j].x > v.x) { S[j + 1] = S[j]; j--; } S[j + 1] = v; }
+      for (let i = 0; i < S.length; i++) { const p = S[i], rp = SEPR[p.t] || 0.35;
+        for (let j = i + 1; j < S.length; j++) { const q = S[j]; if (q.x - p.x > 1.6) break;
+          const mn = rp + (SEPR[q.t] || 0.35); let dx = p.x - q.x, dz = p.z - q.z, d = hyp(dx, dz); if (d >= mn) continue; if (d < 0.02) { const a = (p.id * 2.399 + q.id * 1.7); dx = Math.cos(a); dz = Math.sin(a); d = 1; }
+          const ov = (mn - d) * 0.7, pa = p.atk || p.stun > 0, qa = q.atk || q.stun > 0; let wp = 0.5, wq = 0.5; if (pa && !qa) { wp = 0.05; wq = 0.95; } else if (qa && !pa) { wp = 0.95; wq = 0.05; } else if (pa && qa) { wp = 0.15; wq = 0.15; }
+          nudge(p, dx / d * ov * 2 * wp, dz / d * ov * 2 * wp); nudge(q, -dx / d * ov * 2 * wq, -dz / d * ov * 2 * wq); } } }
     for (const b of DEF) {
       if (!b.alive) continue;
       if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = hyp(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (hyp(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }

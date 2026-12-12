@@ -716,26 +716,16 @@ const BaseView = (() => {
     if (i !== bt.fi) { const fresh = bt.fi >= 0 && i - bt.fi <= 2 && !bt.done; bt.fi = i; if (fresh) { (a.s || []).forEach(([bi, uid, sx, sz]) => { const bo = bt.bld[bi], q = bo && bo.dead === undefined && a.b[bi] > 0 ? bo.q : null, u = bt.un[uid]; const ua2 = a.u[uid]; if (q && u && ua2 && (ua2[4] === 1 || (u.dying > 0 && u.dying < 0.3 + 1e-6)) && u.tp.g.visible) { const p = u.tp.g.position; if (Math.hypot(p.x - (q.x + q.s / 2), p.z - (q.y + q.s / 2)) > (rangeOf(q.type, q.lv) || 99) + 1.5) return; /* menara hanya menembak musuh yang tampak hidup & dalam jangkauan */ if (q.type === 'fire') { const R = cfg.levelOf('fire', q.lv).splash || 1.2, cx3 = q.x + q.s / 2, cz3 = q.y + q.s / 2; for (let k3 = 0; k3 < 3; k3++) fxAdd(k3 % 2 ? 'flame2' : 'flame', cx3, 3.0, cz3, { fx: cx3, fy: 3.0, fz: cz3, tx: p.x, ty: 0.7, tz: p.z, life: 0.3 + k3 * 0.08 }); for (let k3 = 0; k3 < 5; k3++) { const aa = Math.random() * 6.28, rr = Math.random() * R, ex = p.x + Math.cos(aa) * rr, ez = p.z + Math.sin(aa) * rr; fxAdd('fire', ex, 0.4, ez, { y0: 0.4 + Math.random() * 0.4 }); } snd('flame', p.x, p.z, 0.6, 'fire'); } else { arrow(q.x + q.s / 2, 2.3, q.y + q.s / 2, p.x, 0.7, p.z, 0.35); snd('arrow', q.x + q.s / 2, q.y + q.s / 2, 0.7, 'tower'); } } }); (a.x || []).forEach((bi) => { const q = bt.bld[bi] && bt.bld[bi].q; if (q) { fxAdd('blast', q.x + 0.5, 0.35, q.y + 0.5); snd('blast', q.x + 0.5, q.y + 0.5, 1, 'trap'); } }); } }
     fxUpdate(dt); dbrUpdate(dt);
     const cnt = {};
-    /* pemisah visual: pasukan sejenis yang menumpuk (mis. 5 T-Rex berjalan bersama) saling menggeser tampilannya supaya SEMUA terlihat. Hanya tampilan: hasil perang (simulasi) tidak berubah, biayanya kecil (model tiap pasukan memang sudah dibuat). */
-    { const SR = { rex: 0.95, trike: 0.75, raptor: 0.5, hunter: 0.35, flame: 0.35, thiefm: 0.3, thiefw: 0.3, thiefs: 0.3 }, vis = [];
-      bt.un.forEach((o, j) => { const ua = a.u[j], ub = c.u[j]; o.px = ua[1] + (ub[1] - ua[1]) * k; o.pz = ua[2] + (ub[2] - ua[2]) * k; if (o.ox === undefined) { o.ox = 0; o.oz = 0; } if ((ub[4] === 1 || (ua[4] === 1 && k < 0.5)) && ub[4] !== 2) vis.push(o); });
-      for (let i = 0; i < vis.length; i++) { const p = vis[i]; for (let m = i + 1; m < vis.length; m++) {
-        const q = vis[m], mn = (SR[p.u.t] || 0.4) + (SR[q.u.t] || 0.4); let dx = p.px + p.ox - q.px - q.ox, dz = p.pz + p.oz - q.pz - q.oz; if (dx > mn || dx < -mn || dz > mn || dz < -mn) continue;
-        let d = Math.hypot(dx, dz); if (d >= mn) continue; if (d < 0.02) { const an = (p.u.id * 2.399 + q.u.id * 1.7); dx = Math.cos(an); dz = Math.sin(an); d = 1; }
-        const f = (mn - d) * 0.5 * Math.min(1, dt * 9) / d; p.ox += dx * f; p.oz += dz * f; q.ox -= dx * f; q.oz -= dz * f; } }
-      const wset = new Set(); bt.bld.forEach((w) => { if (w.q.type === 'wall' && w.dead === undefined) wset.add(Math.floor(w.q.x) + ',' + Math.floor(w.q.y)); });
-      const isW = (x, z) => wset.size > 0 && wset.has(Math.floor(x) + ',' + Math.floor(z));
-      vis.forEach((o, vi) => {
-        const r = 1 - Math.min(1, dt * 0.6), l = Math.hypot(o.ox, o.oz), cap = o.atkNow ? 0.6 : 1.5; o.ox *= r; o.oz *= r; if (l > cap) { o.ox *= cap / l; o.oz *= cap / l; }       // yang sedang menyerang tetap menempel di bangunan
-        for (let it = 0; it < 4 && (isW(o.px + o.ox, o.pz + o.oz) || isW(o.px + o.ox * 0.5, o.pz + o.oz * 0.5)); it++) { o.ox *= 0.5; o.oz *= 0.5; }       // tidak boleh tampak menembus pagar/dinding: berbaris di sisinya
-      }); }
+    /* pemisahan/antrean pasukan kini dihitung di simulasi (battle.js), jadi tampilan cukup mengikuti posisi simulasi: halus & tidak bertumpuk */
     bt.un.forEach((o, j) => {
-      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k + (o.ox || 0), z = ua[2] + (ub[2] - ua[2]) * k + (o.oz || 0), alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6]; o.atkNow = !!atk;
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k , z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6]; o.atkNow = !!atk;
       if (ub[4] === 2) { g.visible = false; o.bar.visible = false; return; }                                // pencuri yang sudah kabur membawa bahan
       if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7, o.u.t); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
       g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
-      g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? ua[5] : lerpAng(o.yaw, ua[5], Math.min(1, dt * 10)); g.rotation.y = o.yaw; o.lx = x; o.lz = z; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
+      if (o.sx === undefined || Math.hypot(x - o.sx, z - o.sz) > 2) { o.sx = x; o.sz = z; o.vx = 0; o.vz = 0; } else { const ek = Math.min(1, dt * 12), px = o.sx, pz = o.sz; o.sx += (x - o.sx) * ek; o.sz += (z - o.sz) * ek; if (dt > 0) { o.vx = (o.vx || 0) * 0.8 + (o.sx - px) / dt * 0.2; o.vz = (o.vz || 0) * 0.8 + (o.sz - pz) / dt * 0.2; } }
+      const sp2 = Math.hypot(o.vx || 0, o.vz || 0), wy = atk || sp2 < 0.25 ? ua[5] : Math.atan2(o.vx, o.vz);
+      g.position.set(o.sx, 0, o.sz); o.yaw = o.yaw === undefined ? wy : lerpAng(o.yaw, wy, Math.min(1, dt * 7)); g.rotation.y = o.yaw; o.lx = o.sx; o.lz = o.sz; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
       if (o.tp.tip) { const fl = 1 + Math.sin(bt.t * 25 + o.sp * 9) * 0.25; o.tp.tip.scale.set(fl, 1 + (fl - 1) * 1.5, fl); }
       const v = o.tp.v; if (v) { const s = mv ? Math.sin(o.ph) * 0.7 : 0; v.legL.rotation.x = s; v.legR.rotation.x = -s; v.armL.rotation.x = -s * 0.8; v.armR.rotation.x = atk ? -1.2 + Math.sin(o.ph * 1.4) * 0.5 : s * 0.8; }
       else { o.tp.body.position.y = mv ? Math.abs(Math.sin(o.ph)) * 0.07 : 0; o.tp.body.rotation.x = atk ? 0.12 + Math.sin(o.ph * 1.6) * 0.1 : 0; o.tp.head.rotation.x = atk ? Math.sin(o.ph * 1.6) * 0.25 : 0; }

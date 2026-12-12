@@ -150,3 +150,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - battle.js (dipakai server & klien): penyerang jarak dekat punya BOBOT tempat (raptor 1, trike 1,5, rex 2); tiap bangunan muat `4*ukuran+2` bobot (bangunan 1 kotak = 6). Yang kelebihan memilih bangunan terdekat lain yang masih longgar; penembak/penombak api mengikuti pembuka jalan. Bila semua penuh -> terdekat (tetap menyerang). Hasil uji: rata-rata durasi & % hancur setara (55,2 vs 56,1 dtk; 69% vs 71%).
 - base.js: pemisah visual tidak lagi menembus pagar (offset dipotong bila menimpa sel pagar) sehingga pasukan berbaris di sisinya; pasukan yang sedang menyerang dibatasi offset 0,6 agar menempel di bangunan.
 - Catatan: server/app.js memakai ../battle.js -> hasil war server ikut aturan baru setelah deploy.
+
+## 2026-12-18a — Gerak pasukan halus & mengantri
+- battle.js: pasukan punya badan (radius rex 0,7 / trike 0,55 / raptor 0,36 / pemburu & api 0,28); yang tak muat saling dorong halus (tidak bertumpuk) dan mengantri; yang sedang menyerang bertahan. Kecepatan dihaluskan (anti gedek), histeresis pemburu/penembak api, jarak tipis dari pagar.
+- base.js: pemisah visual dihapus; posisi tampilan diikuti dengan penghalus (low-pass) dan arah hadap mengikuti arah jalan.
+- Catatan: hasil war rata-rata ~10% lebih lama (antrean); server ikut aturan baru lewat ../battle.js.

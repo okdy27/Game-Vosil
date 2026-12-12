@@ -55,7 +55,7 @@ const Arena = (() => {
     else if (m.t === 'f') { if (st.onFix) st.onFix(m.x, m.z); }
     else if (m.t === 'd') { st.ds = m.seq || 0; if (st.onDamaged) st.onDamaged(m); }          // aku terkena serangan (server yang memutuskan)
     else if (m.t === 'h') { if (st.onHit) st.onHit(m); }                                       // seranganku mengenai lawan
-    else if (m.t === 'k') { const r = st.remotes.get(m.id); if (r && m.id !== st.id) st.remotes.delete(m.id); if (st.onKill) st.onKill(m); }
+    else if (m.t === 'k') { const r = st.remotes.get(m.id); if (r && r.npc) m.ch = r.char; if (r && m.id !== st.id) st.remotes.delete(m.id); if (st.onKill) st.onKill(m); }
     else if (m.t === 'S') { if (st.onSkill) st.onSkill(m); }                                    // lawan mulai skill: tanda bahaya di tanah
     else if (m.t === 'g') { st.gold = m.g | 0; st.items = Array.isArray(m.it) ? m.it : []; if (st.onGold) st.onGold(st.gold, st.items, m.err || ''); }
     else if (m.t === 'o') { const now = performance.now(); st.ov = new Map((m.p || []).map((q) => [q[0], { x: q[1], z: q[2], at: now }])); }

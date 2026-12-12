@@ -2169,7 +2169,7 @@
 
   // ---------- Arena online (TAHAP UJI 1): pemain lain terlihat; belum ada serangan & poin ----------
   let arenaOn = false;
-  const addC = (n) => { if (!arenaOn) save.coins += n; };              // di arena uji koin tidak masuk dompet/poin
+  const addC = (n) => { save.coins += n; };                            // koin (=> poin) dihitung SAMA di solo & arena
   const remoteViews = new Map();
   // tampilan NPC server: dasar model dari PTYPES, ukuran & warna disesuaikan
   const NPC_LOOK = {
@@ -2336,11 +2336,16 @@
     const el = $('combo');
     if (el && comboN >= 2) { el.textContent = t('combo_n', { n: comboN }); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   }
+  const ARENA_KILL = { raptor: [6, 'raptor'], deino: [5, 'velo'], nvelo: [5, 'velo'], ncarno: [18, 'carno'], allo: [30, 'rex'], nspino: [36, 'spino'], spinoa: [36, 'spino'], nvosil: [8], nhunter: [8], nmammoth: [24], nlion: [10], argen: [20] };   // [koin dasar, trofi]; sepadan tabel reward solo
   function pvpKill(m) {
     if (!arenaOn) return;
     const me = Arena.st.id;
     if (m.id === me) die(t('ar_killed', { n: m.bn }));
-    else if (m.by === me) { toast(t('ar_you_kill', { n: m.nm }), 3); celebrateKill(player.x, (player.gy || 0) + player.y, player.z, 0); }
+    else if (m.by === me) {
+      toast(t('ar_you_kill', { n: m.nm }), 3); celebrateKill(player.x, (player.gy || 0) + player.y, player.z, 0);
+      const rk = ARENA_KILL[m.ch];                                        // hadiah bunuh NPC arena = rumus yang sama dengan solo (koin x KILL_REWARD_MUL + trofi untuk ditukar jadi poin)
+      if (rk) { const rw = Math.ceil(rk[0] * KILL_REWARD_MUL); kills++; if (rw) { runCoins += rw; addC(rw); showDmg(player.x, (player.gy || 0) + player.y + 2.6, player.z, '+' + rw + ' 🪙', 'gain', 1.1); } if (rk[1]) save.tro[rk[1]] = (save.tro[rk[1]] || 0) + 1; save.kv[m.ch] = (save.kv[m.ch] || 0) + 1; if (rw && kills % 6 === 0) { runCoins += rw; addC(rw); } writeSave(); }
+    }
     else toast(t('ar_kill', { a: m.bn, b: m.nm }), 2.6);
   }
   function pvpRoar(id) {                                                            // cincin raungan pemain lain
@@ -3806,7 +3811,7 @@
     if (combo.n % 5 === 0) {
       starBurst(player.x, (player.gy || 0) + player.y + 1.6 * scaleNow / 1.1, player.z, 12, 'gain'); shake = Math.max(shake, 0.3);
       try { GameAudio.sfx.record(); } catch (e) { /* abaikan */ }
-      if (!arenaOn) { runCoins += 3; addC(3); }
+      runCoins += 3; addC(3);
     }
   }
   function starBurst(x, y, z, n, cls) {
@@ -5284,7 +5289,7 @@
     gainXp(xp);
     showDmg(p.x + 0.6, heightAt(p.x, p.z) + 1.6 * p.def.scale, p.z, '+' + xp + ' XP', 'xp', 1);
     ringWave(p.x, p.z, 0.6, 4.5, 0.6, 1, 0.8, 0.3); hitStop = Math.max(hitStop, 0.1); shake = Math.max(shake, 0.35);
-    if (!arenaOn && rw && kills > 0 && kills % 6 === 0) { runCoins += rw; addC(rw); showDmg(p.x, heightAt(p.x, p.z) + 3 * p.def.scale, p.z, t('lucky', { n: rw }), 'gain', 1.3); starBurst(p.x, heightAt(p.x, p.z) + 1.8, p.z, 16, 'gain'); }
+    if (rw && kills > 0 && kills % 6 === 0) { runCoins += rw; addC(rw); showDmg(p.x, heightAt(p.x, p.z) + 3 * p.def.scale, p.z, t('lucky', { n: rw }), 'gain', 1.3); starBurst(p.x, heightAt(p.x, p.z) + 1.8, p.z, 16, 'gain'); }
     GameAudio.sfx.smash();
     GameAudio.sfx.eat();
     toast((p.def.reward ? t('meat_coins', { n: p.def.reward }) : '') + t('meat', { n: p.def.food }), 2.2);
@@ -5840,7 +5845,10 @@
 
       if (p.state === 'wander') {
         p.wanderT -= dt;
-        if (p.wanderT <= 0) { p.wanderT = rand(2, 5); p.wdir = Math.random() < 0.3 ? null : Math.random() * Math.PI * 2; }
+        if (p.wanderT <= 0) {                           // sama seperti NPC arena: berjalan santai - berhenti merumput - berjalan lagi (belok kecil, bukan acak liar)
+          if (p.wst === 'walk' && Math.random() < 0.6) { p.wst = 'graze'; p.wanderT = rand(2.5, 6); p.wdir = null; }
+          else { p.wst = 'walk'; p.wanderT = rand(4, 9); p.wyaw = (p.wyaw === undefined ? Math.random() * Math.PI * 2 : p.wyaw) + (Math.random() - 0.5) * 1.8; p.wdir = p.wyaw; }
+        }
         if (p.wdir !== null) {
           const hx = Math.cos(p.wdir), hz = Math.sin(p.wdir);
           p.x += hx * def.wander * dt; p.z += hz * def.wander * dt;
@@ -5870,19 +5878,32 @@
         if (d > def.fleeDist * 1.9) p.state = 'wander';
       } else if (p.state === 'chase') {
         chased = true;
-        let hx = dx / d, hz = dz / d;
-        if (def.pack && d > 5) {                           // berburu berpasangan: mengepung dari dua sisi
-          const f = p.flank * 0.55, cf = Math.cos(f), sf = Math.sin(f);
-          const rx = hx * cf - hz * sf, rz = hx * sf + hz * cf;
-          hx = rx; hz = rz;
+        const ux = dx / d, uz = dz / d, far = def.reach * 2.4;
+        if (!p.fm) { p.fm = 'press'; p.ft = rand(2.4, 3.4); p.fdir = Math.random() < 0.5 ? 1 : -1; }
+        p.ft -= dt; let hx = ux, hz = uz, mv = 0;
+        // gaya bertarung SAMA seperti NPC arena: maju - serang - mundur selangkah - mengitari - maju lagi (bukan sekadar mengejar lalu diam)
+        if (d > far) {
+          p.fm = 'press'; if (p.ft < 0.6) p.ft = rand(1.4, 2.4);
+          if (def.pack && d > 5) {                           // berburu berpasangan: mengepung dari sisi berbeda
+            const f = p.flank * 0.55, cf = Math.cos(f), sf = Math.sin(f);
+            hx = ux * cf - uz * sf; hz = ux * sf + uz * cf;
+          }
+          mv = chaseSpeed(p);
+        } else if (p.fm === 'press') {
+          if (d > def.reach * 0.75) mv = chaseSpeed(p);
+          if (p.ft <= 0) { p.fm = 'strafe'; p.ft = rand(0.8, 1.7); p.fdir = Math.random() < 0.5 ? 1 : -1; }
+        } else if (p.fm === 'back') {
+          hx = -ux; hz = -uz; mv = chaseSpeed(p) * 0.7;
+          if (p.ft <= 0) { p.fm = 'strafe'; p.ft = rand(0.8, 1.7); p.fdir = Math.random() < 0.5 ? 1 : -1; }
+        } else {
+          const hold = def.reach * 1.5, rad = d > hold + 0.8 ? 0.55 : d < hold - 0.8 ? -0.45 : 0;
+          hx = -uz * p.fdir + ux * rad; hz = ux * p.fdir + uz * rad; const m = Math.hypot(hx, hz) || 1; hx /= m; hz /= m; mv = chaseSpeed(p) * 0.6;
+          if (p.ft <= 0) { p.fm = 'press'; p.ft = rand(2.4, 3.4); }
         }
-        if (d > def.reach * 0.75) {
-          sp = chaseSpeed(p);
-          p.x += hx * sp * dt; p.z += hz * sp * dt;
-        }
-        p.yaw = lerpAngle(p.yaw, faceYaw(dx / d, dz / d), Math.min(1, dt * 10));
+        if (mv > 0) { sp = mv; p.x += hx * mv * dt; p.z += hz * mv * dt; }
+        p.yaw = lerpAngle(p.yaw, faceYaw(ux, uz), Math.min(1, dt * 10));
         if (d > detect * 1.9) p.state = 'wander';
-        else if (p.cd <= 0 && d < triggerDist(def) && (def.atk !== 'charge' || d > 3.5)) {
+        else if (p.cd <= 0 && d < triggerDist(def) && (def.atk !== 'charge' || d > 3.5) && p.fm !== 'back') {
           p.state = 'windup';
           p.t0 = p.t = (def.windup || 0.4) * (p.enraged ? 0.8 : 1) * (day >= 3 ? 0.92 : 1);
           p.locked = false;
@@ -5926,7 +5947,7 @@
       } else {                                             // recover
         chased = true;
         p.t -= dt;
-        if (p.t <= 0) p.state = 'chase';
+        if (p.t <= 0) { p.state = 'chase'; p.fm = 'back'; p.ft = rand(0.5, 0.9); }       // habis menyerang: mundur selangkah dulu (seperti NPC arena)
       }
 
       pushOut(p, 0.8 * def.scale);
@@ -6529,7 +6550,7 @@
       if (Math.random() < dt * 12) emit(FX.small, bf.x, y, bf.z, (Math.random() - 0.5) * 0.5, -0.2, (Math.random() - 0.5) * 0.5, 0.9, 1, 0.85, 0.3, 0, 0.5, false);
       if (Math.hypot(bf.x - player.x, bf.z - player.z) < 2.2 && Math.abs(y - ((player.gy || 0) + player.y + 1)) < 3) {
         bf.t = 0; bf.m.visible = false; const n = 6 + player.level * 2;
-        if (arenaOn) toast(t('bf_got0'), 2.4); else { runCoins += n; addC(n); toast(t('bf_got', { n }), 2.6); }
+        { runCoins += n; addC(n); toast(t('bf_got', { n }), 2.6); }
         starBurst(player.x, (player.gy || 0) + player.y + 1.6 * scaleNow / 1.1, player.z, 16, 'gain'); ringWave(player.x, player.z, 0.6, 5, 0.7, 1, 0.9, 0.3);
         try { GameAudio.sfx.power(); } catch (e) { /* abaikan */ }
       }

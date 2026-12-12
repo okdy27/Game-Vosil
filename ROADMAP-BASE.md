@@ -130,3 +130,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## 2026-12-14b — Raungan saat bangunan hancur + perbaikan foto Top
 - Efek runtuh ditambah gelombang cincin biru-putih (gaya skill Raungan Vosil, 2 lapis) + garis angin radial yang menghempas debu keluar. Pagar: gelombang kecil tanpa angin.
 - Perbaikan: foto di peringkat tidak muncul saat pertama dibuka karena img loading=lazy yang belum masuk DOM tidak pernah dimuat. Atribut dihapus.
+
+## 2026-12-15a — Survival: NPC solo = gaya NPC arena; poin arena = rumus solo
+- survival.js (solo): wander berjalan-merumput-berjalan; saat mengejar: maju → serang → mundur selangkah → mengitari → maju (sama seperti `duel` NPC server). Mekanik serang (windup/strike) tetap.
+- Poin arena = rumus solo: koin (pickup, zona, kupu-kupu, combo, lucky kill) kini masuk di arena; bunuh NPC arena memberi koin = reward solo x KILL_REWARD_MUL + trofi (ARENA_KILL di survival.js). Ditukar jadi poin lewat Tas seperti solo. Batas harian server (EARN_CAP_DAY) tetap berlaku. Kill-switch tak berubah.
+- arena-client.js: pesan kill membawa `ch` (jenis NPC) untuk hadiah.

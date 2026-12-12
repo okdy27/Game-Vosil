@@ -35,10 +35,15 @@ export function simulate(army, target, deploy, seed, opts) {
   const edgeDist = (u, b) => Math.max(0, hyp(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
   const wallAt = (x, z) => B.find((b) => b.alive && b.type === 'wall' && x >= b.x && x < b.x + 1 && z >= b.y && z < b.y + 1);
   const DEF = B.filter((b) => b.type === 'tower' || b.type === 'fire' || b.type === 'trap');
-  const pick = (u) => {                                                                     // sasaran: bangunan (bukan pagar) terdekat; pagar ditangani oleh jalur gerak
-    let best = null, bd = 1e9; for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = hyp(b.cx - u.x, b.cz - u.z); if (d < bd) { bd = d; best = b; } }
-    return best ? best.i : -1;
+  // ---- tempat mengelilingi bangunan: bangunan kecil hanya muat beberapa penyerang jarak dekat (bobot: raptor 1, trike 1,5, rex 2). Yang kelebihan memilih bangunan lain terdekat yang masih punya tempat (penembak mengikuti pembuka jalan). ----
+  const SLOTW = { raptor: 1, trike: 1.5, rex: 2 }, slotCap = (b) => 4 * b.s + 2, occ = new Float32Array(B.length);
+  const wOf = (u) => SLOTW[u.t] || 0;
+  const pick = (u) => {                                                                     // sasaran: bangunan (bukan pagar) terdekat yang masih punya tempat; pagar ditangani oleh jalur gerak
+    const w = wOf(u); let best = null, bd = 1e9, any = null, ad = 1e9;
+    for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = hyp(b.cx - u.x, b.cz - u.z); if (d < ad) { ad = d; any = b; } if (w && occ[b.i] - (u.tgt === b.i ? w : 0) + w > slotCap(b)) continue; if (d < bd) { bd = d; best = b; } }
+    return (best || any) ? (best || any).i : -1;
   };
+  const setTgt = (u, i) => { if (u.tgt === i) return; const w = wOf(u); if (w) { if (u.tgt >= 0) occ[u.tgt] = Math.max(0, occ[u.tgt] - w); if (i >= 0) occ[i] += w; } u.tgt = i; };
   // ---- jalur gerak: pagar memblokir SEMUA pasukan. Pasukan biasa boleh merobohkan pagar (biaya jalur tinggi = lebih suka lewat celah / pagar yang sudah roboh); pencuri tidak bisa merobohkan ----
   const PAD = 2, NN = GRID.w + 2 * PAD, WALLC = 100, INF = 1e9;
   const cellI = (cx, cz) => (cx >= -PAD && cx < GRID.w + PAD && cz >= -PAD && cz < GRID.h + PAD ? (cz + PAD) * NN + (cx + PAD) : -1);
@@ -84,6 +89,7 @@ export function simulate(army, target, deploy, seed, opts) {
     if (alive.every((u) => u.steal && !u.flee && u.tgt < 0 && u.idle > 3)) break;                                    // tinggal pencuri yang terhalang pagar: tidak ada yang bisa dilakukan
     if (wDirty && tick % 10 === 0) { fcache = new Map(); wDirty = false; }
     const lead = alive.some((u) => u.t === 'raptor' || u.t === 'trike' || u.t === 'rex');                      // masih ada pembuka jalan?
+    occ.fill(0); for (const u of alive) { const w = wOf(u); if (w && u.tgt >= 0) occ[u.tgt] += w; }       // isi tempat per bangunan dihitung ulang tiap tick (pasukan gugur membebaskan tempat)
     for (const u of alive) {
       u.atk = false; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
       if (u.steal) {                                                                         // pencuri: sasaran = bangunan penghasil bahannya (cadangan: gudang, lalu apa saja); TIDAK bisa menembus pagar
@@ -106,8 +112,8 @@ export function simulate(army, target, deploy, seed, opts) {
         continue;
       }
       const ranged = u.t === 'hunter' || u.t === 'flame';
-      u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { u.tgt = pick(u); u.re = 1; }
-      let anc = null; if (ranged && lead) { anc = anchorOf(u); if (anc && anc.tgt >= 0 && B[anc.tgt] && B[anc.tgt].alive) u.tgt = anc.tgt; }          // penembak menyerang sasaran yang sama dengan pembuka jalan di dekatnya
+      u.re -= dt; const cur = u.tgt >= 0 ? B[u.tgt] : null; if (!cur || !cur.alive || u.re <= 0) { setTgt(u, pick(u)); u.re = 1; }
+      let anc = null; if (ranged && lead) { anc = anchorOf(u); if (anc && anc.tgt >= 0 && B[anc.tgt] && B[anc.tgt].alive) setTgt(u, anc.tgt); }          // penembak menyerang sasaran yang sama dengan pembuka jalan di dekatnya
       const b = u.tgt >= 0 ? B[u.tgt] : null; if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : 0.6;
       if (d <= reach) { b.hp -= u.dps * dt; u.atk = true;

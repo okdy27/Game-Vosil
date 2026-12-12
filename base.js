@@ -723,9 +723,14 @@ const BaseView = (() => {
         const q = vis[m], mn = (SR[p.u.t] || 0.4) + (SR[q.u.t] || 0.4); let dx = p.px + p.ox - q.px - q.ox, dz = p.pz + p.oz - q.pz - q.oz; if (dx > mn || dx < -mn || dz > mn || dz < -mn) continue;
         let d = Math.hypot(dx, dz); if (d >= mn) continue; if (d < 0.02) { const an = (p.u.id * 2.399 + q.u.id * 1.7); dx = Math.cos(an); dz = Math.sin(an); d = 1; }
         const f = (mn - d) * 0.5 * Math.min(1, dt * 9) / d; p.ox += dx * f; p.oz += dz * f; q.ox -= dx * f; q.oz -= dz * f; } }
-      vis.forEach((o) => { const r = 1 - Math.min(1, dt * 0.6), l = Math.hypot(o.ox, o.oz); o.ox *= r; o.oz *= r; if (l > 1.5) { o.ox *= 1.5 / l; o.oz *= 1.5 / l; } }); }
+      const wset = new Set(); bt.bld.forEach((w) => { if (w.q.type === 'wall' && w.dead === undefined) wset.add(Math.floor(w.q.x) + ',' + Math.floor(w.q.y)); });
+      const isW = (x, z) => wset.size > 0 && wset.has(Math.floor(x) + ',' + Math.floor(z));
+      vis.forEach((o, vi) => {
+        const r = 1 - Math.min(1, dt * 0.6), l = Math.hypot(o.ox, o.oz), cap = o.atkNow ? 0.6 : 1.5; o.ox *= r; o.oz *= r; if (l > cap) { o.ox *= cap / l; o.oz *= cap / l; }       // yang sedang menyerang tetap menempel di bangunan
+        for (let it = 0; it < 4 && (isW(o.px + o.ox, o.pz + o.oz) || isW(o.px + o.ox * 0.5, o.pz + o.oz * 0.5)); it++) { o.ox *= 0.5; o.oz *= 0.5; }       // tidak boleh tampak menembus pagar/dinding: berbaris di sisinya
+      }); }
     bt.un.forEach((o, j) => {
-      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k + (o.ox || 0), z = ua[2] + (ub[2] - ua[2]) * k + (o.oz || 0), alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6];
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k + (o.ox || 0), z = ua[2] + (ub[2] - ua[2]) * k + (o.oz || 0), alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6]; o.atkNow = !!atk;
       if (ub[4] === 2) { g.visible = false; o.bar.visible = false; return; }                                // pencuri yang sudah kabur membawa bahan
       if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7, o.u.t); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }

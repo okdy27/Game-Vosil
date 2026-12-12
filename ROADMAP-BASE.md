@@ -145,3 +145,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## 2026-12-16a — Semua pasukan war terlihat
 - Penyebab: tiap pasukan memang punya model sendiri, tetapi mereka berjalan di jalur yang sama sehingga bertumpuk (jarak antar T-Rex ~0,01 petak) dan tampak satu.
 - Perbaikan hanya TAMPILAN (base.js): pemisah visual per frame — pasukan yang menumpuk saling menggeser (maks 1,5 petak, kembali pelan ke posisi simulasi). Hasil perang tidak berubah; server tidak terlibat.
+
+## 2026-12-17a — Tempat mengelilingi bangunan + pasukan berbaris di pagar
+- battle.js (dipakai server & klien): penyerang jarak dekat punya BOBOT tempat (raptor 1, trike 1,5, rex 2); tiap bangunan muat `4*ukuran+2` bobot (bangunan 1 kotak = 6). Yang kelebihan memilih bangunan terdekat lain yang masih longgar; penembak/penombak api mengikuti pembuka jalan. Bila semua penuh -> terdekat (tetap menyerang). Hasil uji: rata-rata durasi & % hancur setara (55,2 vs 56,1 dtk; 69% vs 71%).
+- base.js: pemisah visual tidak lagi menembus pagar (offset dipotong bila menimpa sel pagar) sehingga pasukan berbaris di sisinya; pasukan yang sedang menyerang dibatasi offset 0,6 agar menempel di bangunan.
+- Catatan: server/app.js memakai ../battle.js -> hasil war server ikut aturan baru setelah deploy.

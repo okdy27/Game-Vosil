@@ -141,3 +141,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Mode offline/solo = `Arena.joinLocal()` (arena-client.js): ArenaCore dijalankan di HP lewat WebSocket tiruan -> NPC natural, skill ulti, kawanan penyerbu, toko, level, poin sama persis dengan online. `startSolo()` di survival.js; gagal memuat -> mesin solo lama sebagai cadangan.
 - Koin tumpah saat diserang kini juga di arena (pvpHurt memanggil spillCoins).
 - Perbaikan: ikon karakter kecil di daftar kiri layar pilih karakter baru muncul setelah ketuk hero (cek `style.display` salah, seharusnya class `on`).
+
+## 2026-12-16a — Semua pasukan war terlihat
+- Penyebab: tiap pasukan memang punya model sendiri, tetapi mereka berjalan di jalur yang sama sehingga bertumpuk (jarak antar T-Rex ~0,01 petak) dan tampak satu.
+- Perbaikan hanya TAMPILAN (base.js): pemisah visual per frame — pasukan yang menumpuk saling menggeser (maks 1,5 petak, kembali pelan ke posisi simulasi). Hasil perang tidak berubah; server tidak terlibat.

@@ -72,7 +72,7 @@ export function simulate(army, target, deploy, seed, opts) {
   const exitField = () => fieldOf('exit', () => { const o = []; for (let z = -PAD; z < GRID.h + PAD; z++) for (let x = -PAD; x < GRID.w + PAD; x++) if (x < 0 || z < 0 || x >= GRID.w || z >= GRID.h) o.push(cellI(x, z)); return o; }, false);
   const stepTo = (f, x, z) => {                                                            // sel tetangga dengan jarak lebih kecil (null = buntu)
     const cx = Math.floor(x), cz = Math.floor(z), c = cellI(cx, cz); if (c < 0 || f[c] >= INF) return null; let bd = f[c], bn = null;
-    for (const [dx, dz] of NB) { const n = cellI(cx + dx, cz + dz); if (n < 0) continue; if (dx && dz && (wallIdx[cellI(cx + dx, cz)] >= 0 || wallIdx[cellI(cx, cz + dz)] >= 0)) continue; if (f[n] < bd - 0.01) { bd = f[n]; bn = { x: cx + dx, z: cz + dz, n }; } }
+    for (const [dx, dz] of NB) { const n = cellI(cx + dx, cz + dz); if (n < 0) continue; if (dx && dz && (wallIdx[cellI(cx + dx, cz)] >= 0 || wallIdx[cellI(cx, cz + dz)] >= 0)) continue; const ev = f[n] + (wallIdx[n] >= 0 ? WALLC : 0);      /* masuk sel pagar dihitung mahal */  if (ev < bd - 0.01) { bd = ev; bn = { x: cx + dx, z: cz + dz, n }; } }
     return bn;
   };
   const clearLine = (x0, z0, x1, z1) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.25)); for (let s = 1; s < st; s++) if (wallCell(x0 + dx * s / st, z0 + dz * s / st)) return false; return true; };
@@ -133,8 +133,8 @@ export function simulate(army, target, deploy, seed, opts) {
         if (!nx) moveTo(u, b.cx, b.cz, u.speed);
         else if (wallIdx[nx.n] >= 0) {
           if (ranged && lead) { const an = anchorOf(u); if (an && hyp(an.x - u.x, an.z - u.z) > 1.5) moveTo(u, an.x, an.z, u.speed * 0.8); continue; }            // pemburu / penombak api tidak merobohkan pagar selama ada pembuka jalan
-          let w = B[wallIdx[nx.n]]; const bg = breachG[u.g]; if (bg && bg.alive && bg !== w && hyp(bg.cx - w.cx, bg.cz - w.cz) <= 3.2) { w = bg; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } } else if (!bg || !bg.alive) breachG[u.g] = w;     // satu titik masuk per rombongan
-          w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; wDirty = true; shots.delete(w.i); }
+          let w = B[wallIdx[nx.n]]; const bg = breachG[u.g]; if (bg && bg.alive && bg !== w && hyp(bg.cx - w.cx, bg.cz - w.cz) <= 7 && (edgeDist(u, bg) <= 0.8 || clearLine(u.x, u.z, bg.cx, bg.cz))) { w = bg; if (edgeDist(u, w) > 0.8) { moveTo(u, w.cx, w.cz, u.speed); continue; } } else if (!bg || !bg.alive) breachG[u.g] = w;     // satu titik masuk per rombongan
+          w.hp -= u.dps * dt; u.atk = true; u.wt = w.i; u.yaw = Math.atan2(w.cx - u.x, w.cz - u.z); if (w.hp <= 0 && w.alive) { w.alive = false; wallIdx[cellI(Math.floor(w.x), Math.floor(w.y))] = -1; fcache = new Map(); wDirty = false; shots.delete(w.i); }     // jalur langsung dihitung ulang: begitu celah terbuka, tak ada yang menggigit pagar lain
         }
         else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
       }

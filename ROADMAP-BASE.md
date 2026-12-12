@@ -160,3 +160,6 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - battle.js: pemburu/penembak api tidak boleh lebih depan dari pembuka jalan (mundur bila terlalu maju, termasuk saat menyerang menara); jalur memakai biaya termurah: celah dekat dipakai, pagar rapat di sisi masuk langsung dijebol (satu titik masuk per rombongan titik serang) tanpa memutar jauh. Pasukan dengan level (opts.tl) memakai HP & serangan x(1+0,12*(lv-1)).
 - base-config.js: TROOP_MAXLV 10, troopLv/troopMul/troopUpCost. base-logic.js: aksi `tup`, `b.tl` (dinormalkan), serangan NPC/PvP server memakai level. Kamp hanya menambah SLOT pasukan (syarat level Kamp untuk membuka jenis pasukan tetap).
 - base.js + survival.html + lang.js: halaman "Level Pasukan" (tombol ⬆ Level di panel Pasukan), pasukan ber-level tampil dengan warna sedikit berbeda (Lv2-3 cyan, 4-5 ungu, 6-7 emas, 8-9 merah, 10 kuning pucat).
+
+## 2026-12-20a — Perbaikan: pasukan tidak menggigit pagar bila ada celah
+- battle.js (stepTo): memasuki sel pagar kini dihitung mahal saat memilih langkah (sebelumnya terlihat murah sehingga pagar digigit walau ada celah). Hasil: sisi dengan celah lewat celah; sisi tertutup menjebol satu pagar saja lalu masuk; satu titik jebol per rombongan (hanya bila terjangkau), jalur dihitung ulang seketika begitu pagar roboh.

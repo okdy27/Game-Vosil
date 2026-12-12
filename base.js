@@ -566,7 +566,7 @@ const BaseView = (() => {
     const T = S.T, g = new T.Group(), bt = { sim, t: 0, i: 0, fi: -1, done: false, g, bld: [], un: [], fx: [] };
     hideBase(); S.bt = bt;
     bt.bld = fillScene(g, sim.buildings);
-    bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6), ch: new T.BoxGeometry(0.2, 0.14, 0.2), rg: (() => { const rg = new T.RingGeometry(0.5, 0.66, 20); if (rg.rotateX) rg.rotateX(-Math.PI / 2); return rg; })(), ru: new T.BoxGeometry(1, 1, 1) }; bt.dbr = []; bt.rub = null;
+    bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6), ch: new T.BoxGeometry(0.2, 0.14, 0.2), rg: (() => { const rg = new T.RingGeometry(0.5, 0.66, 20); if (rg.rotateX) rg.rotateX(-Math.PI / 2); return rg; })(), ru: new T.BoxGeometry(1, 1, 1), rw: (() => { const g = new T.RingGeometry(0.86, 1, 40); if (g.rotateX) g.rotateX(-Math.PI / 2); return g; })(), gs: new T.BoxGeometry(0.05, 0.05, 1) }; bt.dbr = []; bt.rub = null;
     bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }), ru: new T.MeshLambertMaterial({ color: 0xffffff }), chA: new T.MeshLambertMaterial({ color: 0x9a948c }), chB: new T.MeshLambertMaterial({ color: 0x6d4c41 }), dustB: new T.MeshBasicMaterial({ color: 0xbcaaa4, transparent: true, opacity: 0.5, depthWrite: false }) };
     sim.units.forEach((u) => { const tp = mkTroop(u.t); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
     S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
@@ -641,22 +641,36 @@ const BaseView = (() => {
     for (let i = 0; i < nd; i++) {
       const mat = bt.mat.dustB.clone(); mat.color.copy(base); const m = new T.Mesh(bt.geo.du, mat), a = R() * 6.283, r = R() * s * 0.4;
       m.position.set(cx + Math.cos(a) * r, 0.25 + R() * 0.3, cz + Math.sin(a) * r); const sc0 = 0.7 + Math.sqrt(s) * 0.45; m.scale.setScalar(sc0 * 0.5);
-      dbrAdd({ mesh: m, mat, kind: 'dust', t: -R() * 0.12, life: 0.9 + R() * 0.6, vx: Math.cos(a) * (0.5 + R() * 0.7), vy: 0.5 + R() * 0.7, vz: Math.sin(a) * (0.5 + R() * 0.7), s0: sc0, op: 0.5 });
+      dbrAdd({ mesh: m, mat, kind: 'dust', t: -R() * 0.12, life: 0.9 + R() * 0.6, vx: Math.cos(a) * (1.2 + R() * 1.6), vy: 0.5 + R() * 0.7, vz: Math.sin(a) * (1.2 + R() * 1.6), s0: sc0, op: 0.5 });
     }
     for (let i = 0; i < nc; i++) {
       const mat = i % 2 ? bt.mat.chA : bt.mat.chB; if (!mat) break; const m = new T.Mesh(bt.geo.ch, mat), a = R() * 6.283, v = 1.2 + R() * 1.6 + s * 0.25;
       m.position.set(cx + Math.cos(a) * s * 0.25, 0.4 + R() * s * 0.5, cz + Math.sin(a) * s * 0.25); m.scale.setScalar((0.6 + R() * 0.9) * (0.7 + Math.sqrt(s) * 0.3)); m.rotation.set(R() * 3, R() * 3, R() * 3);
       dbrAdd({ mesh: m, kind: 'chunk', t: 0, life: 1.4, vx: Math.cos(a) * v, vy: 2.2 + R() * 2.4, vz: Math.sin(a) * v, sx: (R() - 0.5) * 12, sz: (R() - 0.5) * 12 });
     }
-    if (!wall && !low) { const mat = bt.mat.dustB.clone(); mat.color.setHex(0xd7ccc8); mat.opacity = 0.45; const m = new T.Mesh(bt.geo.rg, mat); m.position.set(cx, 0.12, cz); dbrAdd({ mesh: m, mat, kind: 'ring', t: 0, life: 0.45, s0: s, op: 0.45 }); }
+    { /* RAUNGAN (gaya skill Vosil): gelombang cincin biru-putih melebar + angin yang menghempas debu keluar */
+      const WR = wall ? 1.6 : s * 1.3 + 2;
+      [[WR, 0.55, 0, 0.7], [WR * 0.62, 0.42, 0.09, 0.55]].forEach(([r, life, dl, op], j) => {
+        if ((wall || low) && j === 1) return; const mat = bt.mat.dustB.clone(); mat.color.setHex(j ? 0xe3f4f7 : 0xa9d9e6); mat.opacity = op; if (T.AdditiveBlending) mat.blending = T.AdditiveBlending;
+        const m = new T.Mesh(bt.geo.rw, mat); m.position.set(cx, 0.1, cz); m.scale.setScalar(0.3); dbrAdd({ mesh: m, mat, kind: 'wave', t: -dl, life, s0: r, op });
+      });
+      const ng = wall ? 0 : low ? 6 : big ? 16 : 10;
+      for (let i = 0; i < ng; i++) {
+        const mat = bt.mat.dustB.clone(); mat.color.setHex(0xd9f1f7); mat.opacity = 0.55; if (T.AdditiveBlending) mat.blending = T.AdditiveBlending;
+        const a = (i / ng) * 6.283 + R() * 0.3, v = 6 + R() * 5, m = new T.Mesh(bt.geo.gs, mat), r0 = s * 0.35 + R() * 0.4; m.position.set(cx + Math.cos(a) * r0, 0.25 + R() * 0.9, cz + Math.sin(a) * r0); m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); m.scale.set(1, 1, 0.8);
+        dbrAdd({ mesh: m, mat, kind: 'gust', t: -R() * 0.08, life: 0.45 + R() * 0.2, vx: Math.cos(a) * v, vz: Math.sin(a) * v, op: 0.55 });
+      }
+    }
     if (big) { const mat = bt.mat.dustB.clone(); mat.color.setHex(0x8d8680); const m = new T.Mesh(bt.geo.du, mat); m.position.set(cx, 0.6, cz); m.scale.setScalar(s * 0.5); dbrAdd({ mesh: m, mat, kind: 'smoke', t: 0, life: 2.6, vx: 0.08, vy: 0.55, vz: 0.05, s0: s * 0.55, op: 0.4 }); }
   }
   function dbrUpdate(dt) {
     const bt = S.bt; if (!bt || !bt.dbr) return;
     for (let i = bt.dbr.length - 1; i >= 0; i--) {
-      const f = bt.dbr[i], m = f.mesh; f.t += dt; if (f.t < 0) continue; const k = f.t / f.life;
+      const f = bt.dbr[i], m = f.mesh; f.t += dt; if (f.t < 0) { m.visible = false; continue; } m.visible = true; const k = f.t / f.life;
       if (k >= 1 || ((f.kind === 'chunk' || f.kind === 'ember') && m.position.y <= 0.05)) { bt.g.remove(m); if (f.mat) f.mat.dispose(); bt.dbr.splice(i, 1); continue; }
-      if (f.kind === 'flash') { const e = 1 - Math.pow(1 - k, 3); m.scale.setScalar(0.2 + f.s0 * e); f.mat.opacity = f.op * (1 - k * k); }
+      if (f.kind === 'wave') { const e = 1 - Math.pow(1 - k, 2.4); m.scale.setScalar(0.3 + f.s0 * e); f.mat.opacity = f.op * (1 - k); }
+      else if (f.kind === 'gust') { m.position.x += f.vx * dt; m.position.z += f.vz * dt; m.scale.z = 0.8 + k * 1.6; f.mat.opacity = f.op * (1 - k); }
+      else if (f.kind === 'flash') { const e = 1 - Math.pow(1 - k, 3); m.scale.setScalar(0.2 + f.s0 * e); f.mat.opacity = f.op * (1 - k * k); }
       else if (f.kind === 'ember') { f.vy -= 8 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.scale.setScalar(f.s0 * (1 - k * 0.8)); }
       else if (f.kind === 'chunk') { f.vy -= 9.5 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt; }
       else if (f.kind === 'ring') { m.scale.setScalar((0.6 + k * 1.9) * f.s0); f.mat.opacity = f.op * (1 - k); }
@@ -1130,7 +1144,7 @@ const BaseView = (() => {
   const photoUrl = (tk, v) => '/api/base/photo?tk=' + tk + '&v=' + v;
   function rkAvatar(p, cls) {
     const a = clEl('div', 'rkAv ' + (cls || '') + (p.tk ? ' tap' : ''), (String(p.name || '?').trim().charAt(0) || '?').toUpperCase()); a.style.background = 'linear-gradient(145deg,hsl(' + rkHue(p.name || '') + ',60%,52%),hsl(' + ((rkHue(p.name || '') + 40) % 360) + ',55%,30%))';
-    if (p.tk && p.ph) { const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.onload = () => { a.textContent = ''; a.appendChild(im); a.style.background = '#222'; }; im.src = photoUrl(p.tk, p.ph); }
+    if (p.tk && p.ph) { const im = document.createElement('img'); im.alt = ''; im.onload = () => { a.textContent = ''; a.appendChild(im); a.style.background = '#222'; }; im.src = photoUrl(p.tk, p.ph); }
     if (p.tk) a.addEventListener('click', (ev) => { ev.stopPropagation(); openProf(p.tk); });
     return a;
   }

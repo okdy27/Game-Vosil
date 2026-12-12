@@ -126,3 +126,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - Tabel baru `profiles` (dibuat otomatis oleh SCHEMA). Endpoint: GET/POST /api/base/profile, GET /api/base/photo?tk=&v= (foto JPEG 160x160 ≤20 KB, cache 1 hari per versi), admin POST /api/admin/profile-clear {tk} untuk moderasi.
 - Ketuk avatar di peringkat -> profil pemain; tombol "👤 Profil" -> profil sendiri (ganti/hapus foto dari HP, bio maks 120 huruf). did tidak pernah dikirim ke pemain lain (hanya tk hash).
 - Moderasi foto: BELUM ada pemeriksaan otomatis isi gambar; pantau lewat admin. Pertimbangkan tombol Lapor sebelum rilis publik.
+
+## 2026-12-14b — Raungan saat bangunan hancur + perbaikan foto Top
+- Efek runtuh ditambah gelombang cincin biru-putih (gaya skill Raungan Vosil, 2 lapis) + garis angin radial yang menghempas debu keluar. Pagar: gelombang kecil tanpa angin.
+- Perbaikan: foto di peringkat tidak muncul saat pertama dibuka karena img loading=lazy yang belum masuk DOM tidak pernah dimuat. Atribut dihapus.

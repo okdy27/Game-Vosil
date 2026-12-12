@@ -5,6 +5,8 @@ const Arena = (() => {
   const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const wsUrl = (room) => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/arena/ws?room=' + room;
   const WS = () => (typeof WebSocket !== 'undefined' ? WebSocket : null);
+  const SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';      // alamat skrip ini (untuk memuat arena-core.js dengan versi yang sama)
+  let localMod = null;
 
   function reset() { st.ds = 0; st.lastKey = ''; st.off = undefined; st.ws = null; st.id = 0; st.on = false; st.remotes.clear(); }
 
@@ -20,12 +22,31 @@ const Arena = (() => {
     throw new Error('full');
   }
 
-  function tryRoom(room, info) {
+  // MODE OFFLINE / SOLO: menjalankan ArenaCore (logika SERVER yang sama persis: NPC, skill, kawanan, toko, level) di HP sendiri lewat "WebSocket" tiruan. Tanpa jaringan.
+  async function joinLocal(info) {
+    leave();
+    if (!localMod) { const url = (st.coreUrl || (SRC.replace(/[^/]*$/, '') + 'arena-core.js' + (SRC.indexOf('?') >= 0 ? SRC.slice(SRC.indexOf('?')) : ''))); try { localMod = await import(url); } catch (e) { throw new Error('fail'); } }
+    const core = new localMod.ArenaCore(), TICK = localMod.TICK_MS || 50; let timer = null;
+    const factory = () => {
+      let closed = false, id = null; const ws = { readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null };
+      id = core.join((s) => { if (!closed) Promise.resolve().then(() => { if (!closed && ws.onmessage) ws.onmessage({ data: s }); }); });
+      ws.send = (s) => { if (closed || id === null || typeof s !== 'string') return; if (s.startsWith('{"t":"rv"')) { try { if (core.canRevive(id)) core.revive(id); else { const p = core.players.get(id); if (p && p.send) p.send(JSON.stringify({ t: 'rvf', why: 'window' })); } } catch (e) { /* abaikan */ } return; } try { core.message(id, s); } catch (e) { /* abaikan */ } };
+      ws.close = () => { if (closed) return; closed = true; ws.readyState = 3; try { if (id !== null) core.leave(id); } catch (e) { /* abaikan */ } if (timer) { clearInterval(timer); timer = null; } if (ws.onclose) ws.onclose(); };
+      if (id === null) { setTimeout(() => ws.onerror && ws.onerror(), 0); return ws; }
+      timer = setInterval(() => { try { core.tick(); } catch (e) { /* abaikan */ } }, TICK);
+      setTimeout(() => { if (!closed) { ws.readyState = 1; if (ws.onopen) ws.onopen(); } }, 0);
+      return ws;
+    };
+    let res; try { res = await tryRoom(0, info, factory); } catch (e) { throw new Error('fail'); }
+    if (!res) throw new Error('fail'); return res;
+  }
+
+  function tryRoom(room, info, factory) {
     return new Promise((resolve, reject) => {
       let ws, done = false, helloAt = 0;
       const fin = (fn, v) => { if (!done) { done = true; clearTimeout(to); fn(v); } };
       const to = setTimeout(() => { try { ws && ws.close(); } catch (e) { /* abaikan */ } fin(reject, new Error('timeout')); }, 8000);
-      try { ws = new (WS())(wsUrl(room)); } catch (e) { fin(reject, e); return; }
+      try { ws = factory ? factory() : new (WS())(wsUrl(room)); } catch (e) { fin(reject, e); return; }
       ws.onopen = () => { helloAt = Date.now(); ws.send(JSON.stringify({ t: 'h', name: info.name, char: info.char, level: info.level })); };
       ws.onerror = () => fin(reject, new Error('ws'));
       ws.onclose = () => { if (!done) fin(resolve, null); else if (st.ws === ws) { const was = st.on; reset(); if (was && st.onEnd) st.onEnd(); } };
@@ -118,6 +139,6 @@ const Arena = (() => {
 
   function leave() { const ws = st.ws; reset(); try { ws && ws.close(); } catch (e) { /* abaikan */ } }
 
-  return { st, join, send, tp, nb, buy, sell, shop, revive, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onRevive(f) { st.onRevive = f; }, set onReviveFail(f) { st.onReviveFail = f; }, set onRevived(f) { st.onRevived = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
+  return { st, join, joinLocal, send, tp, nb, buy, sell, shop, revive, attack, roar, skill, emote, leave, worldTime, nowMs, renderTime, delayMs, get on() { return st.on; }, get remotes() { return st.remotes; }, set onFix(f) { st.onFix = f; }, set onEnd(f) { st.onEnd = f; }, set onDamaged(f) { st.onDamaged = f; }, set onHit(f) { st.onHit = f; }, set onKill(f) { st.onKill = f; }, set onRoar(f) { st.onRoar = f; }, set onEmote(f) { st.onEmote = f; }, set onSkill(f) { st.onSkill = f; }, set onHp(f) { st.onHp = f; }, set onLevel(f) { st.onLevel = f; }, set onGold(f) { st.onGold = f; }, set onRevive(f) { st.onRevive = f; }, set onReviveFail(f) { st.onReviveFail = f; }, set onRevived(f) { st.onRevived = f; }, set onAlert(f) { st.onAlert = f; }, set onWave(f) { st.onWave = f; }, get kits() { return st.kits; }, set onJoin(f) { st.onJoin = f; }, set onLeave(f) { st.onLeave = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;

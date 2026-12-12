@@ -2311,6 +2311,9 @@
     player.x += (dx / d) * kb; player.z += (dz / d) * kb;
     if (m.stun > 0) { stunT = m.stun / 1000; skillWind = null; dashS = null; if (aim.on) aimClear(); showDmg(player.x, (player.gy || 0) + player.y + 3.3 * scaleNow / 1.1, player.z, '💫', 'crit', 1.3); }
     if (m.slow > 0) { slowT = (m.slowMs || 2000) / 1000; slowMul = 1 - m.slow; showDmg(player.x, (player.gy || 0) + player.y + 3.1 * scaleNow / 1.1, player.z, '🐌', 'crit', 1.1); }
+    { const pc = pouch(); if (pc > 0 && player.hp > 0) {                          // koin di kantong tumpah saat diserang (sama seperti solo)
+      if (!lowSpilled && player.hp <= 100 * SPILL_LOW_HP) { lowSpilled = true; spillCoins(pc, false); toast(t('hp_crit'), 2.4); }
+      else if (!lowSpilled) spillCoins(Math.max(1, Math.ceil(pc * SPILL_HIT)), true); } }
     hurtT = 0.25; shake = Math.max(shake, m.kb >= 3 ? 0.85 : 0.6);
     if (m.k && m.k !== 'bite') GameAudio.sfx.skillHit(m.k, m.dmg / 18, sndAt(m.x, m.z).pan); else GameAudio.sfx.hit();
     GameAudio.sfx.dino(save.char, 'hurt', 0.9);
@@ -3060,12 +3063,25 @@
     arenaBusy = false;
   }
   let arenaBusy = false;
+  // MODE OFFLINE / SOLO = arena yang dijalankan di HP sendiri (ArenaCore yang SAMA dengan server: NPC bergerak natural, memakai skill, menyerbu berkelompok, toko, level, poin). Gagal memuat -> mesin solo lama.
+  async function startSolo() {
+    if (state === 'playing' || arenaBusy) return;
+    if (rvBusy) return; releaseRevive();
+    arenaBusy = true;
+    try {
+      if (typeof Arena === 'undefined' || !Arena.joinLocal) throw new Error('none');
+      const r = await Arena.joinLocal({ name: playerName(), char: save.char, level: 1 });
+      startGame({ arena: true, seed: r.seed, x: r.x, z: r.z });
+      const sk = kitSkill(); toast(sk ? t('kit_' + sk.id) : t('ar_old'), sk ? 6 : 9); aimHintT = sk ? 7 : 0;
+    } catch (e) { arenaBusy = false; startGame(); return; }
+    arenaBusy = false;
+  }
   let lastMode = 'arena';                                               // mode terakhir: 'solo' bila pemain memilih solo
   async function playAgain() {                                          // main lagi: utamakan arena online, solo hanya bila penuh/gagal/dipilih solo
     if (state === 'playing' || arenaBusy) return;
     const ab = $('arenaBtn');
-    if (lastMode !== 'solo' && ab && !ab.classList.contains('hidden')) { await startArena(); if (state !== 'playing') { toast(t('ar_full_solo'), 4); startGame(); } }
-    else startGame();
+    if (lastMode !== 'solo' && ab && !ab.classList.contains('hidden')) { await startArena(); if (state !== 'playing') { toast(t('ar_full_solo'), 4); startSolo(); } }
+    else startSolo();
   }
   const againBtn = $('againBtn');
   if (againBtn) {
@@ -4520,7 +4536,7 @@
     } catch (e) { /* tanpa WebGL tambahan: titik warna tetap dipakai */ }
     try { if (r) { r.dispose(); if (r.forceContextLoss) r.forceContextLoss(); } } catch (e) { /* abaikan */ }
     renderChars();
-    try { if (typeof renderDex === 'function' && document.getElementById('dex') && document.getElementById('dex').style.display === 'block') renderDex(); } catch (e) { /* abaikan */ }
+    try { if (typeof renderDex === 'function' && document.getElementById('dex') && document.getElementById('dex').classList.contains('on')) renderDex(); } catch (e) { /* abaikan */ }
   }
   const thumbHtml = (id) => {
     const c = PLAYABLES[id], col = '#' + c.pal.body.toString(16).padStart(6, '0');
@@ -4777,8 +4793,8 @@
     const launch = () => {
       const ab = $('arenaBtn');
       lastMode = solo ? 'solo' : 'arena';
-      if (!solo && ab && !ab.classList.contains('hidden')) startArena().then(() => { if (state !== 'playing') { toast(t('ar_full_solo'), 4); startGame(); } });
-      else startGame();
+      if (!solo && ab && !ab.classList.contains('hidden')) startArena().then(() => { if (state !== 'playing') { toast(t('ar_full_solo'), 4); startSolo(); } });
+      else startSolo();
     };
     let snd = null;
     if (!welcomed) { try { GameAudio.loop('loopskil', false); snd = GameAudio.once('welcome', 0.85); } catch (e) { snd = null; } }

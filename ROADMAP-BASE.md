@@ -135,3 +135,9 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 - survival.js (solo): wander berjalan-merumput-berjalan; saat mengejar: maju → serang → mundur selangkah → mengitari → maju (sama seperti `duel` NPC server). Mekanik serang (windup/strike) tetap.
 - Poin arena = rumus solo: koin (pickup, zona, kupu-kupu, combo, lucky kill) kini masuk di arena; bunuh NPC arena memberi koin = reward solo x KILL_REWARD_MUL + trofi (ARENA_KILL di survival.js). Ditukar jadi poin lewat Tas seperti solo. Batas harian server (EARN_CAP_DAY) tetap berlaku. Kill-switch tak berubah.
 - arena-client.js: pesan kill membawa `ch` (jenis NPC) untuk hadiah.
+
+## 2026-12-15b — Satu mesin untuk semua mode Survival
+- Logika arena dipindah ke folder utama: `arena-core.js` (ArenaCore, dulu di server/arena-room.js) dan `terrain.js`. server/arena-room.js & server/terrain.js kini hanya meneruskan (`export * from '../...'`) + pembungkus Durable Object. Server online dan mode offline memakai KODE YANG SAMA.
+- Mode offline/solo = `Arena.joinLocal()` (arena-client.js): ArenaCore dijalankan di HP lewat WebSocket tiruan -> NPC natural, skill ulti, kawanan penyerbu, toko, level, poin sama persis dengan online. `startSolo()` di survival.js; gagal memuat -> mesin solo lama sebagai cadangan.
+- Koin tumpah saat diserang kini juga di arena (pvpHurt memanggil spillCoins).
+- Perbaikan: ikon karakter kecil di daftar kiri layar pilih karakter baru muncul setelah ketuk hero (cek `style.display` salah, seharusnya class `on`).

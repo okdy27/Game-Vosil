@@ -118,3 +118,6 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## 2026-12-13b — Ledakan saat bangunan hancur
 - Bola api (aditif) + inti terang membesar cepat lalu padam, percikan bara melesat (gravitasi). Pagar: ledakan kecil; bangunan besar: lebih banyak bara. Kualitas rendah: tanpa inti, bara sedikit. Batas efek 100 (40 rendah).
+
+## 2026-12-13c — Peringkat bergaya podium
+- Top Pemain & peringkat mingguan: podium 3 teratas (juara 1 di tengah, lebih tinggi, medali), daftar bulat mulai peringkat 4 (nomor, avatar inisial berwarna, nama, ⭐ skor dipisah spasi ribuan, tombol Serang). Baris sendiri disorot emas.

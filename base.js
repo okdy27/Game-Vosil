@@ -1083,6 +1083,25 @@ const BaseView = (() => {
     pgSay(tr(map[err] || 'top_why_busy', { t: (p.shT || p.cdT) ? fmtT(p.shT || p.cdT) : '…' }));
     if (err === 'shielded' || err === 'cooldown') fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j && j.ok && S.pgOpen === 'top') { S.topList = j; S.topAt = now(); renderPg(); } }).catch(() => {});   // segarkan status perisai
   }
+  /* papan peringkat: podium 3 teratas (juara 1 di tengah, lebih tinggi) + daftar rapi mulai peringkat 4 */
+  const rkHue = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
+  const fmtN = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  function rkAvatar(p, cls) { const a = clEl('div', 'rkAv ' + (cls || ''), (String(p.name || '?').trim().charAt(0) || '?').toUpperCase()); a.style.background = 'linear-gradient(145deg,hsl(' + rkHue(p.name || '') + ',60%,52%),hsl(' + ((rkHue(p.name || '') + 40) % 360) + ',55%,30%))'; return a; }
+  function rankBoard(list) {
+    const box = clEl('div', 'rkBoard'), top = list.slice(0, 3), rest = list.slice(3), medal = ['🥇', '🥈', '🥉'];
+    if (top.length) {
+      const pod = clEl('div', 'rkPod'); [1, 0, 2].forEach((i) => {
+        const p = top[i]; if (!p) { pod.appendChild(clEl('div', 'rkSlot empty')); return; }
+        const c = clEl('div', 'rkTop r' + (i + 1) + (p.me ? ' me' : '')); c.appendChild(clEl('div', 'rkMedal', medal[i])); c.appendChild(rkAvatar(p, 'big')); c.appendChild(clEl('div', 'rkNm', p.name + (p.me ? ' ' + tr('top_me') : ''))); c.appendChild(clEl('div', 'rkSc', p.unit + ' ' + fmtN(p.score)));
+        if (p.sub) c.appendChild(clEl('small', '', p.sub)); if (p.atk) { const b = clBtn(tr('top_atk'), p.atk.fn); if (p.atk.dim) b.classList.add('dim'); c.appendChild(b); } pod.appendChild(c);
+      }); box.appendChild(pod);
+    }
+    rest.forEach((p) => {
+      const r = clEl('div', 'rkRow' + (p.me ? ' me' : '')); r.appendChild(clEl('div', 'rkNo', String(p.rank))); r.appendChild(rkAvatar(p)); const tx = clEl('div', 'rkTx', ''); tx.appendChild(clEl('b', '', p.name + (p.me ? ' ' + tr('top_me') : ''))); if (p.sub) tx.appendChild(clEl('small', '', p.sub)); r.appendChild(tx);
+      r.appendChild(clEl('div', 'rkSc', p.unit + ' ' + fmtN(p.score))); if (p.atk) { const b = clBtn(tr('top_atk'), p.atk.fn); if (p.atk.dim) b.classList.add('dim'); r.appendChild(b); } box.appendChild(r);
+    });
+    return box;
+  }
   function renderPg() {
     const root = $('bvPgBody'); if (!root || !S.pgOpen) return; root.textContent = ''; const el = (c, t) => clEl('div', c, t);
     if (S.pgOpen === 'adv') { renderAdv(root, el); return; }
@@ -1105,18 +1124,13 @@ const BaseView = (() => {
       root.appendChild(el('pgH', tr('wk_title', { t: fmtT(Math.max(0, W.leftMs - (now() - (S.topAt || now())))) })));
       root.appendChild(el('pgN', tr('wk_hint', { p: W.prizes.join(' / '), m: W.min })));
       if (!W.list.length) root.appendChild(el('pgN', tr('hs_empty')));
-      W.list.forEach((p) => { const r = el('pgRow' + (p.me ? ' me' : '')); r.appendChild(el('rk', '#' + p.rank)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', p.name + (p.me ? ' ' + tr('top_me') : ''))); const sm = document.createElement('small'); sm.textContent = tr('wk_pts', { n: p.n }) + (W.prizes[p.rank - 1] ? ' · 🎁 ' + W.prizes[p.rank - 1] : ''); tx.appendChild(sm); r.appendChild(tx); root.appendChild(r); });
+      if (W.list.length) root.appendChild(rankBoard(W.list.map((p) => ({ rank: p.rank, name: p.name, me: p.me, score: p.n, unit: '🏆', sub: W.prizes[p.rank - 1] ? '🎁 ' + W.prizes[p.rank - 1] : '' }))));
       if (W.mine && W.mine.rank > 10) root.appendChild(el('pgN', tr('wk_me', { r: W.mine.rank, n: W.mine.n })));
       if (W.last && W.last.length) root.appendChild(el('pgN', tr('wk_last', { w: W.last.map((x) => '#' + x.rank + ' ' + x.name + ' (+' + x.prize + ')').join(' · ') })));
       root.appendChild(el('pgH', tr('top_title')));
     }
     root.appendChild(el('pgN', tr('top_hint')));
-    T.list.forEach((p) => {
-      const r = el('pgRow' + (p.me ? ' me' : '')); r.appendChild(el('rk', '#' + p.rank)); const tx = el('tx', ''); tx.appendChild(clEl('span', '', p.name + (p.me ? ' ' + tr('top_me') : '') + ' · ' + tr('pl_th', { n: p.hall })));
-      const sm = document.createElement('small'); sm.textContent = tr('top_score', { n: p.score }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''); tx.appendChild(sm); r.appendChild(tx);
-      if (!p.me) { const b = clBtn(tr('top_atk'), () => attackTop(p)); if (p.sh || p.cd) b.classList.add('dim'); r.appendChild(b); }
-      root.appendChild(r);
-    });
+    root.appendChild(rankBoard(T.list.map((p) => ({ rank: p.rank, name: p.name, me: p.me, score: p.score, unit: '⭐', sub: tr('pl_th', { n: p.hall }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''), atk: p.me ? null : { dim: !!(p.sh || p.cd), fn: () => attackTop(p) } }))));
   }
   // ---------- kunjungi basis pemain lain (hanya lihat desain) ----------
   async function openPlayers(v) {

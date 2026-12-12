@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261213b","./base-logic.js":"./base-logic.js?v=20261213b","./battle.js":"./battle.js?v=20261213b"}}</script>
+  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261213c","./base-logic.js":"./base-logic.js?v=20261213c","./battle.js":"./battle.js?v=20261213c"}}</script>
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -690,6 +690,12 @@
     #bvPg .bvRow { display: flex; align-items: center; gap: 8px; } #bvPg .bvRow b { font-size: 1.15em; } #bvPg .bvRow span { flex: 1; opacity: .8; font-size: .85em; } #bvPg button { border: 0; border-radius: 10px; background: rgba(255,255,255,.22); color: #fff; padding: 7px 12px; font-weight: 800; cursor: pointer; font-family: inherit; } #bvPg button:disabled { opacity: .4; } #bvPg button.dim { opacity: .55; }
     #bvPgBody { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; align-content: start; } #bvPgBody .pgH { grid-column: 1 / -1; font-weight: 800; color: #ffd54f; margin-top: 4px; } #bvPgBody .pgN { grid-column: 1 / -1; opacity: .75; font-size: .9em; }
     #bvPgMsg { position: sticky; top: 0; z-index: 2; padding: 9px 12px; border-radius: 12px; background: #b71c1c; color: #fff; font-weight: 800; } #bvPgMsg.ok { background: #2e7d32; } #bvPgMsg.hidden { display: none; }
+    .rkBoard { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 7px; } .rkPod { display: grid; grid-template-columns: 1fr 1.18fr 1fr; gap: 8px; align-items: end; margin: 14px 0 6px; } .rkSlot.empty { visibility: hidden; }
+    .rkTop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 6px 9px; border-radius: 16px; background: linear-gradient(180deg, rgba(120,70,170,.45), rgba(50,25,90,.65)); border: 2px solid rgba(255,255,255,.18); text-align: center; min-width: 0; } .rkTop.r1 { padding-top: 30px; padding-bottom: 14px; border-color: #ffd54f; background: linear-gradient(180deg, rgba(255,213,79,.28), rgba(60,30,100,.72)); box-shadow: 0 0 18px rgba(255,213,79,.35); } .rkTop.r2 { border-color: #cfd8dc; } .rkTop.r3 { border-color: #ff9a62; } .rkTop.me { outline: 2px solid #80deea; }
+    .rkMedal { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); } .rkTop.r1 .rkMedal { font-size: 32px; top: -18px; }
+    .rkAv { flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); border: 3px solid rgba(255,255,255,.55); box-shadow: 0 2px 5px rgba(0,0,0,.4); } .rkAv.big { width: clamp(46px, 13vh, 62px); height: clamp(46px, 13vh, 62px); font-size: 24px; } .rkTop.r1 .rkAv.big { width: clamp(54px, 15vh, 72px); height: clamp(54px, 15vh, 72px); border-color: #ffd54f; } .rkTop.r2 .rkAv { border-color: #cfd8dc; } .rkTop.r3 .rkAv { border-color: #ff9a62; }
+    .rkNm { max-width: 100%; font-weight: 900; font-size: .95em; letter-spacing: .4px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkSc { font-weight: 900; color: #ffd54f; white-space: nowrap; } .rkTop small { opacity: .75; font-size: .72em; } .rkTop button { margin-top: 3px; }
+    .rkRow { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; background: linear-gradient(90deg, rgba(110,30,100,.85), rgba(80,25,90,.85)); border: 2px solid transparent; } .rkRow.me { border-color: #ffd54f; background: linear-gradient(90deg, rgba(150,90,40,.8), rgba(100,40,90,.85)); } .rkNo { min-width: 1.6em; text-align: center; font-weight: 900; color: #c9b6ff; } .rkTx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rkTx b { text-transform: uppercase; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkTx small { opacity: .7; font-size: .75em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkRow button, .rkTop button { border: 0; border-radius: 10px; padding: 5px 10px; font: inherit; font-weight: 800; background: #ffca28; color: #3e2723; cursor: pointer; flex: none; } .rkRow button.dim, .rkTop button.dim { opacity: .45; }
     .advCard { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.09); cursor: pointer; border: 2px solid transparent; } .advCard.me { background: rgba(255,213,79,.2); border-color: #ffd54f; } .advCard .mm { width: clamp(84px, 24vh, 140px); height: auto; aspect-ratio: 1; image-rendering: pixelated; border-radius: 8px; border: 2px solid rgba(255,255,255,.35); flex: none; } .advCard .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .advCard small { opacity: .8; } .advCard button { flex: none; } .advCard button.dim { opacity: .45; }
     .pgRow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.09); } .pgRow.me { background: rgba(255,213,79,.2); } .pgRow .rk { min-width: 2.2em; font-weight: 900; color: #ffd54f; text-align: center; } .pgRow .tx { flex: 1; min-width: 0; word-break: break-word; } .pgRow .tx small { display: block; opacity: .8; font-size: .85em; }
     #bvWar, #bvArmy, #bvClan, #bvPlayers { touch-action: pan-y; overscroll-behavior: contain; }
@@ -1120,13 +1126,13 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261213b"></script>
-  <script src="backguard.js?v=20261213b"></script>
-  <script src="audio.js?v=20261213b"></script>
-  <script src="wallet.js?v=20261213b"></script>
-  <script src="arena-client.js?v=20261213b"></script>
-  <script src="base.js?v=20261213b"></script>
-  <script src="survival.js?v=20261213b"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261213b</div>
+  <script src="lang.js?v=20261213c"></script>
+  <script src="backguard.js?v=20261213c"></script>
+  <script src="audio.js?v=20261213c"></script>
+  <script src="wallet.js?v=20261213c"></script>
+  <script src="arena-client.js?v=20261213c"></script>
+  <script src="base.js?v=20261213c"></script>
+  <script src="survival.js?v=20261213c"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261213c</div>
 </body>
 </html>

@@ -27,6 +27,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS bridge_day ON bridge_runs (did, day)`,
   `CREATE TABLE IF NOT EXISTS scouts (did TEXT PRIMARY KEY, target TEXT NOT NULL, tk TEXT NOT NULL, exp INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS bases (did TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS profiles (did TEXT PRIMARY KEY, bio TEXT NOT NULL DEFAULT '', photo TEXT, ver INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS clans (id TEXT PRIMARY KEY, name TEXT NOT NULL, lname TEXT NOT NULL UNIQUE, code TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, log TEXT NOT NULL DEFAULT '[]')`,
   `CREATE TABLE IF NOT EXISTS clan_members (did TEXT PRIMARY KEY, clan_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, joined INTEGER NOT NULL, last_ask INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS clan_m_c ON clan_members (clan_id)`,
@@ -538,6 +539,10 @@ export function createApp(deps) {
       await event(env, 'admin_block', address + ' ' + (b.blocked === false ? 'unblock' : 'block'));
       return J({ ok: true });
     }
+    if (path === '/api/admin/profile-clear') {                                                   // moderasi: hapus foto & bio pemain (tk dari papan Top)
+      const tk = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12), D = await topData(env, nowFn()), ent = D.ent.find((e) => e.tk === tk); if (!ent) return J({ ok: false, error: 'no_player' }, 200);
+      await run(env, 'DELETE FROM profiles WHERE did = ?', ent.did); topCache = null; await event(env, 'admin_profile_clear', tk); return J({ ok: true });
+    }
     if (path === '/api/admin/payout-now') { const r = await scheduled(env); return J({ ok: true, result: r }); }
     throw new HttpError(404, 'not_found');
   }
@@ -833,11 +838,11 @@ export function createApp(deps) {
   let topCache = null;
   async function topData(env, t) {
     if (topCache && t - topCache.at < 30e3 && t >= topCache.at) return topCache;
-    const rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name FROM bases b LEFT JOIN players p ON p.did = b.did WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), curW = BASE_WEEK(t), ent = [];
+    const rows = await all(env, 'SELECT b.did AS did, b.data AS data, b.updated AS updated, p.name AS name, f.ver AS pv FROM bases b LEFT JOIN players p ON p.did = b.did LEFT JOIN profiles f ON f.did = b.did AND f.photo IS NOT NULL WHERE b.updated > ? ORDER BY b.updated DESC LIMIT 300', t - 90 * 86400e3), curW = BASE_WEEK(t), ent = [];
     for (const r of rows) {
       let raw; try { raw = JSON.parse(r.data); } catch (e) { continue; } let d; try { d = normalizeBase(raw, t); } catch (e) { continue; }
       const tk = await tkOf(env, r.did), name = (r.name && String(r.name)) || 'Suku ' + tk.slice(0, 4).toUpperCase(), built = d.items.filter((i) => i.lv > 0), wn = d.bw && d.bw.w === curW ? d.bw.n | 0 : 0;
-      ent.push({ did: r.did, tk, name, hall: hallLvBase(d), built: built.length, score: hallLvBase(d) * 100 + built.reduce((a, i) => a + i.lv, 0), shUntil: d.sh || 0, updated: r.updated, wn });
+      ent.push({ did: r.did, tk, name, hall: hallLvBase(d), built: built.length, score: hallLvBase(d) * 100 + built.reduce((a, i) => a + i.lv, 0), shUntil: d.sh || 0, updated: r.updated, wn, pv: r.pv || 0 });
     }
     return (topCache = { at: t, ent });
   }
@@ -845,12 +850,45 @@ export function createApp(deps) {
     const did = cleanDid(new URL(req.url).searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
     const t = nowFn(), me = await loadBase(env, did, t); await settleWeek(env, t);
     const D = await topData(env, t), curW = BASE_WEEK(t), pc = me.base.pc || {};
-    const all2 = D.ent.filter((e) => e.built >= 2).map((e) => ({ tk: e.tk, name: e.name, hall: e.hall, n: e.built, score: e.score, me: e.did === did, sh: e.shUntil > t, shT: Math.max(0, e.shUntil - t), cd: (pc[e.tk] || 0) > t, cdT: Math.max(0, (pc[e.tk] || 0) - t), ago: Math.max(0, t - e.updated) }));
-    const wk = D.ent.filter((e) => e.wn > 0).map((e) => ({ name: e.name, n: e.wn, me: e.did === did })).sort((a, b) => b.n - a.n); wk.forEach((x, i) => { x.rank = i + 1; });
+    const all2 = D.ent.filter((e) => e.built >= 2).map((e) => ({ tk: e.tk, name: e.name, hall: e.hall, n: e.built, score: e.score, me: e.did === did, sh: e.shUntil > t, shT: Math.max(0, e.shUntil - t), ph: e.pv || 0, cd: (pc[e.tk] || 0) > t, cdT: Math.max(0, (pc[e.tk] || 0) - t), ago: Math.max(0, t - e.updated) }));
+    const wk = D.ent.filter((e) => e.wn > 0).map((e) => ({ tk: e.tk, ph: e.pv || 0, name: e.name, n: e.wn, me: e.did === did })).sort((a, b) => b.n - a.n); wk.forEach((x, i) => { x.rank = i + 1; });
     const lastRow = await first(env, 'SELECT res FROM base_weeks WHERE w = ?', curW - 1), weekInfo = { w: curW, leftMs: BASE_PTS.weekStart + (curW + 1) * 7 * 86400e3 - t, prizes: weekPrizes(env), min: BASE_PTS.weekMin, list: wk.slice(0, 10), mine: wk.find((x) => x.me) || null, last: lastRow ? JSON.parse(lastRow.res) : null };
     all2.sort((a, b) => b.score - a.score || a.ago - b.ago); all2.forEach((x, i) => { x.rank = i + 1; });
     const list = all2.slice(0, 30), mine = all2.find((x) => x.me); if (mine && !list.includes(mine)) list.push(mine);
     return J({ ok: true, list, total: all2.length, now: t, week: weekInfo });
+  }
+  // ---- Profil pemain: bio singkat + foto kecil (JPEG hasil kecilkan di klien, disimpan di D1 sebagai teks base64, maks ~20 KB). Foto disajikan lewat /api/base/photo?tk=&v= (cache lama, v = versi). ----
+  const PHOTO_MAX = 20000, B64_HEAD = 'data:image/jpeg;base64,';
+  const cleanBio = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  function photoOk(s) {
+    if (typeof s !== 'string' || !s.startsWith(B64_HEAD)) return null; const b = s.slice(B64_HEAD.length); if (b.length < 100 || b.length > Math.ceil(PHOTO_MAX * 4 / 3) + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b)) return null;
+    let raw; try { raw = atob(b.slice(0, 8)); } catch (e) { return null; } if (raw.charCodeAt(0) !== 0xff || raw.charCodeAt(1) !== 0xd8 || raw.charCodeAt(2) !== 0xff) return null; return b;      // harus benar-benar JPEG
+  }
+  async function routeBaseProfile(env, req) {
+    const t = nowFn();
+    if (req.method === 'POST') {
+      const b = await readBody(req, 40000), did = cleanDid(b.did); if (did.length < 16) throw new HttpError(400, 'bad_request');
+      if (!(await first(env, 'SELECT did FROM bases WHERE did = ?', did))) return J({ ok: false, error: 'no_base' }, 200);
+      const cur = await first(env, 'SELECT bio, photo, ver, updated FROM profiles WHERE did = ?', did); if (cur && t - cur.updated < 3000) throw new HttpError(429, 'slow_down');
+      let bio = cur ? cur.bio : '', photo = cur ? cur.photo : null, ver = cur ? cur.ver : 0;
+      if (b.bio !== undefined) bio = cleanBio(b.bio);
+      if (b.photo === null) { photo = null; } else if (b.photo !== undefined) { const p = photoOk(b.photo); if (!p) return J({ ok: false, error: 'bad_photo' }, 200); photo = p; ver = t; }
+      await run(env, 'INSERT INTO profiles (did, bio, photo, ver, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET bio = excluded.bio, photo = excluded.photo, ver = excluded.ver, updated = excluded.updated', did, bio, photo, ver, t);
+      topCache = null; return J({ ok: true, bio, ph: photo ? ver : 0 });
+    }
+    const u = new URL(req.url), did = cleanDid(u.searchParams.get('did')); if (did.length < 16) throw new HttpError(400, 'bad_request');
+    const tkQ = String(u.searchParams.get('tk') || '').replace(/[^a-f0-9]/g, '').slice(0, 12), D = await topData(env, t), myTk = await tkOf(env, did), tk = tkQ || myTk;
+    const all2 = D.ent.filter((e) => e.built >= 2).sort((a, b) => b.score - a.score || b.updated - a.updated), ent = D.ent.find((e) => e.tk === tk);
+    if (!ent) { if (tk !== myTk) return J({ ok: false, error: 'no_player' }, 200); const n = await first(env, 'SELECT name FROM players WHERE did = ?', did), f = await first(env, 'SELECT bio, photo, ver FROM profiles WHERE did = ?', did); return J({ ok: true, me: true, tk, name: (n && n.name) || 'Suku ' + tk.slice(0, 4).toUpperCase(), hall: 1, built: 0, score: 0, rank: 0, bio: (f && f.bio) || '', ph: f && f.photo ? f.ver : 0 }); }
+    const f = await first(env, 'SELECT bio, photo, ver FROM profiles WHERE did = ?', ent.did), rk = all2.findIndex((e) => e.tk === tk);
+    return J({ ok: true, me: tk === myTk, tk, name: ent.name, hall: ent.hall, built: ent.built, score: ent.score, rank: rk >= 0 ? rk + 1 : 0, bio: (f && f.bio) || '', ph: f && f.photo ? f.ver : 0 });
+  }
+  async function routeBasePhoto(env, req) {
+    const u = new URL(req.url), tk = String(u.searchParams.get('tk') || '').replace(/[^a-f0-9]/g, '').slice(0, 12); if (tk.length < 12) throw new HttpError(400, 'bad_request');
+    const D = await topData(env, nowFn()), ent = D.ent.find((e) => e.tk === tk); const f = ent ? await first(env, 'SELECT photo FROM profiles WHERE did = ? AND photo IS NOT NULL', ent.did) : null;
+    if (!f) return new Response('', { status: 404, headers: { 'cache-control': 'no-store' } });
+    const bin = atob(f.photo), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Response(a, { status: 200, headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
   }
   async function routeBaseVisit(env, req) {
     const b = await readBody(req), did = cleanDid(b.did), tk = String(b.tk || '').replace(/[^a-f0-9]/g, '').slice(0, 12); if (did.length < 16 || tk.length < 12) throw new HttpError(400, 'bad_request');
@@ -917,6 +955,8 @@ export function createApp(deps) {
       if (m === 'GET' && path === '/api/base/players') return await routeBasePlayers(env, request);
       if (m === 'GET' && path === '/api/base/top') return await routeBaseTop(env, request);
       if (m === 'POST' && path === '/api/base/points') return await routeBasePoints(env, request);
+      if ((m === 'GET' || m === 'POST') && path === '/api/base/profile') return await routeBaseProfile(env, request);
+      if (m === 'GET' && path === '/api/base/photo') return await routeBasePhoto(env, request);
       if (m === 'POST' && path === '/api/base/visit') return await routeBaseVisit(env, request);
       if (m === 'POST' && path === '/api/clan') return await routeClan(env, request);
       if (m === 'POST' && path === '/api/beat') return await routeBeat(env, request);

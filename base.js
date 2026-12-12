@@ -1083,10 +1083,57 @@ const BaseView = (() => {
     pgSay(tr(map[err] || 'top_why_busy', { t: (p.shT || p.cdT) ? fmtT(p.shT || p.cdT) : '…' }));
     if (err === 'shielded' || err === 'cooldown') fetch('/api/base/top?did=' + devId(), { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j && j.ok && S.pgOpen === 'top') { S.topList = j; S.topAt = now(); renderPg(); } }).catch(() => {});   // segarkan status perisai
   }
+  // ---------- Profil pemain: foto + bio (disimpan di server; foto dikecilkan jadi 160x160 JPEG di HP) ----------
+  function photoFromFile(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { try { const N = 160, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), s = Math.min(im.naturalWidth, im.naturalHeight), sx = (im.naturalWidth - s) / 2, sy = (im.naturalHeight - s) / 2; g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); g.drawImage(im, sx, sy, s, s, 0, 0, N, N); let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 26000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } URL.revokeObjectURL(url); d.length > 26000 ? rej(new Error('big')) : res(d); } catch (e) { rej(e); } };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); }; im.src = url;
+    });
+  }
+  async function profPost(body) {
+    const r = await fetch('/api/base/profile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ did: devId() }, body)) }); let j = null; try { j = await r.json(); } catch (e) { /* abaikan */ }
+    return r.status === 429 ? { ok: false, error: 'slow' } : j || { ok: false, error: 'net' };
+  }
+  async function openProf(tk) {
+    S.prof = undefined; S.profTk = tk || null; openPg('prof');
+    try { const r = await fetch('/api/base/profile?did=' + devId() + (tk ? '&tk=' + tk : ''), { cache: 'no-store' }), j = await r.json(); S.prof = j && j.ok ? j : null; } catch (e) { S.prof = null; }
+    if (S.pgOpen === 'prof') renderPg();
+  }
+  function renderProf(root, el) {
+    $('bvPgT').textContent = tr('prof_title'); $('bvPgS').textContent = '';
+    const P = S.prof; if (P === undefined) { root.appendChild(el('pgN', '…')); return; } if (!P) { root.appendChild(el('pgN', tr('bv_need_online'))); root.appendChild(clBtn(tr('prof_back'), () => openPg('top'))); return; }
+    const box = el('profBox'), av = rkAvatar({ name: P.name, tk: null }, 'huge'); av.classList.remove('tap');
+    if (P.ph) { const im = document.createElement('img'); im.alt = ''; im.onload = () => { av.textContent = ''; av.appendChild(im); av.style.background = '#222'; }; im.src = photoUrl(P.tk, P.ph); }
+    const pick = () => {
+      if (!S.online) { pgSay(tr('bv_need_online')); return; } const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.addEventListener('change', async () => { const fl = inp.files && inp.files[0]; if (!fl) return; pgSay(tr('prof_uploading'), true); let d; try { d = await photoFromFile(fl); } catch (e) { pgSay(tr('prof_bad_photo')); return; }
+        const j = await profPost({ photo: d }); if (j.ok) { P.ph = j.ph; S.topList = undefined; pgSay(tr('prof_saved'), true); renderPg(); } else pgSay(j.error === 'slow' ? tr('prof_slow') : tr('prof_bad_photo')); });
+      inp.click();
+    };
+    box.appendChild(av); if (P.me) av.addEventListener('click', pick);
+    box.appendChild(el('profNm', P.name + (P.me ? ' ' + tr('top_me') : '')));
+    const ch = el('profChips', ''); ch.appendChild(clEl('span', '', tr('pl_th', { n: P.hall }))); ch.appendChild(clEl('span', '', '⭐ ' + fmtN(P.score))); if (P.rank) ch.appendChild(clEl('span', '', '🏆 #' + P.rank)); ch.appendChild(clEl('span', '', P.built + ' 🏗')); box.appendChild(ch);
+    if (P.me) {
+      box.appendChild(el('profLb', tr('prof_bio'))); const ta = document.createElement('textarea'); ta.maxLength = 120; ta.rows = 3; ta.value = P.bio || ''; ta.placeholder = tr('prof_bio_ph'); ta.className = 'profTa'; box.appendChild(ta);
+      const cnt = el('profCnt', ta.value.length + '/120'); ta.addEventListener('input', () => { cnt.textContent = ta.value.length + '/120'; }); box.appendChild(cnt);
+      const row = el('profBtns', ''); row.appendChild(clBtn('📷 ' + tr('prof_photo'), pick));
+      if (P.ph) row.appendChild(clBtn('🗑 ' + tr('prof_photo_del'), async () => { const j = await profPost({ photo: null }); if (j.ok) { P.ph = 0; S.topList = undefined; renderPg(); pgSay(tr('prof_saved'), true); } else pgSay(j.error === 'slow' ? tr('prof_slow') : tr('bv_need_online')); }));
+      row.appendChild(clBtn('💾 ' + tr('prof_save'), async () => { const j = await profPost({ bio: ta.value }); if (j.ok) { P.bio = j.bio; ta.value = j.bio; cnt.textContent = j.bio.length + '/120'; pgSay(tr('prof_saved'), true); } else pgSay(j.error === 'slow' ? tr('prof_slow') : tr('bv_need_online')); })); box.appendChild(row);
+      box.appendChild(el('pgN', tr('prof_rules')));
+    } else { box.appendChild(el('profBio', P.bio || tr('prof_empty_bio'))); }
+    box.appendChild(clBtn('⬅ ' + tr('prof_back'), () => openPg('top'))); root.appendChild(box);
+  }
   /* papan peringkat: podium 3 teratas (juara 1 di tengah, lebih tinggi) + daftar rapi mulai peringkat 4 */
   const rkHue = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
   const fmtN = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  function rkAvatar(p, cls) { const a = clEl('div', 'rkAv ' + (cls || ''), (String(p.name || '?').trim().charAt(0) || '?').toUpperCase()); a.style.background = 'linear-gradient(145deg,hsl(' + rkHue(p.name || '') + ',60%,52%),hsl(' + ((rkHue(p.name || '') + 40) % 360) + ',55%,30%))'; return a; }
+  const photoUrl = (tk, v) => '/api/base/photo?tk=' + tk + '&v=' + v;
+  function rkAvatar(p, cls) {
+    const a = clEl('div', 'rkAv ' + (cls || '') + (p.tk ? ' tap' : ''), (String(p.name || '?').trim().charAt(0) || '?').toUpperCase()); a.style.background = 'linear-gradient(145deg,hsl(' + rkHue(p.name || '') + ',60%,52%),hsl(' + ((rkHue(p.name || '') + 40) % 360) + ',55%,30%))';
+    if (p.tk && p.ph) { const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.onload = () => { a.textContent = ''; a.appendChild(im); a.style.background = '#222'; }; im.src = photoUrl(p.tk, p.ph); }
+    if (p.tk) a.addEventListener('click', (ev) => { ev.stopPropagation(); openProf(p.tk); });
+    return a;
+  }
   function rankBoard(list) {
     const box = clEl('div', 'rkBoard'), top = list.slice(0, 3), rest = list.slice(3), medal = ['🥇', '🥈', '🥉'];
     if (top.length) {
@@ -1105,6 +1152,7 @@ const BaseView = (() => {
   function renderPg() {
     const root = $('bvPgBody'); if (!root || !S.pgOpen) return; root.textContent = ''; const el = (c, t) => clEl('div', c, t);
     if (S.pgOpen === 'adv') { renderAdv(root, el); return; }
+    if (S.pgOpen === 'prof') { renderProf(root, el); return; }
     $('bvPgT').textContent = tr(S.pgOpen === 'top' ? 'top_title' : 'hs_title'); $('bvPgS').textContent = '';
     if (S.pgOpen === 'hist') {
       const row = (e, att) => {
@@ -1124,13 +1172,13 @@ const BaseView = (() => {
       root.appendChild(el('pgH', tr('wk_title', { t: fmtT(Math.max(0, W.leftMs - (now() - (S.topAt || now())))) })));
       root.appendChild(el('pgN', tr('wk_hint', { p: W.prizes.join(' / '), m: W.min })));
       if (!W.list.length) root.appendChild(el('pgN', tr('hs_empty')));
-      if (W.list.length) root.appendChild(rankBoard(W.list.map((p) => ({ rank: p.rank, name: p.name, me: p.me, score: p.n, unit: '🏆', sub: W.prizes[p.rank - 1] ? '🎁 ' + W.prizes[p.rank - 1] : '' }))));
+      if (W.list.length) root.appendChild(rankBoard(W.list.map((p) => ({ tk: p.tk, ph: p.ph, rank: p.rank, name: p.name, me: p.me, score: p.n, unit: '🏆', sub: W.prizes[p.rank - 1] ? '🎁 ' + W.prizes[p.rank - 1] : '' }))));
       if (W.mine && W.mine.rank > 10) root.appendChild(el('pgN', tr('wk_me', { r: W.mine.rank, n: W.mine.n })));
       if (W.last && W.last.length) root.appendChild(el('pgN', tr('wk_last', { w: W.last.map((x) => '#' + x.rank + ' ' + x.name + ' (+' + x.prize + ')').join(' · ') })));
       root.appendChild(el('pgH', tr('top_title')));
     }
     root.appendChild(el('pgN', tr('top_hint')));
-    root.appendChild(rankBoard(T.list.map((p) => ({ rank: p.rank, name: p.name, me: p.me, score: p.score, unit: '⭐', sub: tr('pl_th', { n: p.hall }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''), atk: p.me ? null : { dim: !!(p.sh || p.cd), fn: () => attackTop(p) } }))));
+    root.appendChild(rankBoard(T.list.map((p) => ({ tk: p.tk, ph: p.ph, rank: p.rank, name: p.name, me: p.me, score: p.score, unit: '⭐', sub: tr('pl_th', { n: p.hall }) + ' · ' + p.n + '🏗' + (p.sh ? ' · ' + tr('top_shield') : '') + (p.cd ? ' · ' + tr('top_cd') : ''), atk: p.me ? null : { dim: !!(p.sh || p.cd), fn: () => attackTop(p) } }))));
   }
   // ---------- kunjungi basis pemain lain (hanya lihat desain) ----------
   async function openPlayers(v) {
@@ -1294,7 +1342,7 @@ const BaseView = (() => {
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
-    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top'); $('bvAdvBtn').textContent = tr('adv_btn');
+    const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top'); $('bvAdvBtn').textContent = tr('adv_btn'); $('bvProfBtn').textContent = '👤 ' + tr('prof_btn');
     if (S.pgOpen && (held || it || S.bt)) S.pgOpen = false; $('bvPg').classList.toggle('hidden', !S.pgOpen); if (S.plOpen && (held || it || S.bt)) S.plOpen = S.pgOpen = false; $('bvPlayers').classList.toggle('hidden', !S.plOpen); if (S.clOpen && (held || it || S.bt)) S.clOpen = false; $('bvClan').classList.toggle('hidden', !S.clOpen); $('basePage').classList.toggle('pnOpen', !!(warOn || armyOn || S.clOpen || S.plOpen || S.pgOpen)); $('bvClanBtn').classList.toggle('on', !!S.clOpen);
     { const dr = !!S.draft; $('basePage').classList.toggle('draft', dr); $('bvDraft').classList.toggle('hidden', !dr); if (dr) { $('bvDraftT').textContent = tr('adv_edit_t', { n: S.draft.s }); $('bvDraftSave').textContent = tr('adv_save'); $('bvDraftX').textContent = tr('adv_cancel'); $('bvDraftClr').textContent = tr('adv_clear'); }
       $('bvDone').classList.toggle('hidden', !(S.quick && !dr && ((held && held.idx < 0) || (it && !held)))); $('bvDone').textContent = tr('bv_done'); }
@@ -1378,7 +1426,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvProfBtn', () => openProf(null)], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
@@ -1411,5 +1459,5 @@ const BaseView = (() => {
       const j = await r.json(); return j && j.ok ? j : null;
     } catch (e) { return null; }
   }
-  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _prep: (id) => prepBattle(id), _ui: () => ui(), _setGhost: (x, y) => setGhost(x, y), _enterDraft: (k) => enterDraft(k), _saveDraft: () => saveDraft(), _draftClear: () => draftClear() };
+  return { open, close, peek, bridge, _S: S, _vUpdate: (v, dt) => vUpdate(v, dt), _tUpdate: (dt) => troopsUpdate(dt), _btUpdate: (dt) => btUpdate(dt), _placeSel: () => placeSel(), _prep: (id) => prepBattle(id), _ui: () => ui(), _setGhost: (x, y) => setGhost(x, y), _enterDraft: (k) => enterDraft(k), _saveDraft: () => saveDraft(), _draftClear: () => draftClear(), _openProf: (tk) => openProf(tk) };
 })();

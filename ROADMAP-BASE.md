@@ -121,3 +121,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## 2026-12-13c — Peringkat bergaya podium
 - Top Pemain & peringkat mingguan: podium 3 teratas (juara 1 di tengah, lebih tinggi, medali), daftar bulat mulai peringkat 4 (nomor, avatar inisial berwarna, nama, ⭐ skor dipisah spasi ribuan, tombol Serang). Baris sendiri disorot emas.
+
+## 2026-12-14a — Profil pemain (foto + bio)
+- Tabel baru `profiles` (dibuat otomatis oleh SCHEMA). Endpoint: GET/POST /api/base/profile, GET /api/base/photo?tk=&v= (foto JPEG 160x160 ≤20 KB, cache 1 hari per versi), admin POST /api/admin/profile-clear {tk} untuk moderasi.
+- Ketuk avatar di peringkat -> profil pemain; tombol "👤 Profil" -> profil sendiri (ganti/hapus foto dari HP, bio maks 120 huruf). did tidak pernah dikirim ke pemain lain (hanya tk hash).
+- Moderasi foto: BELUM ada pemeriksaan otomatis isi gambar; pantau lewat admin. Pertimbangkan tombol Lapor sebelum rilis publik.

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261213c","./base-logic.js":"./base-logic.js?v=20261213c","./battle.js":"./battle.js?v=20261213c"}}</script>
+  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261214a","./base-logic.js":"./base-logic.js?v=20261214a","./battle.js":"./battle.js?v=20261214a"}}</script>
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -696,6 +696,10 @@
     .rkAv { flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); border: 3px solid rgba(255,255,255,.55); box-shadow: 0 2px 5px rgba(0,0,0,.4); } .rkAv.big { width: clamp(46px, 13vh, 62px); height: clamp(46px, 13vh, 62px); font-size: 24px; } .rkTop.r1 .rkAv.big { width: clamp(54px, 15vh, 72px); height: clamp(54px, 15vh, 72px); border-color: #ffd54f; } .rkTop.r2 .rkAv { border-color: #cfd8dc; } .rkTop.r3 .rkAv { border-color: #ff9a62; }
     .rkNm { max-width: 100%; font-weight: 900; font-size: .95em; letter-spacing: .4px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkSc { font-weight: 900; color: #ffd54f; white-space: nowrap; } .rkTop small { opacity: .75; font-size: .72em; } .rkTop button { margin-top: 3px; }
     .rkRow { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; background: linear-gradient(90deg, rgba(110,30,100,.85), rgba(80,25,90,.85)); border: 2px solid transparent; } .rkRow.me { border-color: #ffd54f; background: linear-gradient(90deg, rgba(150,90,40,.8), rgba(100,40,90,.85)); } .rkNo { min-width: 1.6em; text-align: center; font-weight: 900; color: #c9b6ff; } .rkTx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rkTx b { text-transform: uppercase; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkTx small { opacity: .7; font-size: .75em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rkRow button, .rkTop button { border: 0; border-radius: 10px; padding: 5px 10px; font: inherit; font-weight: 800; background: #ffca28; color: #3e2723; cursor: pointer; flex: none; } .rkRow button.dim, .rkTop button.dim { opacity: .45; }
+    .rkAv img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; } .rkAv { overflow: hidden; } .rkAv.tap { cursor: pointer; } .rkAv.huge { width: clamp(84px, 26vh, 120px); height: clamp(84px, 26vh, 120px); font-size: 44px; border-color: #ffd54f; margin: 0 auto; }
+    .profBox { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: 520px; width: 100%; margin: 0 auto; text-align: center; } .profNm { font-weight: 900; font-size: 1.3em; text-transform: uppercase; letter-spacing: .5px; } .profChips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .profChips span { background: rgba(255,255,255,.12); border-radius: 999px; padding: 3px 10px; font-weight: 800; font-size: .9em; }
+    .profBio { background: rgba(255,255,255,.09); border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; } .profLb { text-align: left; font-weight: 800; color: #ffd54f; } .profTa { width: 100%; box-sizing: border-box; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; font: inherit; padding: 8px 10px; resize: none; } .profCnt { text-align: right; opacity: .65; font-size: .8em; } .profBtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .profBox button { border: 0; border-radius: 12px; padding: 8px 14px; font: inherit; font-weight: 800; background: #ffca28; color: #3e2723; cursor: pointer; }
     .advCard { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.09); cursor: pointer; border: 2px solid transparent; } .advCard.me { background: rgba(255,213,79,.2); border-color: #ffd54f; } .advCard .mm { width: clamp(84px, 24vh, 140px); height: auto; aspect-ratio: 1; image-rendering: pixelated; border-radius: 8px; border: 2px solid rgba(255,255,255,.35); flex: none; } .advCard .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .advCard small { opacity: .8; } .advCard button { flex: none; } .advCard button.dim { opacity: .45; }
     .pgRow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.09); } .pgRow.me { background: rgba(255,213,79,.2); } .pgRow .rk { min-width: 2.2em; font-weight: 900; color: #ffd54f; text-align: center; } .pgRow .tx { flex: 1; min-width: 0; word-break: break-word; } .pgRow .tx small { display: block; opacity: .8; font-size: .85em; }
     #bvWar, #bvArmy, #bvClan, #bvPlayers { touch-action: pan-y; overscroll-behavior: contain; }
@@ -1005,7 +1009,7 @@
       <button id="bvRot" class="bpBack" type="button" aria-label="Rotate">🌀</button>
       <button id="bvView" class="bpBack" type="button" aria-label="Reset view">🏕️</button>
     </div>
-    <div id="bvSide"><button id="bvPickBtn" type="button" class="hidden"></button><button id="bvWarBtn" type="button"></button><button id="bvHistBtn" type="button"></button><button id="bvTopBtn" type="button"></button><button id="bvAdvBtn" type="button"></button></div>
+    <div id="bvSide"><button id="bvPickBtn" type="button" class="hidden"></button><button id="bvWarBtn" type="button"></button><button id="bvHistBtn" type="button"></button><button id="bvTopBtn" type="button"></button><button id="bvAdvBtn" type="button"></button><button id="bvProfBtn" type="button"></button></div>
     <div id="bvRes"><span id="bvR_meat" class="bvChip"></span><span id="bvR_wood" class="bvChip"></span><span id="bvR_stone" class="bvChip"></span><span id="bvBuilders" class="bvChip"></span><button id="bvPts" type="button" class="bvChip hidden"></button><button id="bvAll" type="button" class="hidden" data-i18n="bv_all">🧺 Ambil semua</button><button id="bvArmyChip" type="button" class="bvChip hidden"></button><span id="bvShield" class="bvChip hidden"></span></div>
     <div id="bvGuide" class="hidden"><div class="gdBox"><div class="gdHead"><b data-i18n="gd_title">📖 Panduan Vosil Base</b><button id="bvGuideX" type="button">✕</button></div><div id="bvGuideBody"></div></div></div>
     <div id="bvPg" class="hidden"><div class="bvRow"><b id="bvPgT"></b><span id="bvPgS"></span><button id="bvPgX" type="button">✕</button></div><div id="bvPgMsg" class="hidden"></div><div id="bvPgBody"></div></div>
@@ -1126,13 +1130,13 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261213c"></script>
-  <script src="backguard.js?v=20261213c"></script>
-  <script src="audio.js?v=20261213c"></script>
-  <script src="wallet.js?v=20261213c"></script>
-  <script src="arena-client.js?v=20261213c"></script>
-  <script src="base.js?v=20261213c"></script>
-  <script src="survival.js?v=20261213c"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261213c</div>
+  <script src="lang.js?v=20261214a"></script>
+  <script src="backguard.js?v=20261214a"></script>
+  <script src="audio.js?v=20261214a"></script>
+  <script src="wallet.js?v=20261214a"></script>
+  <script src="arena-client.js?v=20261214a"></script>
+  <script src="base.js?v=20261214a"></script>
+  <script src="survival.js?v=20261214a"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261214a</div>
 </body>
 </html>

@@ -166,3 +166,7 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## 2026-12-21a — Antre rapi tanpa gedek
 - battle.js: gerak pasukan memakai penghindaran (bergeser menyamping / berhenti bila akan menabrak, bukan saling dorong yang membuat getar); kecepatan dihaluskan dengan inersia; sasaran dipertahankan sampai hancur; pasukan yang tak kebagian tempat di bangunan diam menunggu antrean dekat bangunan; pengawal penembak dipertahankan (tidak berpindah-pindah). Tempat per bangunan 5*ukuran+3.
+
+## 2026-12-22a — Slot 4 T-Rex, penembak dibagi, pasukan menyatu
+- battle.js: tiap bangunan muat 4 T-Rex (8 bobot; Town Hall lebih besar); penembak (pemburu/api) dibagi ke bangunan yang sedang dikeroyok pembuka jalan (minimal 2 per bangunan bila cukup) dan tetap menembak dari jarak; bug "mundur terus walau sudah dalam jangkauan" diperbaiki. Pembuka jalan sejenis yang berdesakan/menunggu >0,5 dtk MENYATU (maks ×4): HP +15%, serangan +5%, badan membesar; kerugian dihitung per badan asal. Frame unit kini memuat jumlah (idx 8) dan HP maks (idx 9).
+- base.js: pasukan menyatu tampil lebih besar dengan label emas ×N, efek debu+ledakan kecil saat menyatu, HP bar memakai HP maks baru.

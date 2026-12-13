@@ -561,6 +561,10 @@ const BaseView = (() => {
   function updCards(bt, cnt) {
     for (const t of Object.keys(bt.cards)) { const k = bt.cards[t], v = cnt[t] || 0; if (v === k.n) continue; k.n = v; k.ct.textContent = v; k.el.classList.toggle('zero', v === 0); k.ct.classList.add('pop'); setTimeout(() => k.ct.classList.remove('pop'), 220); }
   }
+  function fuseLabel(n) {                                                  // keterangan karakter yang menyatu: "×N" emas di atas bilah nyawa
+    const T = S.T, c = document.createElement('canvas'); c.width = 96; c.height = 48; const x = c.getContext('2d'); x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 7; x.strokeStyle = '#3e2723'; x.strokeText('×' + n, 48, 25); x.fillStyle = '#ffd54f'; x.fillText('×' + n, 48, 25);
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false })); sp.scale.set(0.8, 0.4, 1); sp.renderOrder = 10; return sp;
+  }
   function mkBar(w) { const T = S.T, m = new T.Mesh(new T.BoxGeometry(1, 0.09, 0.03), new T.MeshBasicMaterial({ color: 0x66bb6a })); m.userData.w = w; m.visible = false; return m; }
   function enterBattle(sim) {
     const T = S.T, g = new T.Group(), bt = { sim, t: 0, i: 0, fi: -1, done: false, g, bld: [], un: [], fx: [] };
@@ -718,11 +722,13 @@ const BaseView = (() => {
     const cnt = {};
     /* pemisahan/antrean pasukan kini dihitung di simulasi (battle.js), jadi tampilan cukup mengikuti posisi simulasi: halus & tidak bertumpuk */
     bt.un.forEach((o, j) => {
-      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k , z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + 1; const atk = bt.ended ? 0 : ua[6]; o.atkNow = !!atk;
+      const ua = a.u[j], ub = c.u[j], x = ua[1] + (ub[1] - ua[1]) * k , z = ua[2] + (ub[2] - ua[2]) * k, alive = ub[4] === 1 || (ua[4] === 1 && k < 0.5), g = o.tp.g, mv = o.lx !== null && Math.hypot(x - o.lx, z - o.lz) > 0.002; if (alive) cnt[o.u.t] = (cnt[o.u.t] || 0) + (ub[8] || 1); const atk = bt.ended ? 0 : ua[6]; o.atkNow = !!atk;
       if (ub[4] === 2) { g.visible = false; o.bar.visible = false; return; }                                // pencuri yang sudah kabur membawa bahan
       if (!alive && o.dying === undefined) { o.dying = 0.3; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.7, o.u.t); }
       if (!alive && o.dying > 0) { o.dying -= dt; const s = Math.max(0.01, o.dying / 0.3); g.scale.set(s, s, s); g.visible = true; o.bar.visible = false; return; }
-      g.visible = !!alive; o.bar.visible = !!alive && ua[3] < o.u.max; if (!alive) return;
+      const nn = ub[8] || 1, mx = ub[9] || o.u.max; g.visible = !!alive; o.bar.visible = !!alive && ua[3] < mx; if (o.lb) o.lb.visible = !!alive && nn > 1; if (!alive) return;
+      if (nn !== (o.nn || 1)) { if (nn > (o.nn || 1)) { try { for (let k4 = 0; k4 < 4; k4++) fxAdd('dust', x + (Math.random() - 0.5) * 0.8, 0.4 + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.8); fxAdd('blast', x, 0.5, z); snd('hit', x, z, 0.9, o.u.t); } catch (e) { /* efek saja */ } o.pop = 0.35; } o.nn = nn; }
+      { const tsc = 1 + 0.22 * (nn - 1); o.scl = o.scl === undefined ? tsc : o.scl + (tsc - o.scl) * Math.min(1, dt * 5); if (o.pop > 0) o.pop -= dt; const sc = o.scl * (1 + (o.pop > 0 ? Math.sin(o.pop / 0.35 * Math.PI) * 0.25 : 0)); g.scale.set(sc, sc, sc); o.sc = sc; }
       if (o.sx === undefined || Math.hypot(x - o.sx, z - o.sz) > 2) { o.sx = x; o.sz = z; o.vx = 0; o.vz = 0; } else { const ek = Math.min(1, dt * 12), px = o.sx, pz = o.sz; o.sx += (x - o.sx) * ek; o.sz += (z - o.sz) * ek; if (dt > 0) { o.vx = (o.vx || 0) * 0.8 + (o.sx - px) / dt * 0.2; o.vz = (o.vz || 0) * 0.8 + (o.sz - pz) / dt * 0.2; } }
       const sp2 = Math.hypot(o.vx || 0, o.vz || 0), wy = atk || sp2 < 0.25 ? ua[5] : Math.atan2(o.vx, o.vz);
       g.position.set(o.sx, 0, o.sz); o.yaw = o.yaw === undefined ? wy : lerpAng(o.yaw, wy, Math.min(1, dt * 7)); g.rotation.y = o.yaw; o.lx = o.sx; o.lz = o.sz; o.ph = (o.ph || 0) + dt * (mv ? 11 : 3);
@@ -738,7 +744,7 @@ const BaseView = (() => {
           o.sp = 0.22;
         } else if (o.sp <= 0) { if (o.melee) { const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz) || 1; fxAdd('spark', x + dx / l * 0.7, 0.55 + Math.random() * 0.3, z + dz / l * 0.7); snd('hit', x, z, 0.8, o.u.t); o.sp = 0.28 + Math.random() * 0.1; } else { arrow(x, 0.9, z, tx, 1.0, tz, 0.3); snd('arrow', x, z, 0.6, o.u.t); o.sp = 0.6; } }
       }
-      const f = Math.max(0, ua[3]) / o.u.max; o.bar.position.set(x, 1.7, z); o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
+      const f = Math.max(0, ua[3]) / mx, sc2 = o.sc || 1; o.bar.position.set(x, 1.7 * sc2, z); if (nn > 1) { try { if (!o.lb) { o.lb = fuseLabel(nn); bt.g.add(o.lb); o.lbn = nn; } else if (o.lbn !== nn) { bt.g.remove(o.lb); o.lb = fuseLabel(nn); bt.g.add(o.lb); o.lbn = nn; } o.lb.visible = true; o.lb.position.set(x, 1.7 * sc2 + 0.32, z); } catch (e) { /* label saja */ } } o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
     if (bt.cards) updCards(bt, cnt);
     let dead = 0, tot = 0, hall = false;

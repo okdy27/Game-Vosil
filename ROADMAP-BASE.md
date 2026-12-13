@@ -163,3 +163,6 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## 2026-12-20a — Perbaikan: pasukan tidak menggigit pagar bila ada celah
 - battle.js (stepTo): memasuki sel pagar kini dihitung mahal saat memilih langkah (sebelumnya terlihat murah sehingga pagar digigit walau ada celah). Hasil: sisi dengan celah lewat celah; sisi tertutup menjebol satu pagar saja lalu masuk; satu titik jebol per rombongan (hanya bila terjangkau), jalur dihitung ulang seketika begitu pagar roboh.
+
+## 2026-12-21a — Antre rapi tanpa gedek
+- battle.js: gerak pasukan memakai penghindaran (bergeser menyamping / berhenti bila akan menabrak, bukan saling dorong yang membuat getar); kecepatan dihaluskan dengan inersia; sasaran dipertahankan sampai hancur; pasukan yang tak kebagian tempat di bangunan diam menunggu antrean dekat bangunan; pengawal penembak dipertahankan (tidak berpindah-pindah). Tempat per bangunan 5*ukuran+3.

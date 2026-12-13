@@ -29,8 +29,10 @@ export function simulate(army, target, deploy, seed, opts) {
   const grp = pts.map(() => []); list.forEach((k, i) => grp[i % pts.length].push(i));
   list.forEach((k, i) => {
     const T = TROOPS[k], lv = troopLv(opts && opts.tl, k), mul = troopMul(lv), pi = i % pts.length, P = pts[pi], m = grp[pi].length, kk = grp[pi].indexOf(i), off = (kk - (m - 1) / 2) * Math.min(1.1, 20 / Math.max(1, m)), j = (R() - 0.5) * 0.3;
-    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: Math.round(T.hp * mul), max: Math.round(T.hp * mul), lv, dps: T.dmg * mul, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0, g: pi, n: 1 });
+    U.push({ id: id++, t: k, x: P.x + P.tx * (off + j), z: P.z + P.tz * (off + j), hp: Math.round(T.hp * mul), max: Math.round(T.hp * mul), lv, dps: T.dmg * mul, range: T.range, splash: T.splash || 0, steal: T.steal || null, carry: 0, work: 0, flee: false, esc: false, speed: TROOP_SPEED[k] || 2, tgt: -1, re: 0, stun: 0, alive: true, yaw: 0, g: pi, n: 1, r: 0.35, pr: 1, rg: false, nb: [] });
   });
+  const SEPR = { rex: 0.62, trike: 0.5, raptor: 0.32, hunter: 0.26, flame: 0.26, thiefm: 0.26, thiefw: 0.26, thiefs: 0.26 };
+  for (const u of U) { u.r = SEPR[u.t] || 0.35; u.pr = ({ rex: 5, trike: 4, raptor: 3, flame: 2, hunter: 2 })[u.t] || 1; u.rg = u.t === 'hunter' || u.t === 'flame'; }
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false; const stolen = { meat: 0, wood: 0, stone: 0 }, claimed = { meat: 0, wood: 0, stone: 0 };
   const edgeDist = (u, b) => Math.max(0, hyp(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
   const wallAt = (x, z) => B.find((b) => b.alive && b.type === 'wall' && x >= b.x && x < b.x + 1 && z >= b.y && z < b.y + 1);
@@ -38,7 +40,9 @@ export function simulate(army, target, deploy, seed, opts) {
   // ---- tempat mengelilingi bangunan: bangunan kecil hanya muat beberapa penyerang jarak dekat (bobot: raptor 1, trike 1,5, rex 2). Yang kelebihan memilih bangunan lain terdekat yang masih punya tempat (penembak mengikuti pembuka jalan). ----
   const SLOTW = { raptor: 1, trike: 1.5, rex: 2 }, slotCap = (b) => (b.type === 'hall' ? 4 * b.s + 2 : 8), occ = new Float32Array(B.length);
   const wOf = (u) => (SLOTW[u.t] || 0) * (1 + 0.6 * ((u.n || 1) - 1));          // pasukan yang menyatu memakan tempat lebih besar, tapi lebih hemat dari jumlah badan asal
-  const rad = (u) => (SEPR[u.t] || 0.35) * (1 + 0.15 * ((u.n || 1) - 1));
+  const PRIO = { rex: 5, trike: 4, raptor: 3, flame: 2, hunter: 2 }, prio = (u) => u.pr;                 // yang lebih besar/lebih depan didahulukan; yang lebih kecil memberi jalan
+  const isR = (u) => u.rg;
+  const rad = (u) => u.r;
   const pick = (u) => {                                                                     // sasaran: bangunan (bukan pagar) terdekat yang masih punya tempat; pagar ditangani oleh jalur gerak
     const w = wOf(u); let best = null, bd = 1e9, any = null, ad = 1e9;
     for (const b of B) { if (!b.alive || !COUNTED(b.type)) continue; const d = hyp(b.cx - u.x, b.cz - u.z); if (d < ad) { ad = d; any = b; } if (w && occ[b.i] - (u.tgt === b.i ? w : 0) + w > slotCap(b)) continue; if (d < bd) { bd = d; best = b; } }
@@ -61,14 +65,16 @@ export function simulate(army, target, deploy, seed, opts) {
   const setTgt = (u, i) => { if (u.tgt === i) return; const w = wOf(u); if (w) { if (u.tgt >= 0) occ[u.tgt] = Math.max(0, occ[u.tgt] - w); if (i >= 0) occ[i] += w; } u.tgt = i; };
   // ---- jalur gerak: pagar memblokir SEMUA pasukan. Pasukan biasa boleh merobohkan pagar (biaya jalur tinggi = lebih suka lewat celah / pagar yang sudah roboh); pencuri tidak bisa merobohkan ----
   const PAD = 2, NN = GRID.w + 2 * PAD, WALLC = 100, INF = 1e9;
-  const cellI = (cx, cz) => (cx >= -PAD && cx < GRID.w + PAD && cz >= -PAD && cz < GRID.h + PAD ? (cz + PAD) * NN + (cx + PAD) : -1);
+  const GWP = GRID.w + PAD, GHP = GRID.h + PAD, cellI = (cx, cz) => (cx >= -PAD && cx < GWP && cz >= -PAD && cz < GHP ? (cz + PAD) * NN + (cx + PAD) : -1);
   const wallIdx = new Int16Array(NN * NN).fill(-1); for (const b of B) if (b.type === 'wall') { const c = cellI(Math.floor(b.x), Math.floor(b.y)); if (c >= 0) wallIdx[c] = b.i; }
   // bangunan non-pagar juga PADAT: badan pasukan tidak boleh menembusnya (hanya sasarannya yang didekati sampai jarak serang)
   const solIdx = new Int16Array(NN * NN).fill(-1); for (const b of B) if (b.type !== 'wall' && b.type !== 'trap') for (let x = Math.floor(b.x); x < Math.ceil(b.x + b.s); x++) for (let z = Math.floor(b.y); z < Math.ceil(b.y + b.s); z++) { const c = cellI(x, z); if (c >= 0) solIdx[c] = b.i; }
   const BLDC = 260, solid = (c) => c >= 0 && (wallIdx[c] >= 0 || (solIdx[c] >= 0 && B[solIdx[c]].alive)), idxAt = (c) => (wallIdx[c] >= 0 ? wallIdx[c] : solIdx[c]), scost = (c) => (wallIdx[c] >= 0 ? WALLC : BLDC);
   const wallCell = (x, z) => solid(cellI(Math.floor(x), Math.floor(z)));
   const SOLN = B.filter((b) => b.type !== 'wall' && b.type !== 'trap').length; let lastDead = 0;
-  const blkM = (x, z, m) => wallCell(x, z) || wallCell(x + m, z) || wallCell(x - m, z) || wallCell(x, z + m) || wallCell(x, z - m);
+  const nearM = new Uint8Array(NN * NN); for (let c = 0; c < NN * NN; c++) if (wallIdx[c] >= 0 || solIdx[c] >= 0) { const cx = (c % NN) - PAD, cz = ((c / NN) | 0) - PAD; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = cellI(cx + dx, cz + dz); if (n >= 0) nearM[n] = 1; } }          // peta "dekat pagar/bangunan": di tempat lapang tidak perlu cek tabrakan
+  const blkM = (x, z, m) => { const c = cellI(Math.floor(x), Math.floor(z)); if (c >= 0 && !nearM[c]) return false; return blkM2(x, z, m); };
+  const blkM2 = (x, z, m) => wallCell(x, z) || wallCell(x + m, z) || wallCell(x - m, z) || wallCell(x, z + m) || wallCell(x, z - m);
   let fcache = new Map(), wDirty = false; const breachG = {};
   const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const buildField = (srcs, breach) => {                                                   // jarak (Dijkstra) ke sumber; sel pagar = biaya tinggi (breach) atau tertutup
@@ -87,7 +93,7 @@ export function simulate(army, target, deploy, seed, opts) {
     }
     return f;
   };
-  const fieldOf = (key, mk, breach) => { const k = key + (breach ? 'b' : 'k'); let f = fcache.get(k); if (!f) { f = buildField(mk(), breach); fcache.set(k, f); } return f; };
+  const fieldOf = (key, mk, breach) => { const k = (key === 'exit' ? -4 : key * 2) + (breach ? 1 : 0); let f = fcache.get(k); if (!f) { f = buildField(mk(), breach); fcache.set(k, f); } return f; };
   const bldField = (b, breach) => fieldOf(b.i, () => { const o = []; for (let x = Math.floor(b.x); x < Math.ceil(b.x + b.s); x++) for (let z = Math.floor(b.y); z < Math.ceil(b.y + b.s); z++) o.push(cellI(x, z)); return o; }, breach);
   const exitField = () => fieldOf('exit', () => { const o = []; for (let z = -PAD; z < GRID.h + PAD; z++) for (let x = -PAD; x < GRID.w + PAD; x++) if (x < 0 || z < 0 || x >= GRID.w || z >= GRID.h) o.push(cellI(x, z)); return o; }, false);
   const stepTo = (f, x, z) => {                                                            // sel tetangga dengan jarak lebih kecil (null = buntu)
@@ -95,31 +101,33 @@ export function simulate(army, target, deploy, seed, opts) {
     for (const [dx, dz] of NB) { const n = cellI(cx + dx, cz + dz); if (n < 0) continue; if (dx && dz && (solid(cellI(cx + dx, cz)) || solid(cellI(cx, cz + dz)))) continue; const ev = f[n] + (solid(n) && f[n] > 0 ? scost(n) : 0);      /* masuk sel pagar dihitung mahal */  if (ev < bd - 0.01) { bd = ev; bn = { x: cx + dx, z: cz + dz, n }; } }
     return bn;
   };
-  const clearLine = (x0, z0, x1, z1, ig) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.25)); const hit = (x, z) => { const c = cellI(Math.floor(x), Math.floor(z)); return solid(c) && idxAt(c) !== ig; }; for (let s = 1; s < st; s++) { const x = x0 + dx * s / st, z = z0 + dz * s / st; if (hit(x, z) || hit(x + 0.18, z) || hit(x - 0.18, z) || hit(x, z + 0.18) || hit(x, z - 0.18)) return false; } return true; };
+  const clearLine = (x0, z0, x1, z1, ig) => { const dx = x1 - x0, dz = z1 - z0, len = hyp(dx, dz), st = Math.max(1, Math.ceil(len / 0.4)), px = len > 1e-6 ? -dz / len * 0.18 : 0, pz = len > 1e-6 ? dx / len * 0.18 : 0;
+    const hit = (x, z) => { const c = cellI(Math.floor(x), Math.floor(z)); return c >= 0 && (wallIdx[c] >= 0 || solIdx[c] >= 0) && solid(c) && idxAt(c) !== ig; };
+    for (let s = 1; s < st; s++) { const x = x0 + dx * s / st, z = z0 + dz * s / st; if (hit(x, z) || hit(x + px, z + pz) || hit(x - px, z - pz)) return false; } return true; };
   const anchorOf = (u) => { let a = null, bd = 1e9; for (const o of U) { if (!o.alive || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const dd = hyp(o.x - u.x, o.z - u.z); if (dd < bd) { bd = dd; a = o; } } const k = u.an; if (k && k.alive && k !== a && hyp(k.x - u.x, k.z - u.z) <= bd + 2.5) return k; u.an = a; return a; };         // pengawal dipertahankan (tidak berpindah-pindah setiap tick)
   const hold = (u, b, a) => {                                                                // pemburu/penombak api mengikuti pembuka jalan terdekat & tidak boleh melewatinya (jarak ke sasaran harus lebih besar)
     if (!a) return false; const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)), ca = cellI(Math.floor(a.x), Math.floor(a.z)); if (cu < 0 || ca < 0) return false;
     const ok = F[cu] <= F[ca] + (u.hd ? 26 : 15); u.hd = ok; return ok;          // histeresis: tidak berganti diam/jalan setiap tick
   };
+  const clr = (u, b) => { return clearLine(u.x, u.z, b.cx, b.cz, b.i); };
   const ahead = (u, b, a) => { const F = bldField(b, true), cu = cellI(Math.floor(u.x), Math.floor(u.z)), ca = cellI(Math.floor(a.x), Math.floor(a.z)); if (cu < 0 || ca < 0) return false; return F[cu] < F[ca] - 10; };           // jelas lebih depan dari pembuka jalan?
   const moveTo = (u, tx, tz, spd) => { const dx = tx - u.x, dz = tz - u.z, l = hyp(dx, dz); if (l < 1e-6) return; const st = Math.min(spd * dt, l); let vx = dx / l * st, vz = dz / l * st; if (u.pvx !== undefined && l > st * 2) { vx = u.pvx * 0.55 + vx * 0.45; vz = u.pvz * 0.55 + vz * 0.45; const vl = hyp(vx, vz); if (vl > 1e-6) { vx *= st / vl; vz *= st / vl; } } u.pvx = vx; u.pvz = vz;
     if (u.fr > 0) u.fr -= dt; else if (U.length > 1) {                                                // antri & tidak bertumpuk: bergeser menyamping / berhenti bila akan menabrak pasukan di depan
       const v0 = hyp(vx, vz); if (u.blk > 1 && !(u.sd > 0)) u.sd = 1.2; if (u.sd > 0) { u.sd -= dt; const sg = (u.id % 2 ? 1 : -1) * 1.1, c = Math.cos(sg), sn = Math.sin(sg), rx = vx * c - vz * sn, rz = vx * sn + vz * c; vx = rx; vz = rz; }          // lama terhalang: menyamping mencari celah, bukan menembus
       for (let pass = 0; pass < 2; pass++) { let hit = false;
-        for (const o of U) { if (o === u || !o.alive || o.esc) continue; const ox = o.x - u.x, oz = o.z - u.z; if (Math.abs(ox) > 2.5 || Math.abs(oz) > 2.5) continue; const mn = rad(u) + rad(o), d0 = hyp(ox, oz); if (d0 > mn + 0.7) continue; if (d0 < mn * 0.97) { const rp = Math.min(0.12, (mn - d0) * 0.3) / (d0 || 1); vx -= ox * rp; vz -= oz * rp; if (d0 < 0.02) { vx += Math.cos(u.id * 2.4) * 0.05; vz += Math.sin(u.id * 2.4) * 0.05; } continue; }          // sudah terlanjur menempel: renggang pelan-pelan
+        for (const o of u.nb) { if (!o.alive || o.esc) continue; const ox = o.x - u.x, oz = o.z - u.z; if (Math.abs(ox) > 2.5 || Math.abs(oz) > 2.5) continue; if ((prio(o) < prio(u) && !o.atk) || (isR(u) && isR(o))) continue; const mn = rad(u) + rad(o), d0 = hyp(ox, oz); if (d0 > mn + 0.7) continue; if (d0 < mn * 0.97) { const rp = Math.min(0.12, (mn - d0) * 0.3) / (d0 || 1); vx -= ox * rp; vz -= oz * rp; if (d0 < 0.02) { vx += Math.cos(u.id * 2.4) * 0.05; vz += Math.sin(u.id * 2.4) * 0.05; } continue; }          // sudah terlanjur menempel: renggang pelan-pelan
           const nd = hyp(ox - vx, oz - vz); if (nd >= mn || nd >= d0) continue;
           const kx = ox / (d0 || 1), kz = oz / (d0 || 1), dp = vx * kx + vz * kz; if (dp > 0) { vx -= dp * kx; vz -= dp * kz; hit = true; } }
         if (!hit) break; if (pass === 1) { vx = 0; vz = 0; } }
       const v1 = hyp(vx, vz); if (v0 > 1e-6 && v1 < v0 * 0.3) { u.jam = tick; u.blk = (u.blk || 0) + dt; if (u.blk > 6) { u.fr = 0.8; u.blk = 0; } } else u.blk = 0;
     }
     if (u.ax !== undefined) { vx = u.ax * 0.45 + vx * 0.55; vz = u.az * 0.45 + vz * 0.55; }
-    if (!(u.fr > 0)) for (const o of U) { if (o === u || !o.alive || o.esc) continue; const ox = o.x - u.x, oz = o.z - u.z; if (Math.abs(ox) > 2.5 || Math.abs(oz) > 2.5) continue; const mn = rad(u) + rad(o), d0 = hyp(ox, oz); if (d0 >= mn || d0 < 1e-6) continue; const nd = hyp(ox - vx, oz - vz); if (nd >= d0) continue; const kx = ox / d0, kz = oz / d0, dp = vx * kx + vz * kz; if (dp > 0) { vx -= dp * kx; vz -= dp * kz; } }       // pengaman akhir: inersia tidak boleh menembus pasukan lain
+    if (!(u.fr > 0)) for (const o of u.nb) { if (!o.alive || o.esc) continue; const ox = o.x - u.x, oz = o.z - u.z; if (Math.abs(ox) > 2.5 || Math.abs(oz) > 2.5) continue; if ((prio(o) < prio(u) && !o.atk) || (isR(u) && isR(o))) continue; const mn = rad(u) + rad(o), d0 = hyp(ox, oz); if (d0 >= mn || d0 < 1e-6) continue; const nd = hyp(ox - vx, oz - vz); if (nd >= d0) continue; const kx = ox / d0, kz = oz / d0, dp = vx * kx + vz * kz; if (dp > 0) { vx -= dp * kx; vz -= dp * kz; } }       // pengaman akhir: inersia tidak boleh menembus pasukan lain
     u.ax = vx; u.az = vz;
     const nx = u.x + vx, nz = u.z + vz; if (hyp(vx, vz) > 1e-3) u.yaw = Math.atan2(vx, vz);       // arah dihaluskan: tidak zig-zag / bergetar
-   const tight = blkM(u.x, u.z, 0.2), okp = tight ? (x, z) => !wallCell(x, z) : (x, z) => !blkM(x, z, 0.2);         // badan tidak boleh menyentuh / menembus bangunan & pagar
+   const mg = !blkM(u.x, u.z, 0.2) ? 0.2 : !blkM(u.x, u.z, 0.1) ? 0.1 : !blkM(u.x, u.z, 0.03) ? 0.03 : 0, okp = mg > 0 ? (x, z) => !blkM(x, z, mg) : (x, z) => !wallCell(x, z);         // badan tidak boleh menyentuh / menembus bangunan & pagar
    if (okp(nx, nz)) { u.x = nx; u.z = nz; } else if (okp(nx, u.z)) u.x = nx; else if (okp(u.x, nz)) u.z = nz; };   // menyusuri pagar/bangunan bila terhalang
   const sepL = [];
-  const SEPR = { rex: 0.62, trike: 0.5, raptor: 0.32, hunter: 0.26, flame: 0.26, thiefm: 0.26, thiefw: 0.26, thiefs: 0.26 };
   const nearW = (x, z) => { const fx = x - Math.floor(x), fz = z - Math.floor(z); if (fx > 0.06 && fx < 0.94 && fz > 0.06 && fz < 0.94) return wallCell(x, z); return nearW2(x, z); };
   const nearW2 = (x, z) => wallCell(x, z) || wallCell(x + 0.06, z) || wallCell(x - 0.06, z) || wallCell(x, z + 0.06) || wallCell(x, z - 0.06);                 // sisakan jarak tipis dari pagar agar badan tidak menempel/masuk
   const nudge = (u, dx, dz) => { const nx = u.x + dx, nz = u.z + dz; if (!nearW(nx, nz)) { u.x = nx; u.z = nz; } else if (!nearW(nx, u.z)) u.x = nx; else if (!nearW(u.x, nz)) u.z = nz; };
@@ -129,11 +137,12 @@ export function simulate(army, target, deploy, seed, opts) {
     const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
     if (alive.every((u) => u.steal && !u.flee && u.tgt < 0 && u.idle > 3)) break;                                    // tinggal pencuri yang terhalang pagar: tidak ada yang bisa dilakukan
     if (wDirty && tick % 10 === 0) { fcache = new Map(); wDirty = false; }
-    { let dd = 0; for (const b of B) if (!b.alive && b.type !== 'wall' && b.type !== 'trap') dd++; if (dd !== lastDead) { lastDead = dd; fcache = new Map(); } }          // bangunan roboh = jalan baru
+    /* bangunan roboh: sel-nya otomatis tidak padat lagi (dicek dinamis); medan lama tetap dipakai agar hemat CPU */          // bangunan roboh = jalan baru
+    if (tick % 2 === 0) { for (const u of alive) u.nb.length = 0; for (let i = 0; i < alive.length; i++) { const p = alive[i]; for (let j = i + 1; j < alive.length; j++) { const q = alive[j]; const dx = p.x - q.x, dz = p.z - q.z; if (dx < 3 && dx > -3 && dz < 3 && dz > -3) { p.nb.push(q); q.nb.push(p); } } } }          // tetangga dekat dihitung tiap 2 tick
     const lead = alive.some((u) => u.t === 'raptor' || u.t === 'trike' || u.t === 'rex');                      // masih ada pembuka jalan?
     bc.fill(0); rc.fill(0); for (const u of alive) { if (u.tgt < 0) continue; if (u.t === 'raptor' || u.t === 'trike' || u.t === 'rex') bc[u.tgt]++; else if (u.t === 'hunter' || u.t === 'flame') rc[u.tgt]++; }
     occ.fill(0); for (const u of alive) { const w = wOf(u); if (w && u.tgt >= 0) occ[u.tgt] += w; }
-    if (tick % 5 === 0) { fuseJam(alive); rebalance(alive); }
+    if (tick % 5 === 0) rebalance(alive);
     occ.fill(0); for (const u of alive) { const w = wOf(u); if (w && u.tgt >= 0) occ[u.tgt] += w; }       // isi tempat per bangunan dihitung ulang tiap tick (pasukan gugur membebaskan tempat)
     for (const u of alive) {
       if (!u.alive) continue; u.atk = false; if (u.tgt >= 0) u.wc = 0; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
@@ -162,17 +171,18 @@ export function simulate(army, target, deploy, seed, opts) {
       if (ranged && lead) {                                                                  // penembak dibagi rata ke bangunan yang sedang dikeroyok pembuka jalan (minimal 2 per bangunan bila cukup), lalu bertahan di sasaran itu
         const ct = u.tgt >= 0 ? B[u.tgt] : null;
         if (!ct || !ct.alive || !bc[u.tgt]) { let bi = -1, bs = 1e9; for (let i = 0; i < B.length; i++) { if (!bc[i] || !B[i].alive) continue; const sc = (rc[i] >= 2 ? 100 + rc[i] * 3 : rc[i] * 6) + hyp(B[i].cx - u.x, B[i].cz - u.z) * 0.15; if (sc < bs) { bs = sc; bi = i; } } if (bi >= 0) { setTgt(u, bi); rc[bi]++; } }
-        let bd2 = 1e9; for (const o of U) { if (!o.alive || o.tgt !== u.tgt || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const dd = hyp(o.x - u.x, o.z - u.z); if (dd < bd2) { bd2 = dd; anc = o; } } if (!anc) anc = anchorOf(u);
+        if (u.an2 && u.an2.alive && u.an2.tgt === u.tgt && tick - u.an2t < 5) anc = u.an2; else { let bd2 = 1e9; for (const o of U) { if (!o.alive || o.tgt !== u.tgt || (o.t !== 'raptor' && o.t !== 'trike' && o.t !== 'rex')) continue; const dd = hyp(o.x - u.x, o.z - u.z); if (dd < bd2) { bd2 = dd; anc = o; } } if (!anc) anc = anchorOf(u); u.an2 = anc; u.an2t = tick; }
       }          // penembak menyerang sasaran yang sama dengan pembuka jalan di dekatnya
+      if (ranged && (u.blk || 0) > 0.4) { let ob = null, od = 1e9; for (const q of B) { if (!q.alive || !COUNTED(q.type)) continue; const dd = edgeDist(u, q); if (dd <= u.range && dd < od) { od = dd; ob = q; } } if (ob) setTgt(u, ob.i); }          // terhalang antrean: tembak bangunan apa pun yang sudah dalam jangkauan
       const wait = u.tgt < 0 && wOf(u) > 0, b = u.tgt >= 0 ? B[u.tgt] : (wait ? nearestB(u) : null); if (!b) continue;
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : Math.max(0.6, rad(u) + 0.1);
-      if (wait && d <= 3) { u.jam = tick; u.wc = (u.wc || 0) + dt; continue; }                                                         // tidak kebagian tempat: diam menunggu antrean di dekat bangunan
+      if (wait && d <= 3) { u.jam = tick; u.wait2 = tick; u.wc = (u.wc || 0) + dt; continue; }                                                         // tidak kebagian tempat: diam menunggu antrean di dekat bangunan
       if (d <= reach && ranged && lead && anc && ahead(u, b, anc)) { const da = hyp(anc.x - u.x, anc.z - u.z); if (da > 1.2) moveTo(u, anc.x, anc.z, u.speed * 0.8); }        // pemburu/penembak api tidak boleh di depan pembuka jalan: mundur dulu sampai dilindungi
       else if (d <= reach && !wait) { b.hp -= u.dps * dt; u.atk = true;
         if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
       else if (ranged && lead && hold(u, b, anc)) { /* penembak menunggu di belakang pembuka jalan */ }
-      else if (clearLine(u.x, u.z, b.cx, b.cz, b.i)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
+      else if (clr(u, b)) moveTo(u, b.cx, b.cz, Math.min(u.speed, d / dt));
       else {                                                                               // pagar menghalangi: bila ADA jalan terbuka (celah / pagar yang sudah roboh) ikuti jalan itu, TIDAK memakan pagar lagi; bila benar-benar tertutup, robohkan satu pagar bersama
         const nx = stepTo(bldField(b, true), u.x, u.z);                                    // jalur termurah: lewat celah bila dekat, atau langsung menjebol pagar terdekat bila memutar terlalu jauh
         if (!nx) moveTo(u, b.cx, b.cz, u.speed);
@@ -184,6 +194,13 @@ export function simulate(army, target, deploy, seed, opts) {
         else moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed);
       }
     }
+    if (tick % 2 === 0) for (const u of U) {                                                                       // yang lebih kecil/menunggu memberi jalan pada yang lebih besar (tidak menyumbat celah / jalan)
+      if (!u.alive || u.esc || u.atk) continue; const pu = prio(u);
+      for (const o of u.nb) { if (!o.alive || o.esc || (prio(o) <= pu && !(isR(u) && isR(o)))) continue; const ox = u.x - o.x, oz = u.z - o.z; if (Math.abs(ox) > 1.8 || Math.abs(oz) > 1.8) continue; const mn = (rad(u) + rad(o)) * 1.12, d = hyp(ox, oz); if (d >= mn) continue; const k = Math.min(0.2, (mn - d) * 0.5) / (d || 1), ax = d < 1e-6 ? Math.cos(u.id) : ox, az = d < 1e-6 ? Math.sin(u.id) : oz, nx2 = u.x + ax * k, nz2 = u.z + az * k; if (!blkM(nx2, nz2, 0.12)) { u.x = nx2; u.z = nz2; } }
+    }
+    if (tick % 10 === 0) for (const u of U) {                                                // penjaga macet: tidak menyerang & hampir tidak berpindah selama 3 dtk -> lepas dari penghindaran sementara dan menyamping
+      if (!u.alive || u.esc || u.steal) continue; if (u.wxt === undefined || t - u.wxt >= 3) { if (u.wxt !== undefined && !u.atk && u.tgt >= 0 && hyp(u.x - u.wx, u.z - u.wz) < 0.3 && !(u.wait2 > tick - 12)) { let q = false; for (const o of U) if (o !== u && o.alive && !o.esc && o.atk && hyp(o.x - u.x, o.z - u.z) < 2.2) { q = true; break; } if (q) { u.blk = 2; } else { u.fr = 1.5; u.sd = 1.5; u.blk = 0; } } u.wx = u.x; u.wz = u.z; u.wxt = t; }
+    }
     if (false) { /* (digantikan penghindaran di moveTo) tabrakan antar pasukan: tiap pasukan punya badan (radius); yang tidak muat TIDAK bertumpuk, melainkan saling dorong halus sehingga mengantri/berbaris. Yang sedang menyerang bertahan di tempat, yang masih berjalan mengalah. */
       const S = sepL; S.length = 0; for (const u of U) if (u.alive && !u.esc) S.push(u); for (let i = 1; i < S.length; i++) { const v = S[i]; let j = i - 1; while (j >= 0 && S[j].x > v.x) { S[j + 1] = S[j]; j--; } S[j + 1] = v; }
       for (let i = 0; i < S.length; i++) { const p = S[i], rp = SEPR[p.t] || 0.35;
@@ -193,7 +210,7 @@ export function simulate(army, target, deploy, seed, opts) {
           nudge(p, dx / d * ov * 2 * wp, dz / d * ov * 2 * wp); nudge(q, -dx / d * ov * 2 * wq, -dz / d * ov * 2 * wq); } } }
     for (const b of DEF) {
       if (!b.alive) continue;
-      if (b.type === 'tower' || b.type === 'fire') { let tg = null, bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = hyp(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } if (tg) { tg.hp -= b.dps * dt; shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (hyp(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
+      if (b.type === 'tower' || b.type === 'fire') { let tg = b.tg && b.tg.alive && tick - b.tgt0 < 3 && hyp(b.tg.x - b.cx, b.tg.z - b.cz) <= b.range ? b.tg : null; if (!tg) { let bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = hyp(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } b.tg = tg; b.tgt0 = tick; } if (tg) { tg.hp -= b.dps * dt; if (WF) shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (hyp(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
       else if (b.type === 'trap') { const hit = U.filter((u) => u.alive && hyp(u.x - b.cx, u.z - b.cz) < (b.range || 1.0)); if (hit.length) { b.alive = false; blasts.push(b.i); for (const u of U) if (u.alive && hyp(u.x - b.cx, u.z - b.cz) < b.area) { u.hp -= b.dmg; u.stun = Math.max(u.stun, b.stun); if (u.hp <= 0) u.alive = false; } } }
     }
     if (tick % 5 === 0) for (const w of B) if (w.type === 'wall' && !w.alive) { const c = cellI(Math.floor(w.x), Math.floor(w.y)); if (c >= 0 && wallIdx[c] >= 0) { wallIdx[c] = -1; wDirty = true; } }   // pagar yang roboh karena percikan api

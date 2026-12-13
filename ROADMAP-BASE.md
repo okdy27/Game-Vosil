@@ -173,3 +173,8 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 
 ## 2026-12-23a — Badan tidak menembus bangunan, antre lebih lancar
 - battle.js: semua bangunan (selain pagar & jebakan) kini PADAT: badan pasukan tidak bisa menembusnya (jarak aman 0,2; hanya sasaran yang didekati sampai jarak serang, memperhitungkan ukuran badan). Jalur (Dijkstra) memutar bangunan lain; bila benar-benar tertutup, bangunan penghalang dijebol seperti pagar. Pasukan yang terhalang lama di bangunan penuh pindah ke bangunan lain yang masih ada tempat; yang terjepit di belakang penyerang sejenis menyatu dengannya (induk = yang sudah menyerang).
+
+## 2026-12-24a — Anti macet (tanpa penyatuan pasukan)
+- battle.js: ide "penyatuan/mutasi" dihapus. Penyebab macet ditemukan: penembak (api/pemburu) yang menunggu menutup mulut celah sehingga pembuka jalan tak bisa lewat (saling menunggu). Solusi: prioritas lewat (T-Rex > Trike > Raptor > penembak); yang lebih kecil/menunggu memberi jalan (bergeser menjauh), penembak tidak saling menghalangi, pasukan jarak dekat tetap mengantri di belakang penyerang. Penjaga macet: bila 3 dtk tak berpindah & tak menyerang -> menyamping / pindah bangunan. Penembak yang terhalang menembak bangunan apa pun dalam jangkauan. Jarak aman ke bangunan bertingkat (tidak pernah mendekat lagi bila sudah terlalu dekat).
+- Uji: 720+600 simulasi (semua basis NPC x 6 pasukan x banyak titik serang) tidak ada pasukan yang diam >30 dtk (sebelumnya 17 dari 300).
+- Catatan CPU: simulasi server ±10 ms (hangat) / ±40 ms (dingin) per serangan NPC, lebih berat dari mesin lama (±2,6 / 10 ms).

@@ -170,3 +170,6 @@ Dampak kode: `base-config.js` (range per level), `battle.js` (sudah memakai `b.r
 ## 2026-12-22a — Slot 4 T-Rex, penembak dibagi, pasukan menyatu
 - battle.js: tiap bangunan muat 4 T-Rex (8 bobot; Town Hall lebih besar); penembak (pemburu/api) dibagi ke bangunan yang sedang dikeroyok pembuka jalan (minimal 2 per bangunan bila cukup) dan tetap menembak dari jarak; bug "mundur terus walau sudah dalam jangkauan" diperbaiki. Pembuka jalan sejenis yang berdesakan/menunggu >0,5 dtk MENYATU (maks ×4): HP +15%, serangan +5%, badan membesar; kerugian dihitung per badan asal. Frame unit kini memuat jumlah (idx 8) dan HP maks (idx 9).
 - base.js: pasukan menyatu tampil lebih besar dengan label emas ×N, efek debu+ledakan kecil saat menyatu, HP bar memakai HP maks baru.
+
+## 2026-12-23a — Badan tidak menembus bangunan, antre lebih lancar
+- battle.js: semua bangunan (selain pagar & jebakan) kini PADAT: badan pasukan tidak bisa menembusnya (jarak aman 0,2; hanya sasaran yang didekati sampai jarak serang, memperhitungkan ukuran badan). Jalur (Dijkstra) memutar bangunan lain; bila benar-benar tertutup, bangunan penghalang dijebol seperti pagar. Pasukan yang terhalang lama di bangunan penuh pindah ke bangunan lain yang masih ada tempat; yang terjepit di belakang penyerang sejenis menyatu dengannya (induk = yang sudah menyerang).

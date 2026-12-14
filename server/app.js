@@ -768,11 +768,11 @@ export function createApp(deps) {
       const items = d.items.filter((i) => i.lv > 0).map((i) => ({ type: i.type, lv: i.lv, x: i.x, y: i.y })); if (items.filter((i) => COUNTED_B(i.type)).length < 2) continue;
       const cap = hl <= 3 ? [0, 400, 1000, 2500][hl] || 400 : Math.min(250000, Math.round(2500 * Math.pow(1.5, hl - 3))), loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(cap, Math.floor((d.res[k] || 0) * 0.2));
       if (loot.meat + loot.wood + loot.stone < 60) { why = 'no_loot'; if (want.length === 12) break; continue; }
-      pick = { did: r.did, tk, hl, items, loot, name: (r.pname && String(r.pname)) || '' }; break;
+      pick = { did: r.did, tk, hl, items, loot, pets: (d.pets || []).slice(), name: (r.pname && String(r.pname)) || '' }; break;
     }
     base.scAt = t; base.sc = null;
     if (!pick) { await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, updated = excluded.updated`, did, JSON.stringify(base), row ? row.rev : 1, t, t); return J({ ok: false, error: want.length === 12 ? why : 'no_target', base, now: t }); }
-    base.sc = { tk: pick.tk, name: pick.name || 'Suku ' + pick.tk.slice(0, 4).toUpperCase(), hall: pick.hl, exp: t + 10 * 60e3, loot: pick.loot, items: pick.items };
+    base.sc = { tk: pick.tk, name: pick.name || 'Suku ' + pick.tk.slice(0, 4).toUpperCase(), hall: pick.hl, exp: t + 10 * 60e3, loot: pick.loot, items: pick.items, pets: pick.pets || [] };
     await run(env, 'INSERT INTO scouts (did, target, tk, exp) VALUES (?,?,?,?) ON CONFLICT(did) DO UPDATE SET target = excluded.target, tk = excluded.tk, exp = excluded.exp', did, pick.did, pick.tk, base.sc.exp);
     const rev = (row ? row.rev : 0) + 1; await run(env, `INSERT INTO bases (did, data, rev, created, updated) VALUES (?,?,?,?,?) ON CONFLICT(did) DO UPDATE SET data = excluded.data, rev = excluded.rev, updated = excluded.updated`, did, JSON.stringify(base), rev, t, t);
     return J({ ok: true, base, rev, now: t });

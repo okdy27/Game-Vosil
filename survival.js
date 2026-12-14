@@ -6641,4 +6641,9 @@
 
   // Akses untuk tahap berikutnya (wallet / backend)
   window.VosilSurvival = { getSave: () => ({ ...save }) };
+  // model karakter dipakai ulang oleh Vosil Base sebagai hewan peliharaan penjaga
+  window.VosilPets = {
+    make(k) { const P = PLAYABLES[k]; if (!P) return null; try { return makeCreature(Object.assign({ scale: 1, variant: P.variant }, P.pal)); } catch (e) { return null; } },
+    pose(c, ph, run, atk, t, dt) { animDt = Math.min(0.1, Math.max(0.005, dt || 0.016)); try { poseCreature(c, ph, run, false, 0, atk, t, null); } catch (e) { /* abaikan */ } }
+  };
 })();

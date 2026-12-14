@@ -1,6 +1,6 @@
 // Vosil Base - simulasi pertempuran (Fase 5). Fungsi MURNI & deterministik: klien (untuk animasi) dan server (hasil resmi) menjalankan kode yang sama.
 // Masukan: pasukan penyerang, id basis NPC, sisi masuk (0 utara, 1 timur, 2 selatan, 3 barat), seed. Keluaran: { result, frames }.
-import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid, troopLv, troopMul } from './base-config.js';
+import { NPC_BASES, BUILDINGS, TROOPS, TROOP_ORDER, TROOP_SPEED, BATTLE, levelOf, GRID, gridFor, useGrid, troopLv, troopMul, PETS, petSpots, cleanPets } from './base-config.js';
 
 const rng = (s) => () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
@@ -33,6 +33,10 @@ export function simulate(army, target, deploy, seed, opts) {
   });
   const SEPR = { rex: 0.62, trike: 0.5, raptor: 0.32, hunter: 0.26, flame: 0.26, thiefm: 0.26, thiefw: 0.26, thiefs: 0.26 };
   for (const u of U) { u.r = SEPR[u.t] || 0.35; u.pr = ({ rex: 5, trike: 4, raptor: 3, flame: 2, hunter: 2 })[u.t] || 1; u.rg = u.t === 'hunter' || u.t === 'flame'; }
+  // ---- hewan peliharaan pembela: menjaga di dekat Pondok, menyerang penyerbu yang masuk jangkauan waspada, kembali ke pos bila sepi ----
+  const PL = []; { const hall = npc.items.find((i) => i.type === 'hall'), ks = cleanPets(npc.pets), sp = petSpots(npc.items, ks.length); ks.forEach((k, i) => { const D = PETS[k], c = sp[i] || sp[0]; if (!c) return; PL.push({ id: PL.length, k, x: c[0], z: c[1], hx: c[0], hz: c[1], hp: D.hp, max: D.hp, dps: D.dmg, range: D.range, speed: D.speed, r: D.r, splash: D.splash, alive: true, atk: false, yaw: 0, tu: null }); }); }
+  const PET_AGGRO = 10, PET_LEASH = 14;
+  const petHit = (u) => { if (!PL.length || !(u.pg > tick - 20)) return false; let bp = null, bd = 1e9; for (const p of PL) { if (!p.alive) continue; const dd = hyp(p.x - u.x, p.z - u.z); if (dd <= (u.range > 1.5 ? u.range + p.r : rad(u) + p.r + 0.2) && dd < bd) { bd = dd; bp = p; } } if (!bp) return false; bp.hp -= u.dps * dt; u.atk = true; u.wt = 1000 + bp.id; u.yaw = Math.atan2(bp.x - u.x, bp.z - u.z); if (bp.hp <= 0) bp.alive = false; return true; };   // membalas peliharaan yang menyerangnya (menggantikan serangan ke bangunan pada tick itu)
   const shots = new Map(), blasts = [], total = B.filter((b) => COUNTED(b.type)).length, frames = []; let t = 0, tick = 0, hallDown = false; const stolen = { meat: 0, wood: 0, stone: 0 }, claimed = { meat: 0, wood: 0, stone: 0 };
   const edgeDist = (u, b) => Math.max(0, hyp(Math.max(b.x - u.x, 0, u.x - (b.x + b.s)), Math.max(b.y - u.z, 0, u.z - (b.y + b.s))));
   const wallAt = (x, z) => B.find((b) => b.alive && b.type === 'wall' && x >= b.x && x < b.x + 1 && z >= b.y && z < b.y + 1);
@@ -131,7 +135,7 @@ export function simulate(army, target, deploy, seed, opts) {
   const nearW = (x, z) => { const fx = x - Math.floor(x), fz = z - Math.floor(z); if (fx > 0.06 && fx < 0.94 && fz > 0.06 && fz < 0.94) return wallCell(x, z); return nearW2(x, z); };
   const nearW2 = (x, z) => wallCell(x, z) || wallCell(x + 0.06, z) || wallCell(x - 0.06, z) || wallCell(x, z + 0.06) || wallCell(x, z - 0.06);                 // sisakan jarak tipis dari pagar agar badan tidak menempel/masuk
   const nudge = (u, dx, dz) => { const nx = u.x + dx, nz = u.z + dz; if (!nearW(nx, nz)) { u.x = nx; u.z = nz; } else if (!nearW(nx, u.z)) u.x = nx; else if (!nearW(u.x, nz)) u.z = nz; };
-  const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt, u.n || 1, u.max]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0) }); shots.clear(); };
+  const snap = () => { if (!WF) { shots.clear(); blasts.length = 0; return; } frames.push({ t: +t.toFixed(2), u: U.map((u) => [u.id, +u.x.toFixed(2), +u.z.toFixed(2), Math.max(0, Math.round(u.hp)), u.esc ? 2 : u.alive ? 1 : 0, +u.yaw.toFixed(2), u.atk ? 1 : 0, u.wt >= 0 ? u.wt : u.tgt, u.n || 1, u.max]), b: B.map((b) => Math.max(0, Math.round(b.hp))), s: [...shots].map(([i, v]) => [i, v[0], v[1], v[2]]), x: blasts.splice(0), p: PL.length ? PL.map((p) => [p.id, +p.x.toFixed(2), +p.z.toFixed(2), Math.max(0, Math.round(p.hp)), p.alive ? 1 : 0, +p.yaw.toFixed(2), p.atk ? 1 : 0, p.tu && p.tu.alive ? p.tu.id : -1]) : undefined }); shots.clear(); };
   snap();
   while (t < BATTLE.maxSec) {
     const alive = U.filter((u) => u.alive); if (!alive.length) break; if (B.every((b) => !b.alive || !COUNTED(b.type))) break;
@@ -145,7 +149,7 @@ export function simulate(army, target, deploy, seed, opts) {
     if (tick % 5 === 0) rebalance(alive);
     occ.fill(0); for (const u of alive) { const w = wOf(u); if (w && u.tgt >= 0) occ[u.tgt] += w; }       // isi tempat per bangunan dihitung ulang tiap tick (pasukan gugur membebaskan tempat)
     for (const u of alive) {
-      if (!u.alive) continue; u.atk = false; if (u.tgt >= 0) u.wc = 0; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
+      if (!u.alive) continue; u.pa = u.atk; u.atk = false; if (u.tgt >= 0) u.wc = 0; u.wt = -1; if (u.stun > 0) { u.stun -= dt; continue; }
       if (u.steal) {                                                                         // pencuri: sasaran = bangunan penghasil bahannya (cadangan: gudang, lalu apa saja); TIDAK bisa menembus pagar
         u.re -= dt;
         if (u.flee) { if (hyp(u.ex - u.x, u.ez - u.z) < 0.35) { u.alive = false; u.esc = true; stolen[u.steal.res] += u.carry; continue; } if (!u.out && (u.x < 0 || u.z < 0 || u.x >= GRID.w || u.z >= GRID.h)) { u.out = true; const e = edgePoint(u.x, u.z); u.ex = e.x; u.ez = e.z; } if (u.out) { moveTo(u, u.ex, u.ez, u.speed * 1.15); continue; } const nx = stepTo(exitField(), u.x, u.z); if (nx) moveTo(u, nx.x + 0.5, nx.z + 0.5, u.speed * 1.15); else moveTo(u, u.ex, u.ez, u.speed * 1.15); continue; }
@@ -178,6 +182,7 @@ export function simulate(army, target, deploy, seed, opts) {
       const d = edgeDist(u, b), reach = u.range > 1.5 ? u.range : Math.max(0.6, rad(u) + 0.1);
       if (wait && d <= 3) { u.jam = tick; u.wait2 = tick; u.wc = (u.wc || 0) + dt; continue; }                                                         // tidak kebagian tempat: diam menunggu antrean di dekat bangunan
       if (d <= reach && ranged && lead && anc && ahead(u, b, anc)) { const da = hyp(anc.x - u.x, anc.z - u.z); if (da > 1.2) moveTo(u, anc.x, anc.z, u.speed * 0.8); }        // pemburu/penembak api tidak boleh di depan pembuka jalan: mundur dulu sampai dilindungi
+      else if (d <= reach && !wait && petHit(u)) { /* sedang membalas peliharaan */ }
       else if (d <= reach && !wait) { b.hp -= u.dps * dt; u.atk = true;
         if (u.splash) for (const o of B) { if (o === b || !o.alive || o.type === 'trap') continue; if (hyp(o.cx - b.cx, o.cz - b.cz) <= u.splash + o.s / 2) { o.hp -= u.dps * dt * 0.5; if (o.hp <= 0) { o.alive = false; shots.delete(o.i); if (o.type === 'hall') hallDown = true; } } }                       // api: kerusakan area (50%) pada bangunan di sekitar sasaran
         u.yaw = Math.atan2(b.cx - u.x, b.cz - u.z); if (b.hp <= 0 && b.alive) { b.alive = false; shots.delete(b.i); if (b.type === 'hall') hallDown = true; } }
@@ -208,6 +213,20 @@ export function simulate(army, target, deploy, seed, opts) {
           const mn = rp + (SEPR[q.t] || 0.35); let dx = p.x - q.x, dz = p.z - q.z, d = hyp(dx, dz); if (d >= mn) continue; if (d < 0.02) { const a = (p.id * 2.399 + q.id * 1.7); dx = Math.cos(a); dz = Math.sin(a); d = 1; }
           const ov = (mn - d) * 0.7, pa = p.atk || p.stun > 0, qa = q.atk || q.stun > 0; let wp = 0.5, wq = 0.5; if (pa && !qa) { wp = 0.05; wq = 0.95; } else if (qa && !pa) { wp = 0.95; wq = 0.05; } else if (pa && qa) { wp = 0.15; wq = 0.15; }
           nudge(p, dx / d * ov * 2 * wp, dz / d * ov * 2 * wp); nudge(q, -dx / d * ov * 2 * wq, -dz / d * ov * 2 * wq); } } }
+    for (const p of PL) {
+      if (!p.alive) continue; p.atk = false; let tg = p.tu;
+      if (!tg || !tg.alive || tg.esc || hyp(tg.x - p.hx, tg.z - p.hz) > PET_LEASH) { tg = null; let bd = 1e9; for (const u of U) { if (!u.alive || u.esc) continue; const d = hyp(u.x - p.x, u.z - p.z); if (d <= PET_AGGRO && d < bd && hyp(u.x - p.hx, u.z - p.hz) <= PET_LEASH) { bd = d; tg = u; } } p.tu = tg; }
+      let gx = p.hx, gz = p.hz, sp = p.speed * 0.8;
+      if (tg) {
+        const d = hyp(tg.x - p.x, tg.z - p.z), reach = p.range > 0 ? p.range : p.r + rad(tg) + 0.15; p.yaw = Math.atan2(tg.x - p.x, tg.z - p.z);
+        if (d <= reach) { tg.hp -= p.dps * dt; tg.pg = tick; p.atk = true; if (p.splash) for (const o of U) { if (o === tg || !o.alive || o.esc) continue; if (hyp(o.x - tg.x, o.z - tg.z) <= p.splash) { o.hp -= p.dps * dt * 0.5; o.pg = tick; if (o.hp <= 0) o.alive = false; } } if (tg.hp <= 0) tg.alive = false; continue; }
+        gx = tg.x; gz = tg.z; sp = p.speed;
+      }
+      const dx = gx - p.x, dz = gz - p.z, dd = hyp(dx, dz); if (dd < 0.25) continue;
+      const st = Math.min(sp * dt, dd), vx = dx / dd * st, vz = dz / dd * st; p.yaw = Math.atan2(vx, vz);
+      const pb = (x, z) => { const c = cellI(Math.floor(x), Math.floor(z)); return c >= 0 && solIdx[c] >= 0 && B[solIdx[c]].alive; };
+      if (!pb(p.x + vx, p.z + vz)) { p.x += vx; p.z += vz; } else if (!pb(p.x + vx, p.z)) p.x += vx; else if (!pb(p.x, p.z + vz)) p.z += vz; else { const sx = -vz * 1.5, sz = vx * 1.5; if (!pb(p.x + sx, p.z + sz)) { p.x += sx; p.z += sz; } }
+    }
     for (const b of DEF) {
       if (!b.alive) continue;
       if (b.type === 'tower' || b.type === 'fire') { let tg = b.tg && b.tg.alive && tick - b.tgt0 < 3 && hyp(b.tg.x - b.cx, b.tg.z - b.cz) <= b.range ? b.tg : null; if (!tg) { let bd = 1e9; for (const u of U) { if (!u.alive) continue; const d = hyp(u.x - b.cx, u.z - b.cz); if (d <= b.range && d < bd) { bd = d; tg = u; } } b.tg = tg; b.tgt0 = tick; } if (tg) { tg.hp -= b.dps * dt; if (WF) shots.set(b.i, [tg.id, +tg.x.toFixed(2), +tg.z.toFixed(2)]); if (tg.hp <= 0) tg.alive = false; if (b.splash) for (const u of U) { if (u === tg || !u.alive) continue; if (hyp(u.x - tg.x, u.z - tg.z) <= b.splash) { u.hp -= b.dps * dt * 0.5; if (u.hp <= 0) u.alive = false; } } } }
@@ -220,5 +239,5 @@ export function simulate(army, target, deploy, seed, opts) {
   const dead = B.filter((b) => COUNTED(b.type) && !b.alive).length, pct = total ? dead / total : 0, stars = (pct >= 0.5 ? 1 : 0) + (hallDown ? 1 : 0) + (pct >= 1 ? 1 : 0);
   const lost = {}; for (const u of U) if (!u.alive && !u.esc) lost[u.t] = (lost[u.t] || 0) + (u.n || 1);
   const loot = {}; for (const k of ['meat', 'wood', 'stone']) loot[k] = Math.min(npc.loot[k] || 0, Math.floor((npc.loot[k] || 0) * pct * BATTLE.loot) + stolen[k]);
-  return { result: { npc: npcId, stars, pct: +pct.toFixed(3), hall: hallDown, lost, loot, stolen, sec: +t.toFixed(1), n, pts: pts.map((p) => [+p.x.toFixed(2), +p.z.toFixed(2)]) }, frames, buildings: B.map((b) => ({ type: b.type, lv: b.lv, x: b.x, y: b.y, s: b.s, max: b.max })), units: U.map((u) => ({ id: u.id, t: u.t, max: u.max, lv: u.lv })) };
+  return { result: { npc: npcId, stars, pct: +pct.toFixed(3), hall: hallDown, lost, loot, stolen, sec: +t.toFixed(1), n, pts: pts.map((p) => [+p.x.toFixed(2), +p.z.toFixed(2)]) }, frames, buildings: B.map((b) => ({ type: b.type, lv: b.lv, x: b.x, y: b.y, s: b.s, max: b.max })), units: U.map((u) => ({ id: u.id, t: u.t, max: u.max, lv: u.lv })), pets: PL.map((p) => ({ k: p.k, max: p.max })) };
 }

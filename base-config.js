@@ -157,6 +157,33 @@ export const troopUpCost = (k, lv) => { const o = {}, B = TUP_BASE[k]; if (!B ||
 export const TROOP_ORDER = ['raptor', 'hunter', 'flame', 'trike', 'rex', 'thiefm', 'thiefw', 'thiefs'];
 export const MAX_TRAIN = 10;                                     // paling banyak dilatih sekali ketuk
 
+// ---- Hewan peliharaan (pertahanan): karakter Vosil Survival yang dibeli dengan bahan dan menjaga basis. Menyerang pasukan penyerbu, tidak pernah hilang permanen (hanya tumbang selama satu pertempuran). Jumlah menurut level Pondok. ----
+export const PETS = {
+  velo:    { icon: '🦎', cost: { meat: 250, wood: 80 },               hall: 1, hp: 180, dmg: 14, range: 0, speed: 3.5, r: 0.3, splash: 0 },
+  vosil:   { icon: '🦖', cost: { meat: 300, wood: 100 },              hall: 1, hp: 220, dmg: 15, range: 0, speed: 3.0, r: 0.35, splash: 0 },
+  lion:    { icon: '🦁', cost: { meat: 400, wood: 150 },              hall: 2, hp: 260, dmg: 17, range: 0, speed: 3.4, r: 0.35, splash: 0 },
+  hunter:  { icon: '🏹', cost: { meat: 350, wood: 250 },              hall: 2, hp: 140, dmg: 10, range: 4.5, speed: 2.6, r: 0.28, splash: 0 },
+  carno:   { icon: '🐲', cost: { meat: 700, wood: 300, stone: 100 },  hall: 4, hp: 420, dmg: 24, range: 0, speed: 2.8, r: 0.5, splash: 0 },
+  spino:   { icon: '🐊', cost: { meat: 900, wood: 400, stone: 200 },  hall: 6, hp: 600, dmg: 22, range: 0, speed: 2.6, r: 0.55, splash: 0 },
+  mammoth: { icon: '🐘', cost: { meat: 1400, wood: 600, stone: 400 }, hall: 9, hp: 950, dmg: 16, range: 0, speed: 1.9, r: 0.65, splash: 1.4 },
+};
+export const PET_ORDER = ['velo', 'vosil', 'lion', 'hunter', 'carno', 'spino', 'mammoth'];
+export const petSlots = (hl) => (hl >= 15 ? 4 : hl >= 9 ? 3 : hl >= 4 ? 2 : 1);
+export const PET_REFUND = 0.5;
+// tempat berjaga peliharaan: petak kosong terdekat dari Pondok (BFS), tersebar; deterministik agar server & klien sama
+export function petSpots(items, n) {
+  const hall = (items || []).find((i) => i.type === 'hall'); if (!hall || n <= 0) return [];
+  const W = gridFor(Math.max(1, hall.lv || 1)), occ = new Uint8Array(W * W);
+  for (const it of items) { const B = BUILDINGS[it.type]; if (!B || it.type === 'trap' || it.type === 'wall') continue; for (let x = it.x; x < it.x + B.size; x++) for (let y = it.y; y < it.y + B.size; y++) if (x >= 0 && y >= 0 && x < W && y < W) occ[y * W + x] = 1; }
+  const hs = BUILDINGS.hall.size, sx = hall.x + (hs >> 1), sy = hall.y + (hs >> 1), seen = new Uint8Array(W * W), q = [[sx, sy]], out = []; seen[sy * W + sx] = 1;
+  for (let h = 0; h < q.length && out.length < n * 12; h++) { const [x, y] = q[h]; if (!occ[y * W + x]) out.push([x + 0.5, y + 0.5]); for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= W || seen[ny * W + nx]) continue; seen[ny * W + nx] = 1; q.push([nx, ny]); } }
+  const pick = []; for (const c of out) { if (pick.length >= n) break; if (pick.every((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) >= 2.2)) pick.push(c); }
+  for (const c of out) { if (pick.length >= n) break; if (!pick.includes(c)) pick.push(c); }
+  return pick.slice(0, n);
+}
+// daftar peliharaan yang sah (tanda data / lawan): hanya jenis dikenal, maksimal sesuai slot
+export const cleanPets = (a, hl) => (Array.isArray(a) ? a.filter((k) => PETS[k]).slice(0, hl ? petSlots(hl) : 6) : []);
+
 // ---- Serang basis NPC (Fase 5) ----
 export const BATTLE = { maxSec: 180, dt: 0.1, frameEvery: 5, loot: 1, cooldownSec: 1200 };
 export const TROOP_SPEED = { raptor: 3.2, hunter: 2.4, flame: 2.3, trike: 2.0, rex: 2.1, thiefm: 3.6, thiefw: 3.6, thiefs: 3.6 };
@@ -166,20 +193,20 @@ export const NPC_BASES = [
   { id: 'n1', hpMul: 1.5, dpsMul: 1, name: 'Gua Pemburu', hall: 1, loot: { meat: 120, wood: 120, stone: 0 }, items: [
     { type: 'hall', lv: 1, x: 8, y: 8 }, { type: 'meat', lv: 1, x: 4, y: 5 }, { type: 'wood', lv: 1, x: 14, y: 5 }, { type: 'tower', lv: 1, x: 9, y: 14 },
   ] },
-  { id: 'n2', hpMul: 2.0, dpsMul: 1.3, name: 'Perkemahan Liar', hall: 1, loot: { meat: 220, wood: 220, stone: 30 }, items: [
+  { id: 'n2', pets: ['velo'], hpMul: 2.0, dpsMul: 1.3, name: 'Perkemahan Liar', hall: 1, loot: { meat: 220, wood: 220, stone: 30 }, items: [
     { type: 'hall', lv: 1, x: 8, y: 8 }, { type: 'meat', lv: 1, x: 3, y: 3 }, { type: 'wood', lv: 1, x: 15, y: 3 }, { type: 'store', lv: 1, x: 3, y: 13 },
     { type: 'tower', lv: 1, x: 6, y: 14 }, { type: 'tower', lv: 1, x: 12, y: 14 }, ...ring(6, 6, 13, 13, 1, ['9,13', '10,13']),
   ] },
-  { id: 'n3', hpMul: 2.2, dpsMul: 1.5, name: 'Benteng Batu', hall: 2, loot: { meat: 380, wood: 380, stone: 110 }, items: [
+  { id: 'n3', pets: ['lion'], hpMul: 2.2, dpsMul: 1.5, name: 'Benteng Batu', hall: 2, loot: { meat: 380, wood: 380, stone: 110 }, items: [
     { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 3, y: 2 }, { type: 'wood', lv: 2, x: 15, y: 2 }, { type: 'stone', lv: 1, x: 3, y: 15 }, { type: 'store', lv: 1, x: 15, y: 14 },
     { type: 'tower', lv: 2, x: 6, y: 6 }, { type: 'tower', lv: 2, x: 12, y: 6 }, { type: 'tower', lv: 1, x: 9, y: 15 }, { type: 'fire', lv: 1, x: 12, y: 9 }, { type: 'trap', lv: 1, x: 10, y: 6 }, ...ring(5, 5, 14, 14, 2, ['9,14', '10,14']),
   ] },
-  { id: 'n4', hpMul: 2.8, dpsMul: 1.8, name: 'Sarang Raja Hutan', hall: 2, loot: { meat: 650, wood: 650, stone: 220 }, items: [
+  { id: 'n4', pets: ['carno', 'lion'], hpMul: 2.8, dpsMul: 1.8, name: 'Sarang Raja Hutan', hall: 2, loot: { meat: 650, wood: 650, stone: 220 }, items: [
     { type: 'hall', lv: 2, x: 8, y: 8 }, { type: 'meat', lv: 2, x: 2, y: 2 }, { type: 'wood', lv: 2, x: 16, y: 2 }, { type: 'stone', lv: 2, x: 2, y: 16 }, { type: 'store', lv: 2, x: 16, y: 16 }, { type: 'camp', lv: 1, x: 1, y: 9 },
     { type: 'tower', lv: 2, x: 5, y: 5 }, { type: 'tower', lv: 2, x: 13, y: 5 }, { type: 'tower', lv: 2, x: 5, y: 13 }, { type: 'tower', lv: 2, x: 13, y: 13 },
     { type: 'fire', lv: 1, x: 12, y: 9 }, { type: 'trap', lv: 2, x: 9, y: 4 }, { type: 'trap', lv: 2, x: 9, y: 14 }, ...ring(4, 4, 15, 15, 2, ['9,15', '10,15', '9,4']),
   ] },
-  { id: 'n5', hpMul: 3, dpsMul: 2, name: 'Gunung Tengkorak', hall: 3, loot: { meat: 1100, wood: 1100, stone: 420 }, items: [
+  { id: 'n5', pets: ['spino', 'carno', 'hunter'], hpMul: 3, dpsMul: 2, name: 'Gunung Tengkorak', hall: 3, loot: { meat: 1100, wood: 1100, stone: 420 }, items: [
     { type: 'hall', lv: 3, x: 8, y: 8 }, { type: 'meat', lv: 3, x: 2, y: 2 }, { type: 'wood', lv: 3, x: 16, y: 2 }, { type: 'stone', lv: 3, x: 2, y: 16 }, { type: 'store', lv: 3, x: 16, y: 16 }, { type: 'camp', lv: 2, x: 1, y: 9 },
     { type: 'tower', lv: 3, x: 5, y: 5 }, { type: 'tower', lv: 3, x: 13, y: 5 }, { type: 'tower', lv: 3, x: 5, y: 13 }, { type: 'tower', lv: 3, x: 13, y: 13 }, { type: 'tower', lv: 3, x: 9, y: 1 },
     { type: 'fire', lv: 2, x: 12, y: 9 }, { type: 'fire', lv: 2, x: 6, y: 11 }, { type: 'trap', lv: 3, x: 9, y: 5 }, { type: 'trap', lv: 3, x: 9, y: 14 }, { type: 'trap', lv: 3, x: 6, y: 9 }, ...ring(4, 4, 15, 15, 3, ['9,15', '10,15']),

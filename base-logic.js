@@ -1,11 +1,11 @@
 // Vosil Base - logika basis (Fase 1-2): tata letak + ekonomi (biaya, timer bangun/upgrade, produksi, simpanan).
 // SATU sumber aturan: dipakai server (otoritatif) DAN klien (pratinjau instan). Waktu selalu dalam ms, dari jam SERVER.
 import { simulate, npcById } from './battle.js';
-import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLINE_CAP_H, limitFor, buyCost, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE, TROOP_MAXLV, troopLv, troopUpCost } from './base-config.js';
+import { BUILDINGS, gridFor, START_RES, BUILDERS, builderCount, BASE_PTS, OFFLINE_CAP_H, limitFor, buyCost, levelOf, maxLevel, storageCap, canAfford, TROOPS, MAX_TRAIN, BATTLE, TROOP_MAXLV, troopLv, troopUpCost, PETS, petSlots, cleanPets, PET_REFUND } from './base-config.js';
 
 export const MAX_ITEMS = 340;
 export const sizeOf = (type) => (BUILDINGS[type] ? BUILDINGS[type].size : 0);
-export const newBase = (t) => ({ v: 2, inv: [], lay: { a: 1, n: 3, p: {}, cd: 0 }, res: Object.assign({}, START_RES), army: {}, tl: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
+export const newBase = (t) => ({ v: 2, inv: [], lay: { a: 1, n: 3, p: {}, cd: 0 }, res: Object.assign({}, START_RES), army: {}, tl: {}, pets: [], tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: 2, items: [{ id: 1, type: 'hall', lv: 1, x: 8, y: 8, r: 0, up: 0, col: t, buf: 0 }] });
 // pasukan yang dibawa perang: bagian dari pasukan di barak (a.use); tanpa a.use = seluruh pasukan. Dibatasi jumlah yang dimiliki.
 export const useOf = (b, u) => { const o = {}; if (!u || typeof u !== 'object') { for (const k in b.army) if (b.army[k] > 0) o[k] = b.army[k]; return o; } for (const k of Object.keys(TROOPS)) { const n = Math.max(0, Math.min(b.army[k] || 0, Math.floor(Number(u[k])) || 0)); if (n) o[k] = n; } return o; };
 export const hallLv = (b) => { const h = b.items.find((i) => i.type === 'hall'); return h ? Math.max(1, h.lv) : 1; };
@@ -29,7 +29,7 @@ function pushHist(b, e) { if (!b.hist) b.hist = []; b.hist.unshift(e); if (b.his
 const sumK = (o) => Object.keys(o || {}).reduce((a, k) => a + (o[k] | 0), 0);
 export function normalize(raw, t) {
   if (!raw || !Array.isArray(raw.items) || !raw.items.length) return newBase(t);
-  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; { const tl = {}; if (raw.tl && typeof raw.tl === 'object') for (const k in TROOPS) { const v = troopLv(raw.tl, k); if (v > 1) tl[k] = v; } raw.tl = tl; } if (!Array.isArray(raw.inv)) raw.inv = []; if (!raw.lay || typeof raw.lay !== 'object') raw.lay = { a: 1, n: 3, p: {}, cd: 0 }; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!Array.isArray(raw.hist)) raw.hist = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
+  if (raw.v === 2) { if (!raw.army || typeof raw.army !== 'object') raw.army = {}; { const tl = {}; if (raw.tl && typeof raw.tl === 'object') for (const k in TROOPS) { const v = troopLv(raw.tl, k); if (v > 1) tl[k] = v; } raw.tl = tl; } raw.pets = cleanPets(raw.pets, hallLv(raw));  if (!Array.isArray(raw.inv)) raw.inv = []; if (!raw.lay || typeof raw.lay !== 'object') raw.lay = { a: 1, n: 3, p: {}, cd: 0 }; if (!Array.isArray(raw.tq)) raw.tq = []; if (!raw.tqs) raw.tqs = 0; if (!Array.isArray(raw.log)) raw.log = []; if (!Array.isArray(raw.hist)) raw.hist = []; if (!raw.pc || typeof raw.pc !== 'object') raw.pc = {}; if (!raw.sh) raw.sh = 0; return raw; }
   let id = 1; const items = raw.items.filter((i) => i && BUILDINGS[i.type]).map((i) => ({ id: id++, type: i.type, lv: 1, x: i.x | 0, y: i.y | 0, r: 0, up: 0, col: t, buf: 0 }));
   if (!items.some((i) => i.type === 'hall')) return newBase(t);
   return { v: 2, res: Object.assign({}, START_RES), army: {}, tq: [], tqs: 0, sh: 0, log: [], pc: {}, seq: id, items };
@@ -209,6 +209,17 @@ export function apply(b, a, t) {
       const cost = troopUpCost(k, lv); if (!canAfford(b.res, cost)) return { ok: false, error: 'no_res' };
       pay(b.res, cost); b.tl[k] = lv + 1; return { ok: true };
     }
+    case 'petbuy': {                                                      // beli peliharaan penjaga (karakter Vosil Survival): butuh slot kosong & level Pondok
+      const k = String(a.type), D = PETS[k]; if (!D) return { ok: false, error: 'bad_pet' };
+      if (!Array.isArray(b.pets)) b.pets = []; if (hallLv(b) < D.hall) return { ok: false, error: 'pet_locked' };
+      if (b.pets.length >= petSlots(hallLv(b))) return { ok: false, error: 'pet_full' };
+      if (!canAfford(b.res, D.cost)) return { ok: false, error: 'no_res' };
+      pay(b.res, D.cost); b.pets.push(k); return { ok: true };
+    }
+    case 'petrel': {                                                      // lepas peliharaan: bahan kembali 50%
+      const i = intOf(a.i); if (!Array.isArray(b.pets) || !(i >= 0 && i < b.pets.length)) return { ok: false, error: 'bad_item' };
+      const D = PETS[b.pets[i]]; b.pets.splice(i, 1); if (D) for (const r in D.cost) b.res[r] = Math.min(capOf(b), (b.res[r] || 0) + Math.floor(D.cost[r] * PET_REFUND)); return { ok: true };
+    }
     case 'untrain': {                                                     // batalkan satu pasukan di antrean: bahan kembali penuh
       const i = intOf(a.i); if (!(i >= 0 && i < b.tq.length)) return { ok: false, error: 'bad_item' };
       const T = TROOPS[b.tq[i].t]; if (T) for (const k in T.cost) b.res[k] = Math.min(capOf(b), (b.res[k] || 0) + T.cost[k]);
@@ -233,7 +244,7 @@ export function apply(b, a, t) {
       const sc = b.sc, seed = intOf(a.seed); if (!sc || !(sc.exp > t)) return { ok: false, error: 'no_scout' };
       if (!Array.isArray(a.pts) || a.pts.length < 1 || a.pts.length > 3 || a.pts.some((p) => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1]) || Math.abs(p[0]) > 100 || Math.abs(p[1]) > 100) || !Number.isFinite(seed)) return { ok: false, error: 'bad_action' };
       const use = useOf(b, a.use); if (!Object.keys(use).length) return { ok: false, error: 'no_army' };
-      const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 }, a.pts.map((p) => [+p[0], +p[1]]), seed, { noFrames: true, tl: b.tl }), r = sim.result;
+      const sim = simulate(use, { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1, pets: sc.pets }, a.pts.map((p) => [+p[0], +p[1]]), seed, { noFrames: true, tl: b.tl }), r = sim.result;
       for (const k in r.lost) b.army[k] = Math.max(0, (b.army[k] || 0) - r.lost[k]);
       const got = deposit(b, r.loot); b.pc[sc.tk] = t + 6 * 3600e3; b.sh = 0; b.sc = null; b.last = { npc: 'p:' + sc.tk, stars: r.stars, t };   // menyerang pemain mengakhiri perisaimu sendiri
       award(b, t, (r.stars || 0) * BASE_PTS.starPlayer);

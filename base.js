@@ -412,6 +412,21 @@ const BaseView = (() => {
       S.tg.add(u.g); S.troops.push(u);
     });
   }
+  // ---------- hewan peliharaan: model karakter Vosil Survival (dipakai ulang lewat window.VosilPets) ----------
+  const PET_SC = { velo: 0.42, vosil: 0.42, lion: 0.42, hunter: 0.42, carno: 0.46, spino: 0.5, mammoth: 0.55 };
+  function mkPet(k) {
+    const T = S.T, P = window.VosilPets; let c = null; try { c = P && P.make(k); } catch (e) { c = null; }
+    if (!c || !c.root) { const g = new T.Group(), m = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 0.8), new T.MeshLambertMaterial({ color: 0xff7043 })); m.position.y = 0.3; g.add(m); return { g, c: null, k }; }
+    const g = new T.Group(); c.root.scale.setScalar(PET_SC[k] || 0.45); g.add(c.root); return { g, c, k };
+  }
+  function petPose(o, run, atk, dt) { if (!o.c || !window.VosilPets) return; o.t = (o.t || 0) + dt; o.ph = (o.ph || 0) + dt * (run ? 9 : 1.5); window.VosilPets.pose(o.c, o.ph, run ? 1 : 0, atk ? ((o.t * 2.8) % 1) : -1, o.t, dt); }
+  function syncPets() {
+    if (!S.T || !S.scene || !S.b) return;
+    if (!S.pg) { S.pg = new S.T.Group(); S.scene.add(S.pg); } while (S.pg.children.length) S.pg.remove(S.pg.children[0]); S.pets = [];
+    const ks = cfg.cleanPets(S.b.pets), sp = cfg.petSpots(S.b.items, ks.length);
+    ks.forEach((k, i) => { const c = sp[i]; if (!c) return; const o = mkPet(k); o.x = c[0]; o.z = c[1]; o.yaw = vr() * 6.28; o.g.position.set(o.x, 0, o.z); o.g.rotation.y = o.yaw; o.t = vr() * 5; S.pg.add(o.g); S.pets.push(o); });
+  }
+  function petsUpdate(dt) { (S.pets || []).forEach((o) => { o.yaw += Math.sin((o.t || 0) * 0.5) * dt * 0.4; o.g.rotation.y = o.yaw; petPose(o, false, false, dt); }); }
   function troopsUpdate(dt) {
     (S.troops || []).forEach((u) => {
       u.ph += dt * 2; if (u.v) { BaseView_vUpdate(u.v, dt); return; }
@@ -476,7 +491,7 @@ const BaseView = (() => {
   function prepBattle(id) {
     if (!S.online) { say('bv_need_online'); return; } if (logic.armyCount(S.b) < 1) { say('bv_err_no_army'); return; }
     const T = S.T, sc = id === 'player' ? S.b.sc : null; if (id === 'player' && !(sc && sc.exp > now())) { say('bv_err_no_scout'); return; }
-    const npc = sc ? { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1 } : cfg.NPC_BASES.find((n) => n.id === id), g = new T.Group(), bt = { prep: true, id, npc, pts: [], flags: [], g };
+    const npc = sc ? { id: 'p:' + sc.tk, items: sc.items, loot: sc.loot, hpMul: 1, dpsMul: 1, pets: sc.pets } : cfg.NPC_BASES.find((n) => n.id === id), g = new T.Group(), bt = { prep: true, id, npc, pts: [], flags: [], g };
     landFor(battle.gridOfItems(npc.items)); hideBase(); S.warOpen = false; S.bt = bt; bgm('war'); $('bvBtRes').classList.add('hidden');
     fillScene(g, npc.items.map((q) => ({ type: q.type, lv: q.lv, x: q.x, y: q.y, s: cfg.BUILDINGS[q.type].size, max: 1 })));
     const lo = battle.EDGE.lo, hi = battle.EDGE.hi, mat = new T.MeshBasicMaterial({ color: 0xffca28, transparent: true, opacity: 0.55 });
@@ -573,6 +588,7 @@ const BaseView = (() => {
     bt.geo = { sp: new T.SphereGeometry(0.18, 6, 5), ar: new T.BoxGeometry(0.04, 0.04, 0.4), du: new T.SphereGeometry(0.25, 6, 5), bl: new T.SphereGeometry(0.4, 8, 6), ch: new T.BoxGeometry(0.2, 0.14, 0.2), rg: (() => { const rg = new T.RingGeometry(0.5, 0.66, 20); if (rg.rotateX) rg.rotateX(-Math.PI / 2); return rg; })(), ru: new T.BoxGeometry(1, 1, 1), rw: (() => { const g = new T.RingGeometry(0.86, 1, 40); if (g.rotateX) g.rotateX(-Math.PI / 2); return g; })(), gs: new T.BoxGeometry(0.05, 0.05, 1) }; bt.dbr = []; bt.rub = null;
     bt.mat = { flame: new T.MeshBasicMaterial({ color: 0xff9800, transparent: true, opacity: 0.85 }), flame2: new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85 }), fire: new T.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.8 }), spark: new T.MeshBasicMaterial({ color: 0xffe082 }), arrow: new T.MeshBasicMaterial({ color: 0x6d4c41 }), dust: new T.MeshBasicMaterial({ color: 0xbcaaa4 }), blast: new T.MeshBasicMaterial({ color: 0xff7043 }), ru: new T.MeshLambertMaterial({ color: 0xffffff }), chA: new T.MeshLambertMaterial({ color: 0x9a948c }), chB: new T.MeshLambertMaterial({ color: 0x6d4c41 }), dustB: new T.MeshBasicMaterial({ color: 0xbcaaa4, transparent: true, opacity: 0.5, depthWrite: false }) };
     sim.units.forEach((u) => { const tp = mkTroop(u.t); tintTroop(tp.g, u.lv); g.add(tp.g); const bar = mkBar(0.6); g.add(bar); bt.un.push({ tp, bar, u, lx: null, lz: null, sp: Math.random() * 0.3, melee: cfg.TROOPS[u.t].range <= 1.5, flame: u.t === 'flame' }); });
+    bt.pn = []; (sim.pets || []).forEach((q, i) => { const o = mkPet(q.k); o.max = q.max; o.bar = mkBar(0.6); o.g.visible = true; g.add(o.g); g.add(o.bar); bt.pn.push(o); });
     S.scene.add(g); $('basePage').classList.add('bt'); $('basePage').classList.remove('prep'); $('bvBtRes').classList.add('hidden'); mkCards(bt); snd('horn', null, null, 0.9); ui();
   }
 
@@ -746,6 +762,15 @@ const BaseView = (() => {
       }
       const f = Math.max(0, ua[3]) / mx, sc2 = o.sc || 1; o.bar.position.set(x, 1.7 * sc2, z); if (nn > 1) { try { if (!o.lb) { o.lb = fuseLabel(nn); bt.g.add(o.lb); o.lbn = nn; } else if (o.lbn !== nn) { bt.g.remove(o.lb); o.lb = fuseLabel(nn); bt.g.add(o.lb); o.lbn = nn; } o.lb.visible = true; o.lb.position.set(x, 1.7 * sc2 + 0.32, z); } catch (e) { /* label saja */ } } o.bar.scale.x = 0.6 * Math.max(0.02, f); o.bar.material.color.setHex(f > 0.5 ? 0x66bb6a : f > 0.25 ? 0xffca28 : 0xe53935); o.bar.rotation.y = face;
     });
+    if (a.p && bt.pn) bt.pn.forEach((o, j) => {                                                                  // hewan peliharaan pembela
+      const pa = a.p[j], pb = (c.p || a.p)[j]; if (!pa) return; const x = pa[1] + (pb[1] - pa[1]) * k, z = pa[2] + (pb[2] - pa[2]) * k, alive = pb[4] === 1 || (pa[4] === 1 && k < 0.5), g = o.g;
+      if (!alive && o.dying === undefined) { o.dying = 0.35; fxAdd('dust', g.position.x, 0.4, g.position.z); snd('die', g.position.x, g.position.z, 0.8, 'rex'); }
+      if (!alive) { if (o.dying > 0) { o.dying -= dt; const s2 = Math.max(0.01, o.dying / 0.35); g.scale.set(s2, s2, s2); } else g.visible = false; o.bar.visible = false; return; }
+      const mv = o.lx !== undefined && Math.hypot(x - o.lx, z - o.lz) > 0.004, atk = !bt.ended && pa[6] === 1; o.lx = x; o.lz = z; g.visible = true; g.position.set(x, 0, z); o.yaw = o.yaw === undefined ? pa[5] : lerpAng(o.yaw, atk || !mv ? pa[5] : Math.atan2(x - (o.px === undefined ? x : o.px), z - (o.pz === undefined ? z : o.pz)) || pa[5], Math.min(1, dt * 8)); o.px = x; o.pz = z; g.rotation.y = o.yaw;
+      petPose(o, mv, atk, dt);
+      if (atk) { o.sp = (o.sp || 0) - dt; if (o.sp <= 0) { o.sp = 0.3; const tu = bt.un[pa[7]]; if (tu && tu.sx !== undefined) { if (cfg.PETS[o.k].range > 0) { arrow(x, 0.7, z, tu.sx, 0.7, tu.sz, 0.25); snd('arrow', x, z, 0.6, 'hunter'); } else { fxAdd('spark', tu.sx, 0.5, tu.sz); snd('hit', x, z, 0.8, 'rex'); } } } }
+      o.bar.visible = pa[3] < o.max; o.bar.position.set(x, 1.2, z); o.bar.scale.x = 0.6 * Math.max(0.02, pa[3] / o.max); o.bar.material.color.setHex(0x42a5f5);
+    });
     if (bt.cards) updCards(bt, cnt);
     let dead = 0, tot = 0, hall = false;
     bt.bld.forEach((o, j) => {
@@ -762,7 +787,7 @@ const BaseView = (() => {
   function applyPos(b, pos) { for (const i of b.items) { const q = pos[i.id]; if (q) { i.x = q[0]; i.y = q[1]; if (i.type === 'wall') i.r = q[2] ? 1 : 0; } } }
   function rebuild(force) {
     if (!S.world || !S.b) return;
-    const sig = S.b.items.map((i) => i.id + ':' + i.type + ':' + i.lv + ':' + i.x + ':' + i.y + ':' + (i.r || 0) + ':' + (i.up ? 1 : 0)).join('|') + '#' + cfg.GRID.w + 'x' + cfg.GRID.h + '#' + JSON.stringify(S.b.army || {});
+    const sig = S.b.items.map((i) => i.id + ':' + i.type + ':' + i.lv + ':' + i.x + ':' + i.y + ':' + (i.r || 0) + ':' + (i.up ? 1 : 0)).join('|') + '#' + cfg.GRID.w + 'x' + cfg.GRID.h + '#' + JSON.stringify(S.b.army || {}) + '#' + (S.b.pets || []).join(',');
     if (!force && S.rsig === sig && S.world.children.length) return;       // tidak ada perubahan bangunan: jangan bangun ulang seluruh model (hemat CPU/GPU & memori)
     S.rsig = sig;
     while (S.world.children.length) { const c = S.world.children[0]; S.world.remove(c); disposeGroup(c); }
@@ -777,7 +802,7 @@ const BaseView = (() => {
       }
     });
     try { S.world.traverse((n) => { if (n.userData && n.userData.an) S.anim.push(n); }); } catch (e) {}
-    placeSel(); markers(); try { syncVil(); syncTroops(); } catch (e) { S.vErr = String(e && e.stack || e); }
+    placeSel(); markers(); try { syncVil(); syncTroops(); syncPets(); } catch (e) { S.vErr = String(e && e.stack || e); }
   }
   function shovel() {                                               // ikon sekop (sprite menghadap kamera) di atas bangunan yang sedang dibangun / di-upgrade
     const T = S.T; try {
@@ -903,7 +928,7 @@ const BaseView = (() => {
       if (S.anim) S.anim.forEach((n) => { const u = n.userData; if (u.an === 'fl') { const k = 0.85 + Math.sin(S.clock * 11 + u.ph) * 0.18 + Math.sin(S.clock * 17 + u.ph * 2) * 0.1; n.scale.set(k, 0.9 + (k - 0.85) * 1.6, k); } else { n.rotation.y = S.clock * 1.6 + u.ph; n.position.y = u.y0 + Math.sin(S.clock * 2 + u.ph) * 0.08; } });
       S.shov.forEach((m) => { if (m.k.visible) { m.k.position.y = m.base + Math.abs(Math.sin(S.clock * 4 + m.id)) * 0.3; } });
       if (S.vil) S.vil.forEach((v) => vUpdate(v, dt));
-      try { troopsUpdate(dt); } catch (e) { /* abaikan */ }
+      try { troopsUpdate(dt); } catch (e) { /* abaikan */ } try { if (S.on && !S.bt) petsUpdate(dt); } catch (e) { /* abaikan */ }
       if (S.bt) {
         try { btUpdate(dt); S.bt.errN = 0; } catch (e) {
           S.btErr = String(e && e.stack || e); const bt = S.bt; if (bt) {                  // jangan macet diam-diam: tampilkan galat; bila terus berulang, selesaikan pertempuran dengan hasil simulasi
@@ -1326,7 +1351,19 @@ const BaseView = (() => {
       g.traverse((m) => { if (!m.isMesh || !m.material || !m.material.color) return; let nm = seen.get(m.material); if (!nm) { nm = m.material.clone(); if (nm.color && nm.color.lerp) nm.color.lerp(new S.T.Color(col), amt); seen.set(m.material, nm); } m.material = nm; });
     } catch (e) { /* warna saja: tidak boleh mengganggu perang */ }
   }
-  function openTup(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = S.pgOpen = false; S.armyOpen = false; S.tupOpen = v !== false; placeSel(); ui(); }
+  function openTup(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = S.pgOpen = false; S.armyOpen = false; S.petOpen = false; S.tupOpen = v !== false; placeSel(); ui(); }
+  function openPet(v) { if (S.held) cancel(); S.trOpen = false; S.sel = -1; S.warOpen = false; S.clOpen = false; S.plOpen = S.pgOpen = false; S.armyOpen = false; S.tupOpen = false; S.petOpen = v !== false; placeSel(); ui(); }
+  function renderPet() {
+    const b = S.b, root = $('bvPetList'), own = $('bvPetOwn'); if (!root || !own) return; const hl = logic.hallLv(b), slots = cfg.petSlots(hl), mine = Array.isArray(b.pets) ? b.pets : [];
+    $('bvPetSub').textContent = tr('pet_sub') + ' · ' + tr('pet_slots', { n: mine.length, m: slots });
+    own.textContent = ''; for (let i = 0; i < slots; i++) { const w = document.createElement('div'); w.className = 'pw' + (mine[i] ? '' : ' empty'); if (mine[i]) { const sp = document.createElement('span'); sp.textContent = cfg.PETS[mine[i]].icon + ' ' + tr('pt_' + mine[i]); w.appendChild(sp); const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = tr('pet_rel'); bt.addEventListener('click', () => { const k0 = mine[i]; if (dispatch({ a: 'petrel', i })) say('pet_released', { t: tr('pt_' + k0) }); }); w.appendChild(bt); } else w.textContent = '🐾 ' + tr('pet_empty'); own.appendChild(w); }
+    if (!root.firstChild) cfg.PET_ORDER.forEach((k) => { const r = document.createElement('div'); r.className = 'tuRow'; r.dataset.k = k; r.innerHTML = '<i></i><span class="nm"></span><span class="st"></span><span class="co"></span><button type="button"></button>'; r.querySelector('i').textContent = cfg.PETS[k].icon; r.querySelector('button').addEventListener('click', () => { if (dispatch({ a: 'petbuy', type: k })) say('pet_bought', { t: tr('pt_' + k) }); }); root.appendChild(r); });
+    [...root.children].forEach((r) => {
+      const k = r.dataset.k, D = cfg.PETS[k], lock = hl < D.hall, full = mine.length >= slots; r.style.setProperty('--lc', lock ? '#546e7a' : '#43a047');
+      r.querySelector('.nm').textContent = tr('pt_' + k); r.querySelector('.st').textContent = '❤ ' + D.hp + '  ⚔ ' + D.dmg + (D.range ? '  🎯 ' + D.range : '') + (D.splash ? '  💥' : '');
+      r.querySelector('.co').textContent = lock ? tr('pet_need', { n: D.hall }) : costStr(D.cost); const bt = r.querySelector('button'); bt.textContent = tr('pet_buy'); bt.disabled = lock || full || !cfg.canAfford(b.res, D.cost);
+    });
+  }
   function renderTup() {
     const b = S.b, root = $('bvTupList'); if (!root) return; $('bvTupSub').textContent = tr('tup_sub');
     if (!root.firstChild) cfg.TROOP_ORDER.forEach((k) => { const r = document.createElement('div'); r.className = 'tuRow'; r.dataset.k = k; r.innerHTML = '<i>' + icoHtml(k) + '</i><span class="nm"></span><span class="st"></span><span class="co"></span><button type="button"></button>'; r.querySelector('button').addEventListener('click', () => { const lv0 = cfg.troopLv(S.b.tl, k); if (dispatch({ a: 'tup', type: k })) say('tup_done', { t: tr('tp_' + k), l: lv0 + 1 }); }); root.appendChild(r); });
@@ -1386,7 +1423,7 @@ const BaseView = (() => {
     const qk = !!(held && S.quick && held.idx < 0); sel.classList.toggle('hidden', (!held && !it) || qk); $('bvHint').classList.toggle('hidden', (!!held && !qk) || !!it); bar.classList.toggle('hidden', !!held && !qk); $('bvQuick').classList.toggle('on', !!S.quick);
     const sh = (b.sh || 0) - now(); $('bvShield').classList.toggle('hidden', !(sh > 0)); if (sh > 0) $('bvShield').textContent = tr('bv_shield', { t: fmtT(sh) });
     const hasCamp = logic.campLv(b) > 0; $('bvArmyChip').classList.toggle('hidden', !hasCamp); $('bvArmyChip').textContent = '🪖 ' + logic.armyCount(b) + (b.tq.length ? ' ⏳' + b.tq.length : '') + '/' + logic.armyCap(b); $('bvArmyChip').classList.toggle('on', !!S.armyOpen);
-    if (S.tupOpen && (held || it || S.bt || S.draft)) S.tupOpen = false; { const tp = $('bvTup'); if (tp) { tp.classList.toggle('hidden', !S.tupOpen); if (S.tupOpen) renderTup(); } }
+    if (S.tupOpen && (held || it || S.bt || S.draft)) S.tupOpen = false; if (S.petOpen && (held || it || S.bt || S.draft)) S.petOpen = false; { const pp = $('bvPet'); if (pp) { pp.classList.toggle('hidden', !S.petOpen); if (S.petOpen) renderPet(); } } { const tp = $('bvTup'); if (tp) { tp.classList.toggle('hidden', !S.tupOpen); if (S.tupOpen) renderTup(); } }
     const armyOn = !!(S.armyOpen && hasCamp && !held && !it); if (S.armyOpen && !armyOn && (held || it || !hasCamp)) S.armyOpen = false; $('bvArmy').classList.toggle('hidden', !armyOn); if (armyOn) renderArmy();
     if (S.trOpen && (held || it || S.bt || !hasCamp)) S.trOpen = false; $('bvPick').classList.toggle('hidden', !S.trOpen); if (S.trOpen) renderPick(); $('bvArmyChip').classList.toggle('on', !!(S.trOpen || S.armyOpen)); $('bvPickBtn').classList.toggle('hidden', !hasCamp); $('bvPickBtn').textContent = tr('bv_side_pick') + ' · ' + useCount(armyUse()); $('bvPickBtn').classList.toggle('on', !!S.trOpen); $('bvWarBtn').textContent = tr('bv_side_war');
     const warOn = !!(S.warOpen && !held && !it && !S.bt); if (S.warOpen && !warOn && (held || it)) S.warOpen = false; $('bvWar').classList.toggle('hidden', !warOn); if (warOn) renderWar(); $('bvWarBtn').classList.toggle('on', warOn); if (S.guideOpen) { try { renderGuide(); } catch (e) { /* abaikan */ } } $('bvHistBtn').textContent = tr('bv_side_hist'); $('bvTopBtn').textContent = tr('bv_side_top'); $('bvAdvBtn').textContent = tr('adv_btn'); $('bvProfBtn').textContent = '👤 ' + tr('prof_btn');
@@ -1473,7 +1510,7 @@ const BaseView = (() => {
     });
     ['pointerup', 'pointercancel'].forEach((n) => st.addEventListener(n, () => { S.drag = null; }));
     st.addEventListener('pointerup', (e) => { const d = S.tapDown; S.tapDown = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 600) tap(e); });
-    [['bvTupBtn', () => openTup(true)], ['bvTupX', () => { S.tupOpen = false; S.armyOpen = true; ui(); }], ['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvProfBtn', () => openProf(null)], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
+    [['bvTupBtn', () => openTup(true)], ['bvPetBtn', () => openPet(true)], ['bvPetX', () => { S.petOpen = false; S.armyOpen = true; ui(); }], ['bvTupX', () => { S.tupOpen = false; S.armyOpen = true; ui(); }], ['bvDT', () => padPress(...$('bvDT')._v)], ['bvDR', () => padPress(...$('bvDR')._v)], ['bvDB', () => padPress(...$('bvDB')._v)], ['bvDL', () => padPress(...$('bvDL')._v)], ['bvModeAdd', () => setPadMode('add')], ['bvModeMove', () => setPadMode('move')], ['bvFill', fillLine], ['bvOk', confirm], ['bvCancel', cancel], ['bvMove', move], ['bvDel', del], ['bvRot', rotate], ['bvView', () => S.camReset()], ['bvRotB', rotItem], ['bvUp', upgrade], ['bvCollect', collect], ['bvAll', collectAll], ['bvQuick', toggleQuick], ['bvArmyChip', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['bvWarBtn', () => openWar(!S.warOpen)], ['bvAdvBtn', () => openPg('adv')], ['bvProfBtn', () => openProf(null)], ['bvDone', () => { S.held = null; clearGhost(); resetExt(); S.sel = -1; S.drag = null; placeSel(); ui(); }], ['bvDraftSave', saveDraft], ['bvDraftClr', draftClear], ['bvDraftX', () => { leaveDraft(); }], ['bvHistBtn', () => openPg('hist')], ['bvPts', () => claimPts()], ['bvTopBtn', () => openPg('top')], ['bvPgX', () => openPg(false)], ['bvClanBtn', () => openClan(!S.clOpen)], ['bvVisitBtn', () => openPlayers(true)], ['bvPlayersX', () => openPlayers(false)], ['bvClanX', () => openClan(false)], ['bvGuideBtn', () => openGuide(!S.guideOpen)], ['bvGuideX', () => openGuide(false)], ['bvScoutBtn', scout], ['bvPvpGo', () => prepBattle('player')], ['bvWarX', () => openWar(false)], ['bvPrepGo', prepGo], ['bvPrepReset', () => { if (S.bt && S.bt.prep) { S.bt.pts = []; prepFlags(); prepUi(); } }], ['bvPrepX', () => exitBattle()], ['bvBtDone', () => exitBattle()], ['bvArmyX', () => openArmy(false)], ['bvPickBtn', () => { S.warOpen = false; S.armyOpen = false; openTroops(!S.trOpen); }], ['pkX', () => openTroops(false)], ['pkDone', () => openTroops(false)], ['pkAll', () => { S.use = null; renderPick(); }], ['pkClear', () => { S.use = {}; renderPick(); }], ['pkTrain', () => { openTroops(false); openArmy(true); }], ['bvTrain', () => openArmy(true)]].forEach(([id, fn]) => $(id).addEventListener('click', fn));
   }
   async function open() {
     try { await init(); } catch (e) { try { $('bvHint').textContent = tr('bv_noload'); } catch (x) { /* abaikan */ } return; }
@@ -1485,6 +1522,7 @@ const BaseView = (() => {
     if (S.bt) { if (S.bt.prep) { exitBattle(true); return true; } return true; }          // saat perang berjalan, usapan tidak melakukan apa pun
     if (S.guideOpen) { openGuide(false); return true; }
     if (S.tupOpen) { S.tupOpen = false; S.armyOpen = true; ui(); return true; }
+    if (S.petOpen) { S.petOpen = false; S.armyOpen = true; ui(); return true; }
     if (S.trOpen || S.warOpen || S.armyOpen || S.clOpen || S.plOpen || S.pgOpen) { S.trOpen = S.warOpen = S.armyOpen = S.clOpen = S.plOpen = S.pgOpen = false; ui(); return true; }
     if (S.held) { cancel(); return true; }
     const bk = $('bpBack'); if (bk && bk.click) { bk.click(); return true; } return false;

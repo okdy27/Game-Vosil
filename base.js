@@ -912,6 +912,7 @@ const BaseView = (() => {
       S.ql = q + 1; if (S.ql === 1) { S.r.setPixelRatio(1); S.w = 0; if (S.dl) S.dl.castShadow = false; }
     } catch (e) { /* abaikan */ }
   }
+  { const mk = () => { S.scT = performance.now(); }; document.addEventListener('scroll', mk, true); document.addEventListener('touchmove', (e) => { const t = e.target; if (t && t.closest && t.closest('#basePage') && !t.closest('#bvStage')) mk(); }, { passive: true, capture: true }); }
   function frame(ts) {
     S.raf = 0; if (!S.on) return;
     const dt = Math.min(0.1, (ts - (S.last || ts)) / 1000); S.last = ts; S.clock += dt;
@@ -936,7 +937,10 @@ const BaseView = (() => {
             if (bt.errN > 30 && !bt.done && !bt.prep) { bt.ended = true; bt.done = true; try { showResult(); } catch (x) { /* abaikan */ } }
           } } }
       if (S.gridG) S.gridG.visible = !!S.held;
-      try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; }
+      {                                                                  // hemat GPU agar menu & gulir ringan: halaman penuh menutupi dunia 3D -> jarang digambar; saat menggulir daftar -> ~12 fps
+        const now = performance.now(), covered = !S.bt && (S.tupOpen || S.petOpen || S.pgOpen || S.warOpen), scrolling = !S.bt && now - (S.scT || 0) < 300, gap = covered ? 400 : scrolling ? 80 : 0;
+        if (!gap || now - (S.lastR || 0) >= gap) { S.lastR = now; try { S.r.render(S.scene, S.cam); } catch (e) { S.fail = true; } }
+      }
     }
     S.raf = requestAnimationFrame(frame);
   }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261228a","./base-logic.js":"./base-logic.js?v=20261228a","./battle.js":"./battle.js?v=20261228a"}}</script>
+  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261229a","./base-logic.js":"./base-logic.js?v=20261229a","./battle.js":"./battle.js?v=20261229a"}}</script>
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -409,6 +409,13 @@
     #over { pointer-events: auto; overflow-y: auto; justify-content: flex-start; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-top: calc(var(--st, 0px) + 10px); padding-bottom: calc(var(--sb, 0px) + 14px); }
     #over > :first-child { margin-top: auto; } #over > :last-child { margin-bottom: auto; }
     #over .big, #over .stat { margin: 2px 0; }
+    /* ---- layar tumbang: hanya dua tombol sama besar (main lagi gratis / bayar lanjut) ---- */
+    body:has(#over:not(.hidden)) #topBtns, body:has(#over:not(.hidden)) #bagBtn2, body:has(#over:not(.hidden)) #bagBtn, body:has(#over:not(.hidden)) #homeOverBtn, body:has(#over:not(.hidden)) #walBtnHud, body:has(#over:not(.hidden)) #miniCol .walBtn, body:has(#over:not(.hidden)) #arenaBtn { display: none !important; }
+    #over #reviveBox { width: min(440px, 94vw); max-width: none; box-sizing: border-box; }
+    #over #againBtn, #over #rvPay, #over #rvPayT, #over #rvMM { display: block; width: 100%; box-sizing: border-box; padding: 14px 12px; margin: 8px 0; border-radius: 16px; font-size: clamp(16px, 4.8vh, 22px); font-weight: 900; text-align: center; letter-spacing: .3px; }
+    #over #againBtn { width: min(418px, calc(94vw - 22px)); margin: 10px auto 6px; border-width: 3px; }
+    #over #rvPay, #over #rvPayT, #over #rvMM { border: 3px solid rgba(255,236,179,.9); }
+    #over #rvPay.hidden, #over #rvPayT.hidden, #over #rvMM.hidden { display: none; }
     #againBtn { margin: 10px auto 6px; padding: 14px 30px; border: 3px solid #c8e6c9; border-radius: 16px; background: linear-gradient(#66bb6a, #2e7d32); color: #fff; font-weight: 900; font-size: clamp(18px, 5.6vh, 26px); letter-spacing: .5px; cursor: pointer; touch-action: manipulation; box-shadow: 0 0 0 0 rgba(129,199,132,.7), 0 6px 18px rgba(0,0,0,.45); animation: againGlow 1.6s ease-in-out infinite; max-width: 92%; }
     @keyframes againGlow { 0% { box-shadow: 0 0 0 0 rgba(129,199,132,.65), 0 6px 18px rgba(0,0,0,.45); } 70% { box-shadow: 0 0 0 14px rgba(129,199,132,0), 0 6px 18px rgba(0,0,0,.45); } 100% { box-shadow: 0 0 0 0 rgba(129,199,132,0), 0 6px 18px rgba(0,0,0,.45); } }
     .panel h1 { margin: 0 0 4px; font-size: clamp(26px, 7vh, 40px); letter-spacing: 1px; color: #ffd54f; }
@@ -656,7 +663,7 @@
     .bvChip.full { color: #ffcc80; }
     #bvAll { border: 0; border-radius: 12px; padding: 4px 11px; background: #fb8c00; color: #fff; font-weight: 800; font-size: clamp(10px, 2.9vh, 13px); cursor: pointer; font-family: inherit; }
     #bvHint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb, 0px) + var(--barh, 66px) + 12px); max-width: 84vw; padding: 3px 12px; border-radius: 12px; background: rgba(0,0,0,.55); color: #eceff1; font-size: clamp(10px, 2.8vh, 13px); text-align: center; pointer-events: none; }
-    #bvSel { position: absolute; right: calc(var(--sr, 0px) + 8px); top: calc(var(--st, 0px) + 84px); display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; border-radius: 16px; background: rgba(15,25,20,.84); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: clamp(11px, 3vh, 14px); width: min(36vw, 210px); max-height: calc(100% - var(--st, 0px) - var(--sb, 0px) - 96px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #bvSel { position: absolute; right: calc(var(--sr, 0px) + 8px); top: calc(var(--st, 0px) + 84px); display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; border-radius: 16px; background: rgba(15,25,20,.84); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: clamp(11px, 3vh, 14px); width: min(36vw, 210px); max-height: calc(100% - var(--st, 0px) - var(--sb, 0px) - 172px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
     #bvSel .bvRow { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; }
     #bvSel #bvPad { display: flex; flex-direction: column; align-items: center; gap: 5px; } #bvSel #bvPad.hidden { display: none; } #bvSel #bvModes.hidden, #bvSel #bvFill.hidden { display: none; }
     #bvPlus { display: grid; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 34px); gap: 3px; } #bvPlus .dT { grid-column: 2; grid-row: 1; } #bvPlus .dL { grid-column: 1; grid-row: 2; } #bvPlus .dC { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: center; color: #ffe9a8; font-size: 13px; } #bvPlus .dR { grid-column: 3; grid-row: 2; } #bvPlus .dB { grid-column: 2; grid-row: 3; }
@@ -778,6 +785,7 @@
     .walBtn.on::after { background: #66bb6a; }
     #modeSel .walBtn { position: absolute; top: calc(var(--st, 0px) + 10px); right: calc(var(--sr, 0px) + 12px); }
     #dex > .walBtn { position: absolute; z-index: 3; top: calc(var(--st, 0px) + 42px); right: calc(var(--sr, 0px) + 12px); }
+    #miniCol .walBtn { align-self: center; }
     #walPanel { position: fixed; inset: 0; z-index: 39; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(4, 10, 14, .78); }
     #walPanel.hidden { display: none; }
     #walBox { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #2b1d17; border: 2px solid #6d4c41; border-radius: 14px; color: #fff; overflow: hidden; }
@@ -965,7 +973,8 @@
   <div id="hud" class="hidden">
     <div id="hudL">
     <div id="miniCol"><div id="miniWrap"><canvas id="miniMap" width="200" height="200"></canvas></div>
-    <div id="onlineBox" class="hidden" role="button" tabindex="0"><i class="liveDot"></i><span data-i18n="ar_online">Online</span> : <b id="onlineN">1</b><span id="onlineOf">/<span id="onlineMax">8</span></span><span id="onlinePing"></span></div></div>
+    <div id="onlineBox" class="hidden" role="button" tabindex="0"><i class="liveDot"></i><span data-i18n="ar_online">Online</span> : <b id="onlineN">1</b><span id="onlineOf">/<span id="onlineMax">8</span></span><span id="onlinePing"></span></div>
+    <button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button></div>
     <div id="bars">
       <span class="vine"></span><span class="roots"></span>
       <div class="bar" id="rowHp" style="display:none"><i>❤️</i><div class="track"><div id="fHp" class="fill"></div></div></div>
@@ -989,7 +998,6 @@
   <div id="fx"></div>
 
   <div id="topBtns">
-    <button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button>
     <button id="bagTop" class="pillBtn" type="button" data-i18n-aria="top_aria" aria-label="Tukar dan seting" data-i18n="top_btn">⚙ Tukar &amp; Seting</button>
     <button id="shopBtn" class="pillBtn" type="button">🛒 100</button>
     <button id="homeBtn" class="pillBtn" type="button" data-i18n="home_btn">🏠 Menu</button>
@@ -1095,7 +1103,6 @@
     <p class="stat" id="overBridge" hidden></p>
     <p class="stat" id="overBest"></p>
     <p class="stat"><span data-i18n="total_coins">Total koin</span>: <b id="overTotal">0</b></p>
-    <button id="homeOverBtn" type="button" data-i18n="home_full">🏠 Menu Utama</button>
     <button id="againBtn" type="button" data-i18n="cta_again">▶ Main lagi gratis (mulai dari awal)</button>
     <div id="reviveBox" class="hidden">
       <div id="rvTitle"></div><div id="rvSub"></div>
@@ -1164,13 +1171,13 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261228a"></script>
-  <script src="backguard.js?v=20261228a"></script>
-  <script src="audio.js?v=20261228a"></script>
-  <script src="wallet.js?v=20261228a"></script>
-  <script src="arena-client.js?v=20261228a"></script>
-  <script src="base.js?v=20261228a"></script>
-  <script src="survival.js?v=20261228a"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261228a</div>
+  <script src="lang.js?v=20261229a"></script>
+  <script src="backguard.js?v=20261229a"></script>
+  <script src="audio.js?v=20261229a"></script>
+  <script src="wallet.js?v=20261229a"></script>
+  <script src="arena-client.js?v=20261229a"></script>
+  <script src="base.js?v=20261229a"></script>
+  <script src="survival.js?v=20261229a"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261229a</div>
 </body>
 </html>

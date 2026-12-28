@@ -5066,6 +5066,50 @@
     if (Wallet.loggedIn && !W.me) Wallet.refresh().then(() => { if (bagOpen) renderBag(); }).catch(() => { if (bagOpen) renderBag(); });
     else if (Wallet.loggedIn) Wallet.refresh().then(() => { if (bagOpen) renderBag(); }).catch(() => {});
   }
+  // ---------- Panel Dompet: tombol 👛 di semua antarmuka (menu mode, HUD survival, Base) ----------
+  let walOpen = false, walBal = null, walBalT = 0;
+  const walEl = $('walPanel'), walBody = $('walBody'), EXPL = 'https://worldscan.org';
+  function walRender() {
+    if (!walOpen) return;
+    const cfg = W.cfg, addr = Wallet.loggedIn ? ((W.me && W.me.address) || Wallet.address) : '';
+    let h = '<p class="aNote" style="margin-top:0">' + t('wl_how') + '</p>';
+    if (addr) {
+      h += '<h4>' + t('wl_addr') + '</h4><div class="bRow"><span class="nm"><span class="wAddr">' + esc(addr) + '</span>' + (cfg ? '<small>' + t('wl_net', { c: cfg.chainId }) + '</small>' : '') + '</span></div>' +
+        '<div class="wLinks"><button type="button" data-wl="copy">' + t('wl_copy') + '</button><a href="' + EXPL + '/address/' + encodeURIComponent(addr) + '" target="_blank" rel="noopener">' + t('wl_scan') + '</a></div>' +
+        '<h4>' + t('wl_bal') + '</h4><div class="bRow"><span class="nm"><span class="wBal">' + (walBal === null ? '…' : walBal === false ? esc(t('wl_bal_na')) : walBal.toFixed(2) + ' VOS') + '</span></span><button class="bBtn" data-wl="bal">' + t('wl_refresh') + '</button></div>';
+      if (cfg && cfg.token) {
+        h += '<div class="wLinks"><a href="' + EXPL + '/token/' + encodeURIComponent(cfg.token) + '" target="_blank" rel="noopener">' + t('wl_tok') + '</a>' + (Wallet.hasProvider() && window.ethereum ? '<button type="button" data-wl="watch">' + t('wl_add') + '</button>' : '') + '</div>' +
+          '<p class="aNote">' + t('wl_tokaddr') + ': <span class="wAddr">' + esc(cfg.token) + '</span></p>';
+      }
+    } else h += '<p class="aMsg" style="color:#ffcc80">' + t('wl_off') + '</p>';
+    h += acctHtml() + '<p class="aNote">🔒 ' + t('wl_safe') + '</p>';
+    walBody.innerHTML = h;
+  }
+  async function walBalance(force) {
+    if (!Wallet.loggedIn) { walBal = null; return; }
+    if (!force && walBal !== null && Date.now() - walBalT < 20000) return;
+    walBalT = Date.now(); try { const b = await Wallet.vosBalanceSrv(); walBal = typeof b === 'number' && isFinite(b) ? b : false; } catch (e) { walBal = false; }
+    walRender();
+  }
+  function walMark() { document.querySelectorAll('[data-wal].walBtn').forEach((b) => b.classList.toggle('on', !!Wallet.loggedIn)); }
+  function openWallet() {
+    if (state === 'playing') { setLatch(false); input.sprint = false; input.attack = false; input.jump = false; for (const k in keys) keys[k] = false; }
+    walOpen = true; walBal = null; walRender(); walEl.classList.remove('hidden'); acctPrefetch(); walBalance(true);
+  }
+  function closeWallet() { walOpen = false; walEl.classList.add('hidden'); }
+  document.querySelectorAll('[data-wal]').forEach((b) => { b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', (e) => { e.stopPropagation(); try { GameAudio.init(); } catch (er) { /* abaikan */ } openWallet(); }); });
+  $('walX').addEventListener('click', closeWallet);
+  walEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === walEl) closeWallet(); });
+  walBody.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-wl],[data-ex]'); if (!b || b.disabled) return;
+    const wl = b.getAttribute('data-wl');
+    if (wl === 'copy') { const a = (W.me && W.me.address) || Wallet.address; const ok = () => { W.msgOk = true; W.msg = t('wl_copied'); walRender(); }; try { navigator.clipboard.writeText(a).then(ok, ok); } catch (er) { ok(); } return; }
+    if (wl === 'bal') { walBal = null; walRender(); walBalance(true); return; }
+    if (wl === 'watch') { window.ethereum.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: W.cfg.token, symbol: 'VOS', decimals: 18 } } }).then(() => { W.msgOk = true; W.msg = t('wl_added'); walRender(); }).catch(() => {}); return; }
+    const ex = b.getAttribute('data-ex'); if (ex) walletAct(ex).then(() => { walMark(); walBalance(true); });
+  });
+  setInterval(() => { try { walMark(); if (walOpen && !document.hidden) walBalance(false); } catch (e) { /* abaikan */ } }, 2500);
+  walMark();
   // tautan dompet: periksa otomatis tiap 3 dtk (dan segera saat kembali ke peramban ini) sampai tanda tangan masuk
   let linkBusy = false;
   async function linkTick() {
@@ -5079,6 +5123,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) linkTick(); });
   setInterval(() => { if (state === 'playing' && !bagOpen && !document.hidden && Wallet.loggedIn) Wallet.beat(); }, 60e3);   // waktu main yang tercatat server (batas poin harian)
   function renderBag() {
+    if (typeof walRender === 'function') { try { walRender(); } catch (e) { /* abaikan */ } }
     const coinPts = Math.floor(save.coins / EXCH.coinPerPt);
     let rows = '';
     Object.keys(PTYPES).forEach((k) => {

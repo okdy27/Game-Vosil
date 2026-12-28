@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261225a","./base-logic.js":"./base-logic.js?v=20261225a","./battle.js":"./battle.js?v=20261225a"}}</script>
+  <script type="importmap">{"imports":{"./base-config.js":"./base-config.js?v=20261228a","./base-logic.js":"./base-logic.js?v=20261228a","./battle.js":"./battle.js?v=20261228a"}}</script>
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -772,6 +772,24 @@
     #miniMap { border-radius: 10px; }
     #miniWrap::after { display: none; }
     #topBtns { top: calc(var(--st) + 16px); right: auto; left: calc(var(--sl) + 14px + clamp(88px, 27vh, 120px) + 10px); flex-direction: column; align-items: flex-start; gap: 8px; }
+    /* ---- tombol & panel dompet (semua antarmuka) ---- */
+    .walBtn { position: relative; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 213, 79, .85); background: rgba(10, 25, 38, .72); color: #ffd54f; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; flex: none; pointer-events: auto; }
+    .walBtn::after { content: ''; position: absolute; right: -1px; top: -1px; width: 9px; height: 9px; border-radius: 50%; background: #78909c; border: 1.5px solid #10202c; }
+    .walBtn.on::after { background: #66bb6a; }
+    #modeSel .walBtn { position: absolute; top: calc(var(--st, 0px) + 10px); right: calc(var(--sr, 0px) + 12px); }
+    #dex > .walBtn { position: absolute; z-index: 3; top: calc(var(--st, 0px) + 42px); right: calc(var(--sr, 0px) + 12px); }
+    #walPanel { position: fixed; inset: 0; z-index: 39; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(4, 10, 14, .78); }
+    #walPanel.hidden { display: none; }
+    #walBox { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #2b1d17; border: 2px solid #6d4c41; border-radius: 14px; color: #fff; overflow: hidden; }
+    #walHead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(0,0,0,.25); border-bottom: 2px solid #6d4c41; }
+    #walHead b { flex: 1; color: #ffd54f; font-size: clamp(16px, 4.4vh, 20px); }
+    #walX { border: 0; width: 32px; height: 32px; border-radius: 50%; background: #5d4037; color: #fff; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+    #walBody { padding: 8px 12px 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #walBody h4 { margin: 10px 0 4px; color: #ffcc80; font-size: 13px; }
+    #walBody .wAddr { word-break: break-all; font-family: monospace; font-size: 12px; color: #ffe082; }
+    #walBody .wLinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    #walBody .wLinks a, #walBody .wLinks button { flex: 1 1 auto; text-align: center; text-decoration: none; border: 0; border-radius: 8px; padding: 8px 10px; font-weight: 800; font-size: 12px; background: #ffb300; color: #3e2723; cursor: pointer; touch-action: manipulation; font-family: inherit; }
+    #walBody .wBal { font-size: 22px; font-weight: 800; color: #a5d6a7; }
     #bagTop { font-size: 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 2px solid rgba(160, 215, 245, .7); background: rgba(10, 25, 38, .6); color: #fff; }
     #bagTop::before { content: '⚙'; font-size: 19px; line-height: 32px; }
     #emoteBar { top: calc(var(--st) + 16px + 44px); right: auto; left: calc(var(--sl) + 14px + clamp(88px, 27vh, 120px) + 10px); opacity: 1; }
@@ -971,6 +989,7 @@
   <div id="fx"></div>
 
   <div id="topBtns">
+    <button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button>
     <button id="bagTop" class="pillBtn" type="button" data-i18n-aria="top_aria" aria-label="Tukar dan seting" data-i18n="top_btn">⚙ Tukar &amp; Seting</button>
     <button id="shopBtn" class="pillBtn" type="button">🛒 100</button>
     <button id="homeBtn" class="pillBtn" type="button" data-i18n="home_btn">🏠 Menu</button>
@@ -999,6 +1018,7 @@
 
 
   <div id="modeSel">
+    <button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button>
     <p class="msPick" data-i18n="ms_pick">Pilih mode permainan</p>
     <label class="msName"><input id="nameIn2" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" data-i18n-ph="ms_name_ph" placeholder="Nama pemain"></label>
     <div class="msRow">
@@ -1009,6 +1029,7 @@
   <div id="basePage">
     <div id="bvStage"></div>
     <div id="bvTop">
+      <button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button>
       <button id="bpBack" class="bpBack" type="button" data-i18n="bs_back">⇦ Kembali</button>
       <div class="bvTitle"><b>Vosil Base</b><small>Base of Clans</small></div>
       <span id="bvStat" class="st_loading"></span>
@@ -1037,7 +1058,7 @@
     <div id="bvBar"></div>
   </div>
 
-  <div id="dex"><span id="betaTag">BETA · <a href="aturan.html" target="_blank" rel="noopener" data-i18n="terms_link">Aturan</a></span><div id="dexStage"></div><button id="modeBtn" type="button" data-i18n="ms_mode">⇦ Mode</button><div id="dexHint" data-i18n="dx_rot">↔ Geser untuk memutar</div><div id="dexTitle" data-i18n="dx_title">PILIH DINO</div><div class="nameRow"><label for="nameIn" data-i18n="nm_label">Nama pemain</label><input id="nameIn" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" data-i18n-ph="nm_ph" placeholder="Nama (maks 14)"></div><button id="dexX" type="button" data-i18n="dx_close">✕</button><div id="dexBtns"><button id="dexBack" type="button" data-i18n="home_back">⇦ Kembali</button><button id="dexSolo" type="button" data-i18n="dx_solo">Main solo</button></div><div id="dexList"></div><div id="dexName"></div><button id="dexPick" type="button"></button><div id="dexInfo"></div></div>
+  <div id="dex"><span id="betaTag">BETA · <a href="aturan.html" target="_blank" rel="noopener" data-i18n="terms_link">Aturan</a></span><button type="button" class="walBtn" data-wal data-i18n-aria="wl_aria" aria-label="Dompet"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 7a3 3 0 0 1 3-3h11a1 1 0 0 1 0 2H6a1 1 0 0 0 0 2h13a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zm13.5 6.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg></button><div id="dexStage"></div><button id="modeBtn" type="button" data-i18n="ms_mode">⇦ Mode</button><div id="dexHint" data-i18n="dx_rot">↔ Geser untuk memutar</div><div id="dexTitle" data-i18n="dx_title">PILIH DINO</div><div class="nameRow"><label for="nameIn" data-i18n="nm_label">Nama pemain</label><input id="nameIn" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" data-i18n-ph="nm_ph" placeholder="Nama (maks 14)"></div><button id="dexX" type="button" data-i18n="dx_close">✕</button><div id="dexBtns"><button id="dexBack" type="button" data-i18n="home_back">⇦ Kembali</button><button id="dexSolo" type="button" data-i18n="dx_solo">Main solo</button></div><div id="dexList"></div><div id="dexName"></div><button id="dexPick" type="button"></button><div id="dexInfo"></div></div>
 
   <div id="menu" class="panel">
     <img class="menuLogo" src="vosil-logo-256.png" alt="Vosil">
@@ -1059,6 +1080,7 @@
     <p class="stat"><span data-i18n="total_coins">Total koin</span>: <b id="menuTotal">0</b> &nbsp;|&nbsp; <span data-i18n="record">Rekor</span>: <b id="menuBest">0</b> <span data-i18n="days_unit">hari</span></p>
     
     <!-- Tombol ini akan diaktifkan di tahap wallet + smart contract -->
+    <button type="button" class="bagOpen" data-wal data-i18n="wl_btn" style="background:#ffd54f;color:#3e2723">👛 Dompet &amp; Token VOS</button>
     <button id="bagBtn" class="bagOpen" type="button" data-i18n="bag_btn">🎒 Tas &amp; Tukar Poin</button>
     <button id="rankBtn" class="bagOpen" type="button" data-i18n="rk_btn">🏆 Peringkat</button>
     <button id="arenaBtn" class="bagOpen hidden" type="button" data-i18n="ar_btn" style="background:#5c6bc0;color:#fff">🌐 Arena online (uji)</button>
@@ -1101,6 +1123,7 @@
     <div id="shopSlots"></div>
     <div id="shopHint"></div>
   </div></div>
+  <div id="walPanel" class="hidden"><div id="walBox"><div id="walHead"><b data-i18n="wl_title">👛 Dompet Vosil</b><button id="walX" type="button">✕</button></div><div id="walBody"></div></div></div>
   <div id="bag" class="hidden"><div id="bagBox">
     <div id="bagHead"><button class="tab on" id="tabBag" type="button" data-i18n="tab_ex">🎒 Tukar</button><button class="tab" id="tabChr" type="button" data-i18n="tab_chr">🦖 Karakter</button><button class="tab" id="tabSet" type="button" data-i18n="tab_set">⚙ Seting</button><span class="sum" id="bagSum"></span><button id="bagX" type="button" data-i18n-aria="close" aria-label="Tutup">✕</button></div>
     <div id="bagBody"></div>
@@ -1141,13 +1164,13 @@
   <!-- Three.js dari CDN. Kalau gagal, taruh three.min.js (versi r128) di folder yang sama. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>window.THREE || document.write('<script src="three.min.js"><\/script>');</script>
-  <script src="lang.js?v=20261225a"></script>
-  <script src="backguard.js?v=20261225a"></script>
-  <script src="audio.js?v=20261225a"></script>
-  <script src="wallet.js?v=20261225a"></script>
-  <script src="arena-client.js?v=20261225a"></script>
-  <script src="base.js?v=20261225a"></script>
-  <script src="survival.js?v=20261225a"></script>
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261225a</div>
+  <script src="lang.js?v=20261228a"></script>
+  <script src="backguard.js?v=20261228a"></script>
+  <script src="audio.js?v=20261228a"></script>
+  <script src="wallet.js?v=20261228a"></script>
+  <script src="arena-client.js?v=20261228a"></script>
+  <script src="base.js?v=20261228a"></script>
+  <script src="survival.js?v=20261228a"></script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;z-index:5;font:9px monospace;color:#fff;opacity:.4;pointer-events:none">build 20261228a</div>
 </body>
 </html>
